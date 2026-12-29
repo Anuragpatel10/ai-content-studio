@@ -1,0 +1,87 @@
+# The image-to-3d-video skill
+
+The skill lives in `.claude/skills/image-to-3d-video/` in the repository. It lets Claude Code work on models, scenes and films with the same renderer and Blender workers as the app. The scripts also work by hand, without Claude, the server, MongoDB or a queue.
+
+## Use it in Claude Code
+
+Start `claude` in the repository folder. Claude Code finds project skills by the `SKILL.md` file in their folder; without that file the skill is not listed. Then type `/image-to-3d-video` followed by what you want, or describe the task and let Claude choose the skill.
+
+## Files
+
+- `SKILL.md`: the instructions Claude reads
+- `references/`: longer notes that Claude reads when it needs them
+- `templates/`: example JSON for a project, character, environment, scene, shot and animation
+- `scripts/`: the commands below
+
+## Before you run the scripts
+
+You need Node, Python 3 and the npm packages, plus Chromium for rendering and Blender for `process-model.py`. See [INSTALLATION.md](INSTALLATION.md) and [BLENDER_SETUP.md](BLENDER_SETUP.md). The Python scripts use only the standard library.
+
+Run the examples from the repository folder, after:
+
+```bash
+S=.claude/skills/image-to-3d-video/scripts
+```
+
+The scripts find the studio by looking upwards from their own folder. If you copy the skill somewhere else, set `MOVIE_REPO` to the repository folder. Every Python command has `--help`.
+
+## Commands
+
+In these examples `$P` is a project folder, and the file names are examples.
+
+### Check JSON
+
+```bash
+node $S/check-templates.mjs                       # the six templates
+node $S/check-templates.mjs scene my-scene.json   # your own file
+```
+
+The kinds are `project`, `character`, `environment`, `scene`, `shot`, `animation`, `movie` and `script`. All except `project` and `animation` use the schemas in `src/contracts.ts`; `project` uses the database model, and `animation` has a small check of its own.
+
+### Check models
+
+```bash
+python3 $S/validate-glb.py rabbit.glb --require-rig --clips idle,walk --max-triangles 50000
+```
+
+Checks structure, buffers, textures, skeleton, clips and size without 3D software. Prints JSON; exit code 1 means a file has errors.
+
+### Clean, rig and animate a model
+
+```bash
+python3 $S/process-model.py rabbit.glb --out work/ --height 1.0 --rig biped --clips idle,walk --preview
+```
+
+Runs Blender. The input file is not changed. Results are named after the input: `.processed.glb`, `.optimized.glb`, then `.rigged.glb`, `.animated.glb` and `.png` if you asked for them. Files with those names in the output folder are replaced. `--rig` is `biped` or `bird`; `--clips` needs `--rig` or a model that already has a skeleton.
+
+### Render frames
+
+```bash
+python3 $S/render-scene.py $P/scenes/movie.v1.json --project $P --stills 1,3.5             # a few moments
+python3 $S/render-scene.py $P/scenes/movie.v1.json --project $P --scene scene-1 --height 360  # one scene, small
+python3 $S/render-scene.py $P/scenes/movie.v1.json --project $P                            # everything
+```
+
+Accepts a film file or a single scene file. An interrupted render continues where it stopped. Full-size frames go to `renders/frames` in the project; another size or `--stills` gets its own folder, and `--frames` chooses one. Each extra `--workers` browser needs about 1 GB of memory.
+
+### Make the MP4
+
+```bash
+python3 $S/assemble-video.py $P/scenes/movie.v1.json --frames $P/renders/frames --audio mix.wav --out film.mp4
+```
+
+Stops if a frame is missing or damaged. Without `--audio` the video is silent. If you rendered with `--height`, pass the same value here. An existing file is replaced only with `--force`.
+
+### Check a project folder
+
+```bash
+python3 $S/validate-assets.py $P
+```
+
+Checks the models used by the newest scene and film files, every GLB, gaps in version numbers, and missing frames. `--no-frames` skips the frames. Exit code 1 means there are errors.
+
+## Skill or app
+
+The scripts do single steps on files. They do not create tasks, ask for approval or record versions in the database. Use the app or its API for a whole film with script, pictures, voices, approvals and quality checks; see [README.md](README.md).
+
+`studio.py` and `render-glue.mjs` are helpers for the other scripts, not commands.

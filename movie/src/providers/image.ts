@@ -1,0 +1,164 @@
+/** Image generation behind one interface: ComfyUI, drawings by Claude, or a plain colour card when neither is available. */
+import { randomUUID } from 'node:crypto';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { renderAsync } from '@resvg/resvg-js';
+import { z } from 'zod';
+import { clean } from '../../../server/src/pictures.js';
+import { config, MOVIE } from '../config.ts';
+import { FatalError, sleep } from '../errors.ts';
+import { withGpu } from '../gpu.ts';
+import { rasterize } from '../raster.ts';
+import { call, reachable } from './http.ts';
+import { llmReady, think } from './llm.ts';
+
+export interface View { name: string; prompt: string }
+export interface ImageRequest {
+  subject: string; prompt: string; negative: string; views: View[]; width: number; height: number; seed: number; variations?: number;
+  /** Approved pictures to stay close to. Ignored, with a note, by providers that cannot use them. */
+  references?: string[]; colors: string[]; feedback?: string;
+}
+export interface GeneratedImage { view: string; variation: number; png: Buffer; meta: Record<string, unknown> }
+export interface Hooks { signal: AbortSignal; progress(p: number, note?: string): void; log(m: string, level?: 'info' | 'warn'): void; cost(c: { usd?: number; credits?: number; calls?: number }): Promise<void> }
+export interface ImageProvider {
+  id: string; name: string; procedural: boolean; label: string; usesGpu(): boolean;
+  capabilities: { references: boolean; variations: boolean; negativePrompt: boolean };
+  status(): Promise<{ ready: boolean; note: string }>;
+  generate(r: ImageRequest, h: Hooks): Promise<GeneratedImage[]>;
+}
+
+/** Put values in a workflow template. "{{seed}}" alone becomes a number; inside a longer text it is inserted as text. */
+export function fillWorkflow(template: unknown, values: Record<string, string | number>): any {
+  if (typeof template === 'string') {
+    const one = template.match(/^\{\{(\w+)\}\}$/);
+    const need = (k: string) => { if (!(k in values)) throw new FatalError(`The workflow asks for "${k}", which is not set`); return values[k]; };
+    return one ? need(one[1]) : template.replace(/\{\{(\w+)\}\}/g, (_, k) => String(need(k)));
+  }
+  if (Array.isArray(template)) return template.map((x) => fillWorkflow(x, values));
+  if (template && typeof template === 'object') return Object.fromEntries(Object.entries(template).map(([k, v]) => [k, fillWorkflow(v, values)]));
+  return template;
+}
+const workflow = async (name: string) => JSON.parse(await fsp.readFile(path.join(process.env.COMFYUI_WORKFLOWS || path.join(MOVIE, 'workflows'), `${name}.json`), 'utf8'));
+
+export const comfyui: ImageProvider = {
+  id: 'comfyui', name: 'ComfyUI', procedural: false, label: 'AI image from ComfyUI', usesGpu: () => !config.comfyRemote,
+  capabilities: { references: true, variations: true, negativePrompt: true },
+  async status() {
+    if (!(await reachable(`${config.comfyUrl}/system_stats`))) return { ready: false, note: `Not running at ${config.comfyUrl}` };
+    if (config.comfyCheckpoint) return { ready: true, note: config.comfyCheckpoint };
+    const list = await checkpoints().catch(() => []);
+    return list.length ? { ready: true, note: list[0] } : { ready: false, note: 'Running, but it has no checkpoint. Add one to ComfyUI/models/checkpoints.' };
+  },
+  async generate(r, h) {
+    const run = async () => {
+      const checkpoint = config.comfyCheckpoint || (await checkpoints())[0];
+      if (!checkpoint) throw new FatalError('ComfyUI has no checkpoint. Add one to ComfyUI/models/checkpoints.');
+      const out: GeneratedImage[] = [];
+      let reference = r.references?.[0] ? await uploadImage(await fsp.readFile(r.references[0]), h.signal) : null;
+      for (const [i, v] of r.views.entries()) {
+        const name = reference ? 'reference' : 'txt2img';
+        const seed = r.seed; // the same seed for all views of a subject helps them match
+        const values = { checkpoint, prompt: [r.prompt, v.prompt, r.feedback].filter(Boolean).join(', '), negative: r.negative, width: r.width, height: r.height, seed, steps: Number(process.env.COMFYUI_STEPS) || 28, cfg: Number(process.env.COMFYUI_CFG) || 6.5, variations: r.variations ?? 1, denoise: 0.72, reference: reference ?? '' };
+        h.progress(i / r.views.length, `Drawing: ${v.name}`);
+        const images = await runWorkflow(fillWorkflow(await workflow(name), values), h.signal);
+        for (const [n, png] of images.entries()) out.push({ view: v.name, variation: n + 1, png, meta: { checkpoint, workflow: name, seed, steps: values.steps, cfg: values.cfg, prompt: values.prompt, negative: r.negative, reference: !!reference } });
+        reference ??= await uploadImage(images[0], h.signal); // the first view guides the others
+      }
+      return out;
+    };
+    if (config.comfyRemote) return run();
+    return withGpu({ vramGb: Number(process.env.COMFYUI_VRAM_GB) || 6, note: `Images of ${r.subject}`, signal: h.signal, onWait: (w) => h.progress(0, w), release: freeComfy }, run);
+  },
+};
+async function checkpoints(): Promise<string[]> {
+  const j: any = await (await call('ComfyUI', `${config.comfyUrl}/object_info/CheckpointLoaderSimple`)).json();
+  return j.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0] ?? [];
+}
+const freeComfy = async () => { await call('ComfyUI', `${config.comfyUrl}/free`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"unload_models":true,"free_memory":true}', timeoutMs: 10_000 }); };
+async function uploadImage(png: Buffer, signal: AbortSignal): Promise<string> {
+  const form = new FormData();
+  form.set('image', new Blob([new Uint8Array(png)], { type: 'image/png' }), `movie-${randomUUID()}.png`);
+  const j: any = await (await call('ComfyUI', `${config.comfyUrl}/upload/image`, { method: 'POST', body: form, signal })).json();
+  return j.subfolder ? `${j.subfolder}/${j.name}` : j.name;
+}
+async function runWorkflow(prompt: unknown, signal: AbortSignal): Promise<Buffer[]> {
+  const j: any = await (await call('ComfyUI', `${config.comfyUrl}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, client_id: 'movie-studio' }), signal })).json();
+  const id = j.prompt_id;
+  if (!id) throw new FatalError(`ComfyUI refused the workflow: ${JSON.stringify(j.node_errors ?? j).slice(0, 300)}`);
+  try {
+    for (;;) {
+      await sleep(Number(process.env.COMFYUI_POLL_MS) || 1000, signal);
+      const job = ((await (await call('ComfyUI', `${config.comfyUrl}/history/${id}`, { signal })).json()) as any)[id];
+      if (!job) continue;
+      if (job.status?.status_str === 'error') {
+        const why = job.status.messages?.find((m: any[]) => m[0] === 'execution_error')?.[1]?.exception_message;
+        throw new Error(`ComfyUI could not make the image: ${why ?? 'unknown error'}`);
+      }
+      const files = Object.values(job.outputs ?? {}).flatMap((o: any) => o.images ?? []).filter((x: any) => x.type === 'output');
+      if (!files.length) { if (job.status?.completed) throw new Error('ComfyUI finished without an image'); continue; }
+      return await Promise.all(files.map(async (f: any) => Buffer.from(await (await call('ComfyUI', `${config.comfyUrl}/view?${new URLSearchParams({ filename: f.filename, subfolder: f.subfolder ?? '', type: f.type })}`, { signal })).arrayBuffer())));
+    }
+  } catch (e) {
+    if (signal.aborted) { // stop this job only: remove it from the queue, and interrupt it when it is the one running
+      const post = (p: string, body: unknown) => call('ComfyUI', `${config.comfyUrl}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), timeoutMs: 5000 }).catch(() => {});
+      await post('/queue', { delete: [id] }); await post('/interrupt', { prompt_id: id });
+    }
+    throw e;
+  }
+}
+
+const CELL = 1000;
+const Sheet = z.object({ svg: z.string().describe('One complete <svg> element') });
+/** All views are drawn on one sheet, so the character stays the same, and then cut apart. */
+export const claudeDrawing: ImageProvider = {
+  id: 'claude', name: 'Claude drawing', procedural: false, label: 'AI vector drawing by Claude', usesGpu: () => false,
+  capabilities: { references: false, variations: false, negativePrompt: false },
+  status: llmReady,
+  async generate(r, h) {
+    const cols = Math.min(3, r.views.length); const rows = Math.ceil(r.views.length / cols);
+    const cw = CELL; const ch = Math.round((CELL * r.height) / r.width);
+    const cells = r.views.map((v, i) => ({ ...v, x: (i % cols) * cw, y: Math.floor(i / cols) * ch }));
+    h.progress(0.1, `Claude is drawing ${r.views.length === 1 ? 'the picture' : `${r.views.length} views`}`);
+    const { svg } = await think({
+      schema: Sheet, effort: 'low', timeoutMs: 8 * 60_000, signal: h.signal, check: (x) => (clean(x.svg) ? [] : ['svg: use only plain shapes, gradients and references to your own ids; it must be one complete <svg>']),
+      system: `You draw polished design sheets for animated children's films as SVG code: clear silhouettes, soft gradients, shading and rim light, appealing faces.
+Use only <defs>, gradients, <g>, <path>, basic shapes, <clipPath>, <use> of your own ids. Never use <image>, <script>, <style>, <foreignObject>, links, fonts, animation or any text.`,
+      prompt: `Draw one sheet with viewBox="0 0 ${cols * cw} ${rows * ch}". It is cut into ${cells.length} separate picture${cells.length > 1 ? 's' : ''}, so nothing may cross a cell border:
+${cells.map((c) => `- x ${c.x} to ${c.x + cw}, y ${c.y} to ${c.y + ch}: ${c.prompt}`).join('\n')}
+
+Subject: ${r.prompt}
+Colours: ${r.colors.join(', ')}
+${cells.length > 1 ? 'The subject must have the same shapes, proportions, clothes and colours in every cell. Plain light background in each cell. Define shared parts once and reuse them.' : 'Paint to every edge.'}
+${r.feedback ? `Change this compared with the last version: ${r.feedback}` : ''}
+Aim for 80 to 180 shapes in total.`,
+    });
+    await h.cost({ calls: 1 });
+    const body = clean(svg)!;
+    const sheets = cells.map((c) => body.replace(/^<svg\b[^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${c.x} ${c.y} ${cw} ${ch}">`));
+    const pngs = await rasterize(sheets, r.width, h.signal);
+    return cells.map((c, i) => ({ view: c.name, variation: 1, png: pngs[i], meta: { prompt: r.prompt, sheet: cells.length > 1 } }));
+  },
+};
+
+/** Not a picture of the subject: only its colours, so the production can go on without any image model. */
+export const colourCard: ImageProvider = {
+  id: 'card', name: 'Colour card', procedural: true, label: 'Placeholder colour card, not an AI image', usesGpu: () => false,
+  capabilities: { references: false, variations: false, negativePrompt: false },
+  async status() { return { ready: true, note: 'Used when no image model is available' }; },
+  async generate(r) {
+    const w = r.width; const hgt = r.height; const n = r.colors.length || 1;
+    return Promise.all(r.views.map(async (v) => ({
+      view: v.name, variation: 1, meta: { colors: r.colors },
+      png: (await renderAsync(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${hgt}"><rect width="${w}" height="${hgt}" fill="#e9edf4"/>${r.colors.map((c, i) => `<rect x="${(w * i) / n}" y="${hgt * 0.35}" width="${w / n}" height="${hgt * 0.3}" fill="${/^#[0-9a-f]{6}$/i.test(c) ? c : '#888888'}"/>`).join('')}</svg>`)).asPng(),
+    })));
+  },
+};
+
+export const IMAGE_PROVIDERS: Record<string, ImageProvider> = { comfyui, claude: claudeDrawing, card: colourCard };
+/** The provider to use now. An explicit choice is never replaced by another one. */
+export async function imageProvider(): Promise<ImageProvider> {
+  const want = config.imageProvider;
+  if (want !== 'auto') { const p = IMAGE_PROVIDERS[want]; if (!p) throw new FatalError(`Unknown image provider "${want}"`); return p; }
+  for (const p of [comfyui, claudeDrawing]) if ((await p.status()).ready) return p;
+  return colourCard;
+}

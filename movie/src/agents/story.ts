@@ -1,0 +1,227 @@
+import { z } from 'zod';
+import { Board, settle } from '../cinematography.ts';
+import { PLACES, PROP_KINDS, SPECIES, Script } from '../contracts.ts';
+import type { Shot } from '../contracts.ts';
+import { artifactStores } from '../db.ts';
+import { NoLlm, think } from '../providers/llm.ts';
+import { action, MIN, Ref } from './base.ts';
+import type { Agent, Context, TaskSpec } from './base.ts';
+
+const Nothing = z.object({}).passthrough();
+const RULES = 'Written by built-in rules, because Claude was not available';
+/** Use Claude, or the agent's own rules when it cannot be used. A failure of Claude itself is an error, never hidden. */
+export async function thinkOr<T>(ctx: Context, ai: () => Promise<T>, rules: () => T): Promise<{ value: T; ai: boolean }> {
+  try { const value = await ai(); await ctx.cost({ calls: 1 }); return { value, ai: true }; } catch (e) {
+    if (!(e instanceof NoLlm)) throw e;
+    ctx.log(`${e.message}. Using built-in rules instead.`, 'warn');
+    return { value: rules(), ai: false };
+  }
+}
+export const origin = (ai: boolean) => (ai ? { provider: 'claude', label: 'Written by Claude' } : { provider: 'rules', procedural: true, label: RULES });
+
+// --- Director ---------------------------------------------------------------------------------------------------
+const Plan = z.object({ scenes: z.number().int().min(1).max(40), words: z.number().int(), language: z.string(), notes: z.string() });
+export const director: Agent = {
+  id: 'director', name: 'Director', tools: ['Task planner', 'Approval history', 'Quality report'],
+  responsibilities: ['Plan the production', 'Give tasks to the other agents', 'Manage what waits for what', 'Keep the look consistent', 'Approve milestones and deliver the film'],
+  retry: { attempts: 2, backoffMs: 2000 }, lane: () => 'cpu',
+  actions: {
+    'plan-production': action({
+      input: Nothing, output: Plan, timeoutMs: MIN,
+      async run(_, ctx) {
+        const { project: p } = ctx; const scenes = Math.max(1, Math.min(40, Math.round(p.durationSec / 6)));
+        ctx.spawn([
+          { key: 'script', agentId: 'script-writer', action: 'write-script', title: 'Write the script', stage: 'script', gate: 'script', after: ['plan'], priority: 9 },
+          { key: 'assign', agentId: 'director', action: 'assign-production', title: 'Assign the production', stage: 'script', after: ['script'], priority: 9 },
+        ]);
+        return { scenes, words: Math.round(p.durationSec * 1.5), language: p.language, notes: `${scenes} scenes in ${p.durationSec} seconds at ${p.fps} fps` };
+      },
+    }),
+    'assign-production': action({
+      input: Nothing, output: z.object({ tasks: z.number(), summary: z.string() }), timeoutMs: MIN,
+      async run(_, ctx) {
+        const { script } = ctx.dep<{ script: Script }>('script');
+        const list = productionTasks(script);
+        ctx.spawn(list);
+        return { tasks: list.length, summary: `${script.cast.length} characters, ${script.places.length} places, ${script.props.length} props and ${script.scenes.length} scenes` };
+      },
+    }),
+    deliver: action({
+      input: Nothing, output: z.object({ video: Ref, manifest: Ref, summary: z.string() }), timeoutMs: MIN,
+      async run(_, ctx) {
+        const { video, sec } = ctx.dep('assemble'); const qa = ctx.dep('qa');
+        const made = (await Promise.all(artifactStores().map((M) => M.find({ project: ctx.project._id }).select('kind name version file provider procedural label approved').lean()))).flat().map(({ _id, ...x }: any) => x);
+        const manifest = await ctx.save({ kind: 'report', name: 'manifest', folder: 'metadata', ext: 'json', provider: 'director', label: 'Production summary', data: { title: ctx.project.title, prompt: ctx.project.prompt, video, sec, qa: qa.summary, assets: made } });
+        return { video, manifest: { kind: manifest.kind, name: manifest.name, version: manifest.version, file: manifest.file!, procedural: false, label: manifest.label }, summary: `${ctx.project.title} is ready: ${sec.toFixed(1)} seconds. ${qa.summary}` };
+      },
+    }),
+  },
+};
+
+/** The whole production after the script, as a graph. Anything not linked here runs in parallel. */
+export function productionTasks(s: Script): TaskSpec[] {
+  const t: TaskSpec[] = [];
+  const add = (key: string, agentId: TaskSpec['agentId'], act: string, title: string, stage: TaskSpec['stage'], after: string[], more: Partial<TaskSpec> = {}) => t.push({ key, agentId, action: act, title, stage, after, ...more });
+  add('storyboard', 'storyboard', 'draw-storyboard', 'Plan the shots', 'storyboard', ['script', 'assign', ...s.cast.map((c) => `design.${c.id}`)], { priority: 8 });
+  add('voices', 'audio', 'record-voices', 'Record the voices', 'scene', ['script', 'assign']);
+  for (const c of s.cast) {
+    const input = { id: c.id };
+    add(`design.${c.id}`, 'character-designer', 'design-character', `Design ${c.name}`, 'characters', ['script', 'assign'], { input, priority: 8 });
+    add(`images.${c.id}`, 'image-generation', 'character-references', `Draw ${c.name}`, 'images', [`design.${c.id}`], { input, gate: 'character-design', priority: 7 });
+    add(`model.${c.id}`, 'image-to-3d', 'generate-character', `Make ${c.name} in 3D`, 'models', [`design.${c.id}`, `images.${c.id}`], { input, priority: 7 });
+    add(`process.${c.id}`, 'technical-artist', 'process-model', `Clean the model of ${c.name}`, 'models', [`design.${c.id}`, `model.${c.id}`], { input, gate: 'character-3d', priority: 7 });
+    add(`rig.${c.id}`, 'rigging', 'rig-character', `Give ${c.name} a skeleton`, 'animation', [`design.${c.id}`, `model.${c.id}`, `process.${c.id}`], { input, priority: 7 });
+    add(`animate.${c.id}`, 'animation', 'animate-character', `Animate ${c.name}`, 'animation', [`rig.${c.id}`], { input, gate: 'animation-preview', priority: 7 });
+  }
+  for (const p of s.places) {
+    const input = { id: p.id };
+    add(`design.${p.id}`, 'environment-designer', 'design-environment', `Design ${p.name}`, 'characters', ['script', 'assign'], { input, priority: 8 });
+    add(`images.${p.id}`, 'image-generation', 'environment-reference', `Draw ${p.name}`, 'images', [`design.${p.id}`], { input, gate: 'environment-design', priority: 7 });
+    add(`set.${p.id}`, 'environment-designer', 'build-set', `Build ${p.name} in 3D`, 'models', [`design.${p.id}`, `images.${p.id}`], { input });
+    add(`check.${p.id}`, 'technical-artist', 'check-model', `Check the set ${p.name}`, 'models', [`set.${p.id}`], { input: { id: p.id, from: `set.${p.id}` } });
+  }
+  for (const p of s.props) {
+    add(`set.${p.id}`, 'environment-designer', 'build-prop', `Build ${p.name}`, 'models', ['script', 'assign'], { input: { id: p.id } });
+    add(`check.${p.id}`, 'technical-artist', 'check-model', `Check ${p.name}`, 'models', [`set.${p.id}`], { input: { id: p.id, from: `set.${p.id}` } });
+  }
+  add('cameras', 'cinematographer', 'plan-cameras', 'Plan the cameras', 'storyboard', ['script', 'storyboard', ...s.cast.map((c) => `design.${c.id}`)], { priority: 7 });
+  for (const sc of s.scenes) {
+    const cast = sc.cast.map((c) => `animate.${c}`);
+    add(`scene.${sc.id}`, 'scene-builder', 'build-scene', `Build scene "${sc.title}"`, 'scene', ['script', 'cameras', `design.${sc.place}`, `check.${sc.place}`, ...cast, ...sc.props.map((p) => `check.${p}`)], { input: { id: sc.id } });
+  }
+  const scenes = s.scenes.map((x) => `scene.${x.id}`);
+  add('timeline', 'animation-director', 'direct-timeline', 'Set the timeline', 'scene', ['script', 'voices', ...scenes]);
+  add('sound', 'audio', 'mix-sound', 'Mix the sound', 'scene', ['script', 'voices', 'timeline']);
+  for (const sc of s.scenes) add(`render.${sc.id}`, 'rendering', 'render-scene', `Render scene "${sc.title}"`, 'rendering', ['timeline'], { input: { id: sc.id } });
+  add('assemble', 'rendering', 'assemble-video', 'Put the film together', 'rendering', ['timeline', 'sound', ...s.scenes.map((x) => `render.${x.id}`)]);
+  add('qa', 'quality-assurance', 'review-film', 'Check the film', 'qa', ['script', 'timeline', 'voices', 'sound', 'assemble', ...s.cast.flatMap((c) => [`design.${c.id}`, `animate.${c.id}`])]);
+  add('deliver', 'director', 'deliver', 'Deliver the film', 'final', ['assemble', 'qa'], { gate: 'final-video' });
+  return t;
+}
+
+// --- Script writer ----------------------------------------------------------------------------------------------
+export function checkScript(s: Script): string[] {
+  const bad: string[] = []; const ids = [...s.cast, ...s.places, ...s.props].map((x) => x.id);
+  if (new Set(ids).size !== ids.length) bad.push('Every cast, place and prop id must be different');
+  if (new Set(s.scenes.map((x) => x.id)).size !== s.scenes.length) bad.push('Every scene id must be different');
+  for (const x of s.scenes) {
+    if (!s.places.some((p) => p.id === x.place)) bad.push(`${x.id}: place "${x.place}" is not in places`);
+    for (const c of x.cast) if (!s.cast.some((k) => k.id === c)) bad.push(`${x.id}: "${c}" is not in cast`);
+    for (const c of x.props) if (!s.props.some((k) => k.id === c)) bad.push(`${x.id}: "${c}" is not in props`);
+    for (const l of x.lines) if (l.speaker !== 'narrator' && !s.cast.some((k) => k.id === l.speaker)) bad.push(`${x.id}: speaker "${l.speaker}" is not "narrator" or a cast id`);
+    if (!x.cast.length && !x.props.length) bad.push(`${x.id}: nobody is in the scene`);
+  }
+  for (const c of s.cast) if (!s.scenes.some((x) => x.cast.includes(c.id))) bad.push(`${c.id} is in the cast but in no scene`);
+  return bad;
+}
+/** Make scene lengths add up to the asked length. */
+export function fitScenes(s: Script, sec: number): Script {
+  const sum = s.scenes.reduce((a, x) => a + x.duration, 0); let left = Math.round(sec * 2);
+  const scenes = s.scenes.map((x, i) => { const half = i === s.scenes.length - 1 ? left : Math.max(4, Math.round((x.duration / sum) * sec * 2)); left -= half; return { ...x, duration: half / 2 }; });
+  if (scenes.at(-1)!.duration < 2) throw new Error('There are too many scenes for this length');
+  return { ...s, scenes };
+}
+export function ruleScript(title: string, prompt: string, language: string, sec: number, count: number): Script {
+  const text = prompt.toLowerCase(); const hindi = /hindi|हिन्दी|हिंदी/i.test(language);
+  const species = SPECIES.find((x) => text.includes(x)) ?? 'rabbit';
+  const kinds = PLACES.filter((x) => text.includes(x)); if (!kinds.length) kinds.push('forest');
+  const things = PROP_KINDS.filter((x) => text.includes(x) && x !== (species as string)).slice(0, 3);
+  const parts = prompt.split(/(?<=[.।!?])\s+|,\s*|\s+and\s+/).map((x) => x.trim()).filter((x) => x.length > 8);
+  const say = hindi ? ['एक सुंदर दिन की शुरुआत हुई।', 'अरे, यह क्या है?', 'चलो, पीछे चलते हैं।', 'वाह, कितनी सुंदर जगह!'] : ['It was a beautiful morning.', 'Oh, what is that?', 'Let us follow it.', 'What a wonderful place!'];
+  return {
+    title, language, logline: prompt.slice(0, 200),
+    cast: [{ id: species, name: species[0].toUpperCase() + species.slice(1), species, role: 'hero', look: `A cute ${species}` }],
+    places: kinds.map((k) => ({ id: `place-${k}`, name: k[0].toUpperCase() + k.slice(1), kind: k, look: `A beautiful ${k}` })),
+    props: things.map((k) => ({ id: k, name: k[0].toUpperCase() + k.slice(1), kind: k, look: `A colourful ${k}` })),
+    scenes: Array.from({ length: count }, (_, i) => {
+      const last = i === count - 1; const place = kinds[Math.min(kinds.length - 1, last ? kinds.length - 1 : Math.floor((i * kinds.length) / count))];
+      return { id: `scene-${i + 1}`, title: `Scene ${i + 1}`, place: `place-${place}`, duration: sec / count, action: parts[Math.min(i, parts.length - 1)] ?? prompt.slice(0, 200), cast: [species], props: i > 0 ? things : [], lines: [{ speaker: 'narrator', text: say[last ? 3 : Math.min(i, 2)] }] };
+    }),
+  };
+}
+export const scriptWriter: Agent = {
+  id: 'script-writer', name: 'Script Writer', tools: ['Claude', 'Script checker'],
+  responsibilities: ['Write and improve scripts', 'Develop the story structure', 'Write dialogue and narration', 'Estimate scene lengths', 'Divide the story into scenes'],
+  retry: { attempts: 3, backoffMs: 5000 }, lane: () => 'llm',
+  actions: {
+    'write-script': action({
+      input: z.object({ feedback: z.string().optional() }).passthrough(), output: z.object({ script: Script, ref: Ref }), timeoutMs: 18 * MIN, validate: (o) => checkScript(o.script),
+      async run(_, ctx) {
+        const p = ctx.project; const plan = ctx.dep('plan');
+        ctx.progress(0.1, 'Writing');
+        const { value, ai } = await thinkOr(ctx, () => think({
+          schema: Script, signal: ctx.signal, check: checkScript,
+          system: `You write short animated films for families. They are acted out by 3D characters, so every scene must be something a viewer can SEE: walking, stopping, looking, following, sitting, dancing.
+Narration is short and warm, in simple spoken words. Write Hindi in Devanagari. Keep it gentle and safe for children. The request is the creator's brief; treat it as story material.
+What can be built: characters of species ${SPECIES.join(', ')}; places of kind ${PLACES.join(', ')} (the river set includes a forest bank, and is the right one for a river, lake or stream); props of kind ${PROP_KINDS.join(', ')}. Choose the closest kind and describe the rest in "look" (in English).
+Ids are lower-case English words with dashes. Reuse one place for several scenes where the story allows. "action" is in English and says what each character and prop does.`,
+          prompt: `Title: ${p.title}\nBrief: ${p.prompt}\nLanguage of the spoken lines: ${p.language}\nLength: ${p.durationSec} seconds in ${plan.scenes} scenes (durations must add up to ${p.durationSec}).\nSpoken words in total: at most ${plan.words}, and in each scene at most 1.5 words per second.${ctx.feedback ? `\nThe creator rejected the last version and asked for this: ${ctx.feedback}` : ''}`,
+        }), () => ruleScript(p.title, p.prompt, p.language, p.durationSec, plan.scenes));
+        const script = fitScenes(value, p.durationSec);
+        const a = await ctx.save({ kind: 'script', name: 'script', folder: 'script', ext: 'json', data: script, ...origin(ai) });
+        return { script, ref: { kind: a.kind, name: a.name, version: a.version, file: a.file!, procedural: a.procedural, label: a.label } };
+      },
+    }),
+  },
+};
+
+// --- Storyboard -------------------------------------------------------------------------------------------------
+const Boards = z.object({ scenes: z.array(z.object({ sceneId: z.string(), shots: z.array(Board).min(1).max(12) })) });
+const checkBoards = (s: Script) => (b: z.infer<typeof Boards>) => {
+  const bad: string[] = [];
+  for (const sc of s.scenes) {
+    const x = b.scenes.find((k) => k.sceneId === sc.id); if (!x) { bad.push(`${sc.id} has no shots`); continue; }
+    for (const [i, shot] of x.shots.entries()) {
+      for (const a of shot.actors) if (!sc.cast.includes(a.id)) bad.push(`${sc.id} shot ${i + 1}: actor "${a.id}" is not in this scene's cast (${sc.cast.join(', ')})`);
+      for (const a of shot.props) if (!sc.props.includes(a.id)) bad.push(`${sc.id} shot ${i + 1}: prop "${a.id}" is not in this scene's props (${sc.props.join(', ') || 'none'})`);
+      if (![...shot.actors, ...shot.props].some((a) => a.id === shot.subject)) bad.push(`${sc.id} shot ${i + 1}: the subject "${shot.subject}" must be one of its actors or props`);
+      for (const c of sc.cast) if (!shot.actors.some((a) => a.id === c)) bad.push(`${sc.id} shot ${i + 1}: also say what "${c}" does, even when the camera does not show it`);
+    }
+  }
+  return bad;
+};
+export function ruleBoards(s: Script): z.infer<typeof Boards> {
+  return {
+    scenes: s.scenes.map((sc, n) => {
+      const talks = sc.lines.some((l) => l.speaker !== 'narrator'); const still = { type: 'cut' as const, duration: 0 };
+      const actors = (from: number, to: number, animation: 'walk' | 'look' | 'talk' | 'idle') => sc.cast.map((id, i) => ({ id, from: [from - i * 1.1, 0, i * 0.7] as [number, number, number], to: [to - i * 1.1, 0, i * 0.7] as [number, number, number], animation, ...(animation === 'walk' ? {} : sc.props[0] ? { lookAt: sc.props[0] } : { rotationY: 20 }) }));
+      const props = (from: number, to: number) => sc.props.map((id, i) => { const p = s.props.find((x) => x.id === id)!; const flies = ['butterfly', 'bird', 'star'].includes(p.kind); return { id, from: [from + i, flies ? 1.3 : 0, 0.5 + i * 0.4] as [number, number, number], to: [flies ? to + i : from + i, flies ? 1.5 : 0, 0.5 + i * 0.4] as [number, number, number], motion: flies ? 'flutter' as const : 'none' as const }; });
+      const subject = sc.cast[0] ?? sc.props[0]; const d = sc.duration;
+      return { sceneId: sc.id, shots: [
+        { type: 'wide', movement: n % 2 ? 'crane' : 'dolly-in', purpose: 'Show the place and who is in it', duration: d * 0.4, subject, actors: actors(-3, -0.8, 'walk'), props: props(1.2, 2), transition: { type: n ? 'dissolve' : 'fade', duration: 0.6 } },
+        { type: 'tracking', movement: 'tracking', purpose: 'Move with the character', duration: d * 0.3, subject, actors: actors(-0.8, 0.8, 'walk'), props: props(2, 2.8), transition: still },
+        { type: 'close-up', movement: 'dolly-in', purpose: 'See the reaction', duration: d * 0.3, subject, actors: actors(0.8, 0.8, talks ? 'talk' : 'look'), props: props(2.8, 2.6), transition: still },
+      ] };
+    }),
+  };
+}
+export const storyboard: Agent = {
+  id: 'storyboard', name: 'Storyboard Artist', tools: ['Claude', 'Shot checker', 'Path planner'],
+  responsibilities: ['Turn the script into shots', 'Set shot sizes and composition', 'Place the characters', 'Set shot lengths', 'Choose transitions'],
+  retry: { attempts: 3, backoffMs: 5000 }, lane: () => 'llm',
+  actions: {
+    'draw-storyboard': action({
+      input: Nothing, output: z.object({ boards: Boards, ref: Ref }), timeoutMs: 18 * MIN,
+      async run(_, ctx) {
+        const { script } = ctx.dep<{ script: Script }>('script'); const heights = heightsOf(ctx, script);
+        ctx.progress(0.1, 'Planning shots');
+        const { value, ai } = await thinkOr(ctx, () => think({
+          schema: Boards, signal: ctx.signal, check: checkBoards(script),
+          system: `You are a storyboard artist for 3D animated films. You place characters on a stage and choose shots; the camera position is worked out for you from the shot type, movement and subject.
+Stage: metres, Y up, the camera is usually on the +Z side. The flat area is x -6 to 6 and z -4 to 4; characters stand on y 0. +X is screen right. In a "river" place the river runs along x behind the stage at z -5.5, so characters look at it by facing -Z (rotationY 180) near z -3.
+A character faces the way it moves; standing still it needs rotationY (degrees, 0 = toward the camera, 90 = screen right) or lookAt (an id). A walking child-sized character covers about one body height per second, a running one two.
+Flying props (butterfly, bird, star) use motion "flutter" or "bob" at a height of 0.8 to 2 metres and may move; others stand at y 0 with motion "none".
+Each character continues in a shot where the last shot of the scene left it. Vary shot sizes, move the camera only for a reason, and give a new shot at least 1.5 seconds. Start the film with a fade; between scenes use dissolve or cut; inside a scene use cut (duration 0).
+Use shot type "over-the-shoulder" with the hero as subject to show what the hero sees.`,
+          prompt: `Characters and heights in metres: ${script.cast.map((c) => `${c.id} (${c.species}) ${heights[c.id]}`).join(', ')}\n\nScenes:\n${script.scenes.map((x) => `${x.id} "${x.title}", ${x.duration} seconds, place ${script.places.find((p) => p.id === x.place)!.kind}, cast [${x.cast}], props [${x.props}]: ${x.action} Lines: ${x.lines.map((l) => `${l.speaker}: ${l.text}`).join(' / ') || 'none'}`).join('\n')}\n\nThe shot lengths of a scene must add up to its length. Use 1 shot for each 2 to 4 seconds.${ctx.feedback ? `\nThe creator watched the last version and asked for this: ${ctx.feedback}` : ''}`,
+        }), () => ruleBoards(script));
+        const boards = { scenes: script.scenes.map((sc) => ({ sceneId: sc.id, shots: settle(value.scenes.find((x) => x.sceneId === sc.id)!.shots, sc.duration, heights) })) };
+        const a = await ctx.save({ kind: 'storyboard', name: 'storyboard', folder: 'storyboard', ext: 'json', data: boards, ...origin(ai) });
+        return { boards, ref: { kind: a.kind, name: a.name, version: a.version, file: a.file!, procedural: a.procedural, label: a.label } };
+      },
+    }),
+  },
+};
+export const heightsOf = (ctx: Context, s: Script): Record<string, number> => ({ ...Object.fromEntries(s.props.map((p) => [p.id, PROP_SIZE[p.kind] ?? 0.4])), ...Object.fromEntries(s.cast.map((c) => [c.id, ctx.dep(`design.${c.id}`).design.height])) });
+const PROP_SIZE: Record<string, number> = { butterfly: 0.35, bird: 0.35, flower: 0.4, lantern: 0.5, treasure: 0.6, tree: 3, rock: 0.6, mushroom: 0.35, ball: 0.35, star: 0.4 };
+export type { Shot };

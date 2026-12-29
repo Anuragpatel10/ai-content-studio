@@ -1,0 +1,140 @@
+import { z } from 'zod';
+import { faceAt, onScreen, planCamera } from '../cinematography.ts';
+import type { Board } from '../cinematography.ts';
+import { frameCount, Movie, SceneConfig, Shot } from '../contracts.ts';
+import type { Cue, EnvironmentDesign, Script } from '../contracts.ts';
+import { inspectGlb } from '../glb.ts';
+import { checkScene } from '../render.ts';
+import { inside, refOf } from '../storage.ts';
+import { action, MIN, Ref } from './base.ts';
+import type { Agent } from './base.ts';
+import { heightsOf } from './story.ts';
+
+const Nothing = z.object({}).passthrough();
+const Which = z.object({ id: z.string() }).passthrough();
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+export const cinematographer: Agent = {
+  id: 'cinematographer', name: 'Cinematographer', tools: ['Camera planner', 'Framing check'],
+  responsibilities: ['Choose camera positions and lenses', 'Plan dolly, pan, tilt, orbit, crane and tracking moves', 'Stay on one side of the action', 'Keep the subject in the picture'],
+  retry: { attempts: 2, backoffMs: 1000 }, lane: () => 'cpu',
+  actions: {
+    'plan-cameras': action({
+      input: Nothing, output: z.object({ scenes: z.array(z.object({ sceneId: z.string(), shots: z.array(Shot) })), heights: z.record(z.string(), z.number()) }), timeoutMs: 2 * MIN,
+      async run(_, ctx) {
+        const { script } = ctx.dep<{ script: Script }>('script'); const { boards } = ctx.dep<{ boards: { scenes: { sceneId: string; shots: Board[] }[] } }>('storyboard');
+        const heights = heightsOf(ctx, script); const faces = Object.fromEntries(script.cast.map((c) => [c.id, faceAt(c.species)])); let index = 0;
+        const scenes = [];
+        for (const s of boards.scenes) {
+          let at = 0; const shots: z.infer<typeof Shot>[] = [];
+          for (const [i, b] of s.shots.entries()) {
+            const { duration, subject, ...rest } = b; const start = r3(at); at += duration;
+            const shot: z.infer<typeof Shot> = { ...rest, shotId: `${s.sceneId}-shot-${i + 1}`.slice(0, 41), start, end: r3(at), camera: planCamera(b, heights, index++, faces), transition: { ...b.transition, duration: b.transition.type === 'cut' ? 0 : Math.min(b.transition.duration, duration * 0.6) } };
+            for (const u of [0.1, 0.9]) {
+              const p = onScreen(shot, subject, heights[subject] ?? 1, u, faces[subject]); // nobody should walk out of their own shot
+              if (shot.type !== 'over-the-shoulder' && (!p || Math.abs(p[0]) > 1 || Math.abs(p[1]) > 1.05)) ctx.log(`${shot.shotId}: ${subject} leaves the picture`, 'warn');
+            }
+            shots.push(shot);
+            await ctx.save({ kind: 'shot', name: shot.shotId, folder: 'storyboard/shots', ext: 'json', data: { ...shot, sceneId: s.sceneId, subject }, provider: 'camera-planner', label: 'Camera worked out from the storyboard' });
+          }
+          scenes.push({ sceneId: s.sceneId, shots });
+        }
+        return { scenes, heights };
+      },
+    }),
+  },
+};
+
+const movieOf = (ctx: { project: { title: string; fps: 24 | 30; height: number } }, scenes: SceneConfig[], subtitles: Cue[]): Movie => ({ title: ctx.project.title, fps: ctx.project.fps, height: ctx.project.height, width: Math.round((ctx.project.height * 16) / 9 / 2) * 2, scenes, subtitles });
+export const sceneBuilder: Agent = {
+  id: 'scene-builder', name: 'Scene Builder', tools: ['Three.js engine', 'Scene checker', 'GLB checker'],
+  responsibilities: ['Build Three.js scenes', 'Load models and place characters', 'Set materials, light and shadows', 'Check that every scene loads and draws'],
+  retry: { attempts: 2, backoffMs: 3000 }, lane: () => 'render',
+  actions: {
+    'build-scene': action({
+      input: Which, output: z.object({ scene: SceneConfig, ref: Ref }), timeoutMs: 12 * MIN,
+      async validate({ scene }, ctx) {
+        const bad: string[] = [];
+        for (const x of [scene.environment, ...scene.characters, ...scene.props]) { const r = await inspectGlb(inside(ctx.project, x.model)); if (!r.ok) bad.push(`${x.id}: ${r.errors.join(', ')}`); }
+        return bad;
+      },
+      async run({ id }, ctx) {
+        const { script } = ctx.dep<{ script: Script }>('script'); const sc = script.scenes.find((x) => x.id === id)!; const design = ctx.dep<{ design: EnvironmentDesign }>(`design.${sc.place}`).design;
+        const shots = ctx.dep('cameras').scenes.find((x: { sceneId: string }) => x.sceneId === id).shots;
+        const scene: SceneConfig = {
+          sceneId: id, title: sc.title, duration: shots.at(-1).end,
+          environment: { id: sc.place, model: ctx.dep(`check.${sc.place}`).ref.file, kind: design.kind, colors: design.colors },
+          characters: sc.cast.map((c) => ({ id: c, model: ctx.dep(`animate.${c}`).ref.file, scale: 1 })),
+          props: sc.props.map((p) => ({ id: p, model: ctx.dep(`check.${p}`).ref.file, scale: 1 })),
+          lighting: { type: design.lighting, shadows: true }, shots,
+        };
+        const parsed = SceneConfig.safeParse(scene);
+        if (!parsed.success) throw new Error(`Scene ${id} is not valid: ${parsed.error.issues.map((i) => i.message).join('; ')}`);
+        ctx.progress(0.3, 'Loading the scene in Three.js');
+        const small = { ...movieOf(ctx, [scene], []), width: 320, height: 180 };
+        await checkScene({ movie: small, sceneId: id, projectDir: ctx.dir, signal: ctx.signal });
+        return { scene, ref: refOf(await ctx.save({ kind: 'scene', name: id, folder: 'scenes', ext: 'json', data: scene, provider: 'scene-builder', label: 'Scene file, loaded and drawn once in Three.js' })) };
+      },
+    }),
+  },
+};
+
+export interface Line { sceneId: string; index: number; speaker: string; text: string; file: string | null; sec: number }
+export interface Placed extends Line { at: number }
+const LEAD = 0.35; const GAP = 0.25;
+/** Give each scene the time its voices need. Time is moved between scenes first; the film only gets longer when that is not enough. */
+export function fitVoices(scenes: SceneConfig[], lines: Line[]): { scenes: SceneConfig[]; placed: Placed[]; longer: number } {
+  const need = scenes.map((s) => { const l = lines.filter((x) => x.sceneId === s.sceneId); return l.length ? LEAD * 2 + l.reduce((a, x) => a + x.sec, 0) + GAP * (l.length - 1) : 0; });
+  const total = scenes.reduce((a, s) => a + s.duration, 0);
+  const least = scenes.map((s, i) => Math.max(need[i], s.duration * 0.6));
+  const over = scenes.reduce((a, s, i) => a + Math.max(0, need[i] - s.duration), 0);
+  const spare = scenes.map((s, i) => Math.max(0, s.duration - least[i])); const sum = spare.reduce((a, b) => a + b, 0);
+  const take = sum ? Math.min(1, over / sum) : 0;
+  const lengths = scenes.map((s, i) => (need[i] > s.duration ? need[i] : s.duration - spare[i] * take));
+  let film = 0; const placed: Placed[] = [];
+  const out = scenes.map((s, i) => {
+    const k = lengths[i] / s.duration; let at = film + LEAD;
+    const mine = lines.filter((x) => x.sceneId === s.sceneId); const room = lengths[i] - need[i];
+    if (mine.length && room > 1) at += Math.min(0.6, room / 3);
+    for (const l of mine) { placed.push({ ...l, at: r3(at) }); at += l.sec + GAP; }
+    film += lengths[i];
+    const shots = s.shots.map((x) => ({ ...x, start: r3(x.start * k), end: r3(x.end * k) }));
+    return { ...s, shots, duration: shots.at(-1)!.end };
+  });
+  return { scenes: out, placed, longer: r3(out.reduce((a, s) => a + s.duration, 0) - total) };
+}
+/** Subtitles in pieces that can be read at a glance. */
+export function subtitlesOf(placed: Placed[], max = 44): Cue[] {
+  return placed.flatMap((l) => {
+    const parts: string[] = [];
+    for (const w of l.text.trim().split(/\s+/)) { const last = parts.at(-1); if (last && [...last].length + [...w].length < max && !/[।?!.]$/.test(last)) parts[parts.length - 1] = `${last} ${w}`; else parts.push(w); }
+    const sum = parts.reduce((a, p) => a + [...p].length, 0) || 1; let t = l.at;
+    return parts.map((text) => { const start = t; t += ([...text].length / sum) * l.sec; return { start: r3(start), end: r3(t + (text === parts.at(-1) ? 0.15 : 0)), text }; });
+  });
+}
+export const animationDirector: Agent = {
+  id: 'animation-director', name: 'Animation Director', tools: ['Timeline', 'Movie schema'],
+  responsibilities: ['Bring scenes, characters and cameras onto one timeline', 'Match the scenes to the voices', 'Let characters move their mouths when they speak', 'Manage shot changes'],
+  retry: { attempts: 2, backoffMs: 1000 }, lane: () => 'cpu',
+  actions: {
+    'direct-timeline': action({
+      input: Nothing, output: z.object({ ref: Ref, movie: Movie, placed: z.array(z.any()), frames: z.number(), sec: z.number() }), timeoutMs: 2 * MIN,
+      async run(_, ctx) {
+        const { script } = ctx.dep<{ script: Script }>('script'); const { lines } = ctx.dep<{ lines: Line[] }>('voices');
+        const { scenes, placed, longer } = fitVoices(script.scenes.map((s) => ctx.dep(`scene.${s.id}`).scene), lines);
+        if (longer > 0.05) ctx.log(`The voices need more time, so the film is ${longer.toFixed(1)} seconds longer than planned`, 'warn');
+        let film = 0;
+        for (const s of scenes) { // whoever speaks while standing still talks
+          for (const shot of s.shots) for (const a of shot.actors) {
+            const speaks = placed.some((l) => l.sceneId === s.sceneId && l.speaker === a.id && l.at < film + shot.end - 0.3 && l.at + l.sec > film + shot.start + 0.3);
+            if (speaks && ['idle', 'look'].includes(a.animation)) a.animation = 'talk';
+          }
+          film += s.duration;
+        }
+        const movie = movieOf(ctx, scenes, subtitlesOf(placed));
+        const a = await ctx.save({ kind: 'movie', name: 'movie', folder: 'scenes', ext: 'json', data: movie, provider: 'animation-director', label: 'Timeline of the whole film', meta: { sec: film, frames: frameCount(movie) } });
+        return { ref: refOf(a), movie, placed, frames: frameCount(movie), sec: r3(film) };
+      },
+    }),
+  },
+};

@@ -15,6 +15,9 @@ import NewVideo from './pages/NewVideo.jsx';
 import Workspace from './pages/Workspace.jsx';
 import { Preview, Producing, Uploaded, Writing } from './pages/VideoStates.jsx';
 import { FilmEditor, Films } from './pages/Films.jsx';
+import Movies from './pages/movies/Movies.jsx';
+import Agents from './pages/movies/Agents.jsx';
+import Movie from './pages/movies/Movie.jsx';
 import Series from './pages/Series.jsx';
 import { CharacterEditor, Characters } from './pages/Characters.jsx';
 import Ideas from './pages/Ideas.jsx';
@@ -42,6 +45,7 @@ const router = createBrowserRouter([{
     p('/videos/:id/preview', <Preview />), p('/videos/:id/producing', <Producing />), p('/videos/:id/writing', <Writing />), p('/videos/:id/uploaded', <Uploaded />),
     p('/videos/:id/:tab', <Workspace />),
     p('/films', <Films />), p('/films/new/:template', <FilmEditor />), p('/films/:id', <FilmEditor />),
+    p('/movies', <Movies />), p('/movies/agents', <Agents />), p('/movies/:id', <Navigate to="overview" replace relative="path" />), p('/movies/:id/:tab', <Movie />),
     p('/series', <Series />), p('/characters', <Characters />), p('/characters/:id', <CharacterEditor />),
     p('/ideas', <Ideas />), p('/ideas/:tab', <Ideas />), p('/launch-plan', <LaunchPlan />), p('/overnight', <Overnight />),
     p('/channels', <Channels />), p('/channels/:id', <ChannelPage />), p('/network', <NetworkPage />),

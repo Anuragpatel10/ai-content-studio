@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fitScenes, checkScript, ruleBoards, ruleScript, productionTasks } from '../src/agents/story.ts';
+import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
+import { AGENTS } from '../src/agents/index.ts';
+import { faceAt, onScreen, planCamera, settle } from '../src/cinematography.ts';
+import { AGENT_IDS, SceneConfig, Script, sceneFrames, frameCount } from '../src/contracts.ts';
+import type { Shot } from '../src/contracts.ts';
+import { inspectGlb } from '../src/glb.ts';
+import { ambience, mixdown, music, RATE, readWav } from '../src/sound.ts';
+import { inside, slugOf } from '../src/storage.ts';
+import { tinyGlb } from './helpers.ts';
+
+const script = fitScenes(ruleScript('Rabbit', 'A cute rabbit walks through a forest, discovers a butterfly and reaches a river.', 'Hindi', 20, 3), 20);
+const heights = { rabbit: 1, butterfly: 0.35 };
+test('every agent is complete and executable', () => {
+  assert.equal(Object.keys(AGENTS).length, 16);
+  for (const id of AGENT_IDS) { const a = AGENTS[id]; assert.equal(a.id, id); assert.ok(a.responsibilities.length && a.tools.length && a.retry.attempts >= 1); for (const x of Object.values(a.actions)) { assert.equal(typeof x.run, 'function'); assert.ok(x.input && x.output && x.timeoutMs > 0); } }
+});
+test('the built-in script is valid, has the asked length and finds the subjects in the brief', () => {
+  assert.deepEqual(checkScript(Script.parse(script)), []); assert.equal(script.scenes.reduce((a, s) => a + s.duration, 0), 20); assert.equal(script.cast[0].species, 'rabbit'); assert.deepEqual(script.places.map((p) => p.kind), ['forest', 'river']); assert.equal(script.props[0].kind, 'butterfly');
+});
+test('script problems are found', () => { const bad = structuredClone(script); bad.scenes[0].place = 'moon'; bad.scenes[1].lines[0].speaker = 'ghost'; assert.equal(checkScript(bad).length, 2); });
+test('the production graph has no loops or loose ends', () => {
+  const tasks = productionTasks(script); const keys = new Set([...tasks.map((t) => t.key), 'plan', 'script', 'assign']); assert.equal(keys.size, tasks.length + 3);
+  const done = new Set(['plan', 'script', 'assign']); let left = tasks; const waves: number[] = [];
+  while (left.length) { const now = left.filter((t) => t.after!.every((k) => { assert.ok(keys.has(k), `${t.key} → ${k}`); return done.has(k); })); assert.ok(now.length, 'a loop'); now.forEach((t) => done.add(t.key)); waves.push(now.length); left = left.filter((t) => !now.includes(t)); }
+  assert.ok(waves[0] >= 4, 'designs start side by side'); for (const t of tasks) assert.ok(AGENTS[t.agentId].actions[t.action], `${t.agentId} ${t.action}`);
+  assert.deepEqual([...new Set(tasks.map((t) => t.gate).filter(Boolean))].sort(), ['animation-preview', 'character-3d', 'character-design', 'environment-design', 'final-video']);
+});
+const shots = ruleBoards(script).scenes.map((s, i) => settle(s.shots, script.scenes[i].duration, heights));
+const film = script.scenes.map((s, i): SceneConfig => { let t = 0; return SceneConfig.parse({ sceneId: s.id, title: s.title, duration: s.duration, environment: { id: s.place, model: 'a.glb', kind: 'forest', colors: { ground: '#000000', foliage: '#000000', accent: '#000000', water: '#000000' } }, characters: [{ id: 'rabbit', model: 'r.glb', scale: 1 }], props: [{ id: 'butterfly', model: 'b.glb', scale: 1 }], lighting: { type: 'day', shadows: true }, shots: shots[i].map(({ duration, subject: _s, ...b }, k) => { const start = t; t = k === shots[i].length - 1 ? s.duration : t + duration; return { ...b, shotId: `${s.id}-${k}`, start, end: t, camera: planCamera(shots[i][k], heights, k) }; }) }); });
+test('cameras keep their subject in the picture and above the ground, in every shot type and move', () => {
+  const cue = { id: 'rabbit', from: [-2, 0, 0] as any, to: [1, 0, 0] as any, animation: 'walk' as const }; const still = { ...cue, from: [0, 0, 0] as any, to: [0, 0, 0] as any, animation: 'idle' as const };
+  for (const a of [cue, still, { ...still, rotationY: 180 }]) for (const type of ['wide', 'medium', 'close-up', 'extreme-close-up', 'tracking'] as const) for (const movement of ['static', 'dolly-in', 'dolly-out', 'pan', 'tilt', 'orbit', 'crane', 'tracking'] as const) for (let i = 0; i < 4; i++) {
+    const b = { type, movement, purpose: '', duration: 3, subject: 'rabbit', actors: [a], props: [], transition: { type: 'cut' as const, duration: 0 } }; const shot = { ...b, shotId: 's', start: 0, end: 3, camera: planCamera(b, heights, i) } as Shot;
+    for (const u of [0, 0.5, 1]) { const p = onScreen(shot, 'rabbit', 1, u); assert.ok(p && Math.abs(p[0]) < 0.95 && Math.abs(p[1]) < 1, `${type} ${movement} ${i} ${u}: ${p}`); }
+    if (!shot.camera.follow) assert.ok(shot.camera.position[1] >= 0.2);
+  }
+});
+test('characters move without jumps, and the walk fits the distance', () => {
+  for (const s of shots) { const at = new Map<string, any>(); for (const b of s) for (const a of b.actors) { if (at.has(a.id)) assert.deepEqual(a.from, at.get(a.id)); at.set(a.id, a.to); } }
+  const [b] = settle([{ ...shots[0][0], actors: [{ id: 'rabbit', from: [-6, 0, 0], to: [6, 0, 9], animation: 'walk' }] }], 2, heights); assert.equal(b.actors[0].animation, 'run'); assert.ok(b.actors[0].to[2] <= 4);
+});
+test('scenes grow only when the voices do not fit, and lines never overlap', () => {
+  const l = (sceneId: string, sec: number) => ({ sceneId, index: 0, speaker: 'narrator', text: 'एक दो तीन', file: null, sec });
+  const same = fitVoices(film, [l('scene-1', 6.5)]); assert.ok(Math.abs(same.longer) < 0.01); assert.ok(same.scenes[0].duration >= 7.1);
+  const more = fitVoices(film, [l('scene-1', 12), l('scene-2', 9), l('scene-2', 3)]); assert.ok(more.longer > 1); more.scenes.forEach((s) => SceneConfig.parse(s));
+  more.placed.forEach((p, i) => { if (i) assert.ok(p.at >= more.placed[i - 1].at + more.placed[i - 1].sec); }); assert.equal(subtitlesOf(more.placed)[0].text, 'एक दो तीन');
+});
+test('frames add up over scenes of uneven length', () => { const m = { fps: 24 as const, scenes: [{ duration: 3.33 }, { duration: 2.01 }, { duration: 1.17 }] as any }; const f = sceneFrames(m); assert.equal(f.reduce((a, x) => a + x.count, 0), frameCount(m)); assert.equal(f[1].first, f[0].count); });
+test('a scene file with a gap, an unknown actor or a wrong length is refused', () => {
+  const s = structuredClone(film[0]); s.shots[1].start += 0.5; s.shots[0].actors[0].id = 'ghost'; s.duration = 99; const r = SceneConfig.safeParse(s); assert.equal(r.success, false); assert.ok(r.error!.issues.length >= 3);
+});
+test('GLB check: accepts a good file and explains a bad one', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glb-')); const put = (n: string, b: Buffer) => { fs.writeFileSync(path.join(dir, n), b); return path.join(dir, n); };
+  const good = await inspectGlb(put('a.glb', tinyGlb({ clip: true }))); assert.deepEqual([good.ok, good.triangles, good.size, good.clips], [true, 1, [1, 1, 0], [{ name: 'walk', sec: 1 }]]);
+  assert.match((await inspectGlb(put('b.glb', tinyGlb().subarray(0, 300)))).errors[0], /bytes long/); assert.match((await inspectGlb(put('c.glb', tinyGlb({ image: { uri: 'skin.png' } })))).errors[0], /Texture image 0 is missing/);
+  assert.match((await inspectGlb(put('d.glb', Buffer.from('hello, this is not a model')))).errors[0], /not a GLB/); assert.match((await inspectGlb(path.join(dir, 'none.glb'))).errors[0], /does not exist/); fs.rmSync(dir, { recursive: true });
+});
+test('sound is the same every time, never clips, and lasts as long as the film', async () => {
+  const mix = () => mixdown(3, { voice: [], effects: [], ambience: [{ pcm: ambience('river', 3, 1), at: 0, gain: 0.4 }], music: [{ pcm: music(3, 2), at: 0, gain: 3 }] }); const a = mix(); assert.deepEqual(a, mix());
+  const f = path.join(os.tmpdir(), `mix-${process.pid}.wav`); fs.writeFileSync(f, a); const w = await readWav(f); fs.unlinkSync(f); assert.equal(w.pcm.length, 3 * RATE); const peak = w.pcm.reduce((m, x) => Math.max(m, Math.abs(x)), 0); assert.ok(peak > 0.05 && peak <= 0.85, String(peak));
+});
+test('names are safe and files stay inside the project', () => { assert.equal(slugOf('Rabbit Adventure!'), 'rabbit-adventure'); assert.equal(slugOf('खरगोश'), 'movie'); assert.throws(() => inside({ slug: 'x' }, '../../etc/passwd'), /outside/); });
+test('drawings become pictures in their own process, and one that fails is only an error', async () => {
+  const { rasterize } = await import('../src/raster.ts');
+  const svg = (x: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${x}</svg>`;
+  const [a, b] = await rasterize([svg('<rect width="10" height="10" fill="#f00"/>'), svg('')], 32);
+  assert.equal(a.readUInt32BE(16), 32); assert.equal(b.toString('latin1', 1, 4), 'PNG');
+  await assert.rejects(rasterize(['<svg'], 32), /could not be turned into a picture/);
+});
+test('close shots of a long-eared character show the whole face above the subtitle', () => {
+  const a = { id: 'rabbit', from: [0, 0, 0] as any, to: [0, 0, 0] as any, animation: 'talk' as const };
+  for (const type of ['close-up', 'extreme-close-up'] as const) for (const movement of ['static', 'dolly-in', 'dolly-out', 'orbit'] as const) {
+    const b = { type, movement, purpose: '', duration: 3, subject: 'rabbit', actors: [a], props: [], transition: { type: 'cut' as const, duration: 0 } };
+    const shot = { ...b, shotId: 's', start: 0, end: 3, camera: planCamera(b, { rabbit: 1 }, 0, { rabbit: faceAt('rabbit') }) } as Shot;
+    for (const u of [0, 0.5, 1]) { const mouth = onScreen(shot, 'rabbit', 1, u, 0.45)!; const brow = onScreen(shot, 'rabbit', 1, u, 0.6)!; assert.ok(mouth[1] > -0.62 && brow[1] < 0.8, `${type} ${movement} ${u}: ${mouth[1]} ${brow[1]}`); }
+  }
+});

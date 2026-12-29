@@ -1,0 +1,18 @@
+# Animation system
+
+Clips in every character GLB: `idle walk run jump talk look sit dance`. They loop and stay in place; the engine moves the character.
+
+- **Position:** `from` → `to` over the whole shot. Someone who is not in a shot waits where they were last seen.
+- **Speed:** walking fits about 1 body height per second, running 2.2. The engine adapts the clip to the distance, so feet hold the ground, but an extreme speed still looks wrong. The storyboard step changes `walk` to `run` or shortens the path when needed.
+- **Direction:** the way of movement, then `rotationY`, then `lookAt` an id.
+- **Talking:** the animation director changes `idle` and `look` to `talk` while a character speaks. This is a general talking movement, not lip-sync to sounds.
+- **Between clips** the engine blends for a moment.
+- **Props:** `motion` is `none`, `flutter`, `bob` or `spin`.
+
+## Natural staging
+Stop before looking at something. Give a reaction its own shot, 1.5 to 3 seconds. Continue each path where it ended. Do not let two characters end on the same spot; keep about one body width between them.
+
+## A new clip
+1. Add it in `movie/workers/blender/animate.py` and to `CLIPS` in `movie/src/contracts.ts`.
+2. Its last pose must equal its first.
+3. Redo `animate.<id>`; the check fails when a clip in `CLIPS` is missing.

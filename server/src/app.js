@@ -10,7 +10,8 @@ import grow from './routes/grow.js';
 import channels from './routes/channels.js';
 import studio from './routes/studio.js';
 
-export function createApp() {
+/** `movies` is the running movie studio (see movie/). Without it, as in the older tests, the app works as before. */
+export function createApp({ movies } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -26,6 +27,10 @@ export function createApp() {
   app.use('/uploads', express.static(UPLOADS, { fallthrough: false }));
   // File names depend on the content, so a recording never changes.
   app.use('/audio', express.static(AUDIO, { fallthrough: false, immutable: true, maxAge: '30d' }));
+  if (movies) {
+    app.use('/movie-files', express.static(movies.files, { fallthrough: false, maxAge: '1h' }));
+    app.use('/api/movies', movies.routes);
+  }
   app.use('/api/videos', videos);
   app.use('/api', library, channels, plan, grow, studio);
   app.use('/api', (req, res, next) => next(new HttpError(404, 'Not found')));

@@ -1,0 +1,12 @@
+{
+  "id": "forest",
+  "name": "Sunny forest",
+  "kind": "forest",
+  "description": "A friendly forest clearing with round trees, ferns, mushrooms and small flowers.",
+  "atmosphere": "warm, calm, a little dusty light",
+  "lighting": "golden-hour",
+  "colors": { "ground": "#6f9a4a", "foliage": "#4e8f3f", "accent": "#f2b84b", "water": "#4fb3c9" },
+  "density": 0.7,
+  "prompt": "stylised 3D forest clearing, round trees, mushrooms, flowers, golden light, animated film background, no characters",
+  "negativePrompt": "text, watermark, people, animals, scary"
+}

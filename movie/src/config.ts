@@ -1,0 +1,55 @@
+/** Settings and tool locations. Everything can be overridden from server/.env (see .env.example). */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Lane } from './contracts.ts';
+
+export const MOVIE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const REPO = path.resolve(MOVIE, '..');
+const TOOLS = path.join(REPO, '.tools');
+const num = (name: string, fallback: number) => { const n = Number(process.env[name]); return process.env[name] && Number.isFinite(n) && n > 0 ? n : fallback; };
+
+/** Read when used, so tests can set them after import. */
+export const config = {
+  get projects() { return path.resolve(process.env.MOVIE_PROJECTS_DIR || path.join(REPO, 'projects')); },
+  get rabbitUrl() { return process.env.RABBITMQ_URL || ''; },
+  get llm() { return process.env.MOVIE_LLM || 'claude'; },
+  get imageProvider() { return process.env.MOVIE_IMAGE_PROVIDER || 'auto'; },
+  get modelProvider() { return process.env.MOVIE_MODEL3D_PROVIDER || 'auto'; },
+  get voiceProvider() { return process.env.MOVIE_VOICE_PROVIDER || 'studio'; },
+  get comfyUrl() { return (process.env.COMFYUI_URL || 'http://127.0.0.1:8188').replace(/\/$/, ''); },
+  get comfyCheckpoint() { return process.env.COMFYUI_CHECKPOINT || ''; },
+  get comfyRemote() { return process.env.COMFYUI_REMOTE === '1'; },
+  get hunyuanUrl() { return (process.env.HUNYUAN3D_URL || 'http://127.0.0.1:8081').replace(/\/$/, ''); },
+  get hunyuanKey() { return process.env.HUNYUAN3D_API_KEY || ''; },
+  get hunyuanRemote() { return process.env.HUNYUAN3D_REMOTE === '1'; },
+  get trellisUrl() { return (process.env.TRELLIS_URL || 'http://127.0.0.1:7960').replace(/\/$/, ''); },
+  get trellisRemote() { return process.env.TRELLIS_REMOTE === '1'; },
+  get tripoKey() { return process.env.TRIPO_API_KEY || ''; },
+  get tripoUrl() { return (process.env.TRIPO_URL || 'https://openapi.tripo3d.com/v3').replace(/\/$/, ''); },
+  get tripoModel() { return process.env.TRIPO_MODEL || 'v3.5-20261108'; },
+  /** How many tasks of each lane may run at once in this process. One GPU job at a time suits 8 GB of video memory. */
+  get lanes(): Record<Lane, number> {
+    return { llm: num('MOVIE_LANE_LLM', 3), cpu: num('MOVIE_LANE_CPU', 3), gpu: num('MOVIE_LANE_GPU', 1), blender: num('MOVIE_LANE_BLENDER', 1), render: num('MOVIE_LANE_RENDER', 1) };
+  },
+  /** Video memory kept free for the desktop. */
+  get vramReserveGb() { return num('MOVIE_VRAM_RESERVE_GB', 0.7); },
+};
+
+export function blenderBin() {
+  if (process.env.BLENDER_BIN) return process.env.BLENDER_BIN;
+  const name = process.platform === 'win32' ? 'blender.exe' : 'blender';
+  const dirs = [path.join(TOOLS, 'blender'), ...(process.env.PATH ?? '').split(path.delimiter), '/usr/local/bin', '/snap/bin'];
+  if (process.platform === 'win32') {
+    const base = 'C:\\Program Files\\Blender Foundation';
+    if (fs.existsSync(base)) dirs.push(...fs.readdirSync(base).sort().reverse().map((d) => path.join(base, d)));
+  }
+  return dirs.filter(Boolean).map((d) => path.join(d, name)).find((f) => fs.existsSync(f)) ?? null;
+}
+
+/** Environment for Blender and Chromium. Adds the libraries unpacked in .tools when the system does not have them installed. */
+export function toolEnv(): NodeJS.ProcessEnv {
+  const libs = path.join(TOOLS, 'syslibs', 'usr', 'lib', 'x86_64-linux-gnu');
+  if (!fs.existsSync(libs)) return process.env;
+  return { ...process.env, LD_LIBRARY_PATH: [libs, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':') };
+}

@@ -60,6 +60,11 @@ Files are kept in `server/.data/renders`, newest version only. There is no music
 
 The code is in `server/src/worker.js` and `render.js`.
 
+## 3D movies
+
+**3D movies** turns a short brief into a 3D animated MP4: agents write the script, design and animate the characters, film the scenes in Three.js and render them.
+It needs Blender and a headless Chromium. See [movie/README.md](movie/README.md).
+
 ## YouTube
 
 - Link a channel by its handle or address. The studio reads YouTube's public feed: the latest 15 public videos with their view counts. It checks every six hours while running, so views per day appear from the second day.

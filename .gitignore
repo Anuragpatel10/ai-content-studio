@@ -8,3 +8,4 @@ server/backups
 .tools
 projects
 movie/engine/dist
+__pycache__

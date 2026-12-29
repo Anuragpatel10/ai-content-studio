@@ -9,14 +9,23 @@ const { connect, disconnect } = await import('./db.js');
 const { createApp } = await import('./app.js');
 const { startWorker, stopMakers, stopWriters } = await import('./worker.js');
 const { AUDIO, stopVoices } = await import('./voice.js');
+const { Orchestrator, movieRoutes, config: movieConfig } = await import('../../movie/src/index.ts');
+
+// The reason of a crash is easily lost in the terminal, so it is also kept in a file. This does not change how a crash ends.
+process.on('uncaughtExceptionMonitor', (e, origin) => {
+  try { fs.mkdirSync(path.join(ROOT, '.data'), { recursive: true }); fs.appendFileSync(path.join(ROOT, '.data', 'crash.log'), `${new Date().toISOString()} ${origin}: ${e?.stack ?? e}\n`); } catch { /* nothing more can be done */ }
+});
 
 fs.mkdirSync(UPLOADS, { recursive: true });
 fs.mkdirSync(AUDIO, { recursive: true });
 await connect();
 const stopWorker = startWorker();
+const movies = new Orchestrator();
+fs.mkdirSync(movieConfig.projects, { recursive: true });
+const moviesReady = movies.start().catch((e) => console.error('[movie] could not start:', e.message)); // the rest of the studio works without it
 const port = Number(process.env.PORT) || 4000;
 const host = process.env.HOST || '127.0.0.1';
-const server = createApp().listen(port, host, (err) => {
+const server = createApp({ movies: { routes: movieRoutes(movies), files: movieConfig.projects } }).listen(port, host, (err) => {
   if (err) { console.error(err.message); process.exit(1); }
   console.log(`API on http://${host}:${port}`);
 });
@@ -27,7 +36,8 @@ const shutdown = async () => {
   closing = true;
   stopWorker();
   stopVoices();
-  await Promise.all([stopWriters(), stopMakers()]);
+  await moviesReady;
+  await Promise.all([stopWriters(), stopMakers(), movies.stop()]);
   server.close();
   server.closeAllConnections();
   await disconnect().catch(() => {});
