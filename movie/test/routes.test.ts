@@ -22,7 +22,7 @@ after(async () => { await close(); await db.stop(); });
 const api = async (p: string, method = 'GET', body?: unknown, headers = {}) => { const r = await fetch(`${base}/api/movies${p}`, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) as any }; };
 
 test('a film goes from brief to finished through the API', async () => {
-  const made = await api('/', 'POST', { title: 'My film', prompt: 'A bear', height: 144 }); assert.equal(made.status, 201); const id = made.body._id;
+  const made = await api('/', 'POST', { title: 'My film', prompt: 'A bear', height: 144, autonomy: 'manual', mode: 'animation-3d' }); assert.equal(made.status, 201); const id = made.body._id;
   assert.equal((await api(`/${id}`)).body.project.status, 'draft'); assert.equal((await api(`/${id}/start`, 'POST', {})).status, 200); assert.equal((await api(`/${id}/start`, 'POST', {})).status, 409);
   const waiting = await until('approval', async () => { const d = (await api(`/${id}`)).body; return d.approvals.length ? d : null; });
   assert.equal(waiting.project.stages.script, 'waiting'); assert.equal(waiting.artifacts[0].label, 'Test'); assert.equal((await fetch(base + waiting.artifacts[0].url)).status, 200);
@@ -30,7 +30,7 @@ test('a film goes from brief to finished through the API', async () => {
   const done = await until('end', async () => { const d = (await api(`/${id}`)).body; return d.project.status === 'completed' ? d : null; }); assert.equal(done.project.progress, 100);
   const task = done.tasks.find((t: any) => t.title === 'Write').taskId; assert.equal((await api(`/${id}/tasks/${task}/retry`, 'POST', {})).status, 409);
   const { logs } = (await api(`/${id}/logs`)).body; assert.ok(logs.length > 3); assert.equal((await api(`/${id}/logs?after=${logs.at(-1)._id}`)).body.logs.length, 0);
-  const agents = (await api('/agents')).body; assert.equal(agents.agents.length, 16); assert.ok(agents.providers.length > 8);
+  const agents = (await api('/agents')).body; assert.equal(agents.agents.length, 21); assert.ok(agents.providers.length > 8);
   // Another film cannot be reached through this one.
   const other = (await api('/', 'POST', { prompt: 'Another' })).body._id; assert.equal((await api(`/${other}/tasks/${task}/retry`, 'POST', { force: true })).status, 404);
   assert.equal((await api(`/${id}`, 'DELETE')).status, 200); assert.equal((await api(`/${id}`)).status, 404); assert.ok(fs.existsSync(path.join(process.env.MOVIE_PROJECTS_DIR!, 'my-film')), 'files stay');
@@ -40,4 +40,25 @@ test('bad requests are refused with a reason', async () => {
   assert.equal((await api('/not-an-id')).status, 400); assert.equal((await api('/64b000000000000000000000')).status, 404);
   assert.equal((await api('/', 'POST', { prompt: 'x' }, { Origin: 'https://evil.example' })).status, 403);
   assert.ok((await fetch(`${base}/movie-files/..%2f..%2fetc%2fpasswd`)).status >= 400);
+});
+test('the universal studio routes answer, validate and protect', async () => {
+  const modes = (await api('/modes')).body.modes; assert.equal(modes.length, 5); assert.ok(modes.every((m: any) => m.name && m.engine && typeof m.ready === 'boolean')); assert.equal(modes.find((m: any) => m.id === 'realistic').ready, false);
+  assert.deepEqual((await api('/route', 'POST', { prompt: 'Explain how rain is made' })).body.mode, 'explainer'); assert.equal((await api('/route', 'POST', {})).status, 400);
+  assert.equal((await api('/specialists')).body.departments.length, 7); const { providers } = (await api('/providers')).body; assert.ok(providers.length > 8); assert.ok(!/"[A-Za-z_]*(key|secret|token)"\s*:\s*"[^"]/i.test(JSON.stringify(providers)));
+  for (const wrong of [{ mode: 'opera' }, { autonomy: 'wild' }, { limits: { usd: -5 } }, { limits: { repairs: 'x' } }, { library: ['64b000000000000000000000'] }, { library: [{ $gt: '' }] }]) assert.equal((await api('/', 'POST', { prompt: 'x', ...wrong })).status, 400, JSON.stringify(wrong));
+  const made = await api('/', 'POST', { prompt: 'x', title: 'Universal' }); assert.equal(made.body.mode, null); assert.equal(made.body.autonomy, 'autonomous'); assert.deepEqual([made.body.limits.usd, made.body.limits.credits], [0, 0]); const id = made.body._id;
+  assert.equal((await api(`/${id}`, 'PATCH', { limits: { calls: 5 }, autonomy: 'supervised' })).status, 200); const p = (await api(`/${id}`)).body; assert.equal(p.project.limits.calls, 5); assert.equal(p.project.autonomy, 'supervised'); assert.deepEqual(p.repairs, []);
+  assert.equal((await api(`/${id}`, 'PATCH', { limits: { calls: -1 } })).status, 400); assert.equal((await api(`/${id}/edit`)).status, 404); assert.equal((await api(`/${id}/edit/export`, 'POST', {})).status, 404);
+  assert.deepEqual((await api('/library')).body.items, []); assert.equal((await api('/library', 'POST', { projectId: id, id: 'hero' })).status, 404); assert.equal((await api('/library/64b000000000000000000000/model.glb')).status, 404); assert.ok(Array.isArray((await api('/memory')).body.items));
+});
+test('an edit is checked against the film, saved as a new version, and never replaces the film', async () => {
+  const { saveArtifact } = await import('../src/storage.ts'); const { Project } = await import('../src/db.ts');
+  const id = (await api('/', 'POST', { prompt: 'x', title: 'Edited' })).body._id; const p = (await Project.findById(id).lean())!; const by = { taskId: 't', authorized: false };
+  const film = { engine: 'motion', title: 'E', fps: 24, width: 256, height: 144, scenes: [{ sceneId: 's1', title: 'One', duration: 3 }, { sceneId: 's2', title: 'Two', duration: 2 }], subtitles: [] };
+  await saveArtifact(p, by, { kind: 'movie', name: 'movie', folder: 'scenes', ext: 'json', data: film, provider: 't', label: 't' }); await saveArtifact(p, by, { kind: 'video', name: p.slug, folder: 'output', ext: 'mp4', bytes: 'film', provider: 't', label: 't', meta: { sec: 5 } });
+  await saveArtifact(p, by, { kind: 'video', name: `${p.slug}-edit`, folder: 'output', ext: 'mp4', bytes: 'edit', provider: 't', label: 't', meta: { sec: 4, edit: 1 } });
+  const first = (await api(`/${id}/edit`)).body; assert.equal(first.version, 0); assert.equal(first.edit.clips.length, 2); assert.equal(first.film.sec, 5); assert.equal(first.exports.length, 1); assert.match((await api(`/${id}`)).body.project.video.url, /edited\.v1\.mp4/);
+  const change = (f: (e: any) => void) => { const e = structuredClone(first.edit); f(e); return api(`/${id}/edit`, 'PUT', e); };
+  assert.equal((await change((e) => { e.clips[0].to = 9; })).status, 400); assert.equal((await change((e) => { e.clips[0].sceneId = 'gone'; })).status, 400); assert.equal((await change((e) => { e.clips = []; })).status, 400);
+  assert.equal((await change((e) => { e.clips.reverse(); })).body.version, 1); assert.equal((await change((e) => { e.clips[0].to = 1; })).body.version, 2); assert.equal((await api(`/${id}/edit`)).body.version, 2); assert.equal((await api(`/${id}/edit/export`, 'POST', {})).status, 409, 'the film is not finished');
 });

@@ -25,6 +25,7 @@ export type Lane = (typeof LANES)[number];
 export const AGENT_IDS = [
   'director', 'script-writer', 'storyboard', 'character-designer', 'environment-designer', 'image-generation', 'image-to-3d', 'technical-artist',
   'rigging', 'animation', 'scene-builder', 'cinematographer', 'animation-director', 'audio', 'rendering', 'quality-assurance',
+  'media-router', 'motion-designer', 'video-generation', 'asset-library', 'film-editor',
 ] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 
@@ -143,10 +144,12 @@ export const Movie = z.object({
   scenes: z.array(SceneConfig).min(1), subtitles: z.array(Cue),
 });
 export type Movie = z.infer<typeof Movie>;
-export const movieDuration = (m: Pick<Movie, 'scenes'>) => m.scenes.reduce((a, s) => a + s.duration, 0);
+/** Any film: scenes one after another, whichever engine draws them. */
+type Timed = { scenes: { sceneId: string; duration: number }[] };
+export const movieDuration = (m: Timed) => m.scenes.reduce((a, s) => a + s.duration, 0);
 /** Whole frames per scene, rounded on the running total so nothing drifts. */
-export const sceneFrames = (m: Pick<Movie, 'scenes' | 'fps'>) => {
+export const sceneFrames = (m: Timed & { fps: number }) => {
   let t = 0;
   return m.scenes.map((s) => { const first = Math.round(t * m.fps); t += s.duration; return { sceneId: s.sceneId, first, count: Math.round(t * m.fps) - first }; });
 };
-export const frameCount = (m: Pick<Movie, 'scenes' | 'fps'>) => Math.round(movieDuration(m) * m.fps);
+export const frameCount = (m: Timed & { fps: number }) => Math.round(movieDuration(m) * m.fps);

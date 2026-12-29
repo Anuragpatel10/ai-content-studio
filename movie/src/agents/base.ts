@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { AgentId, Gate, Lane, Stage } from '../contracts.ts';
 import type { ArtifactDoc, ProjectDoc, TaskDoc } from '../db.ts';
+import type { Limits } from '../media.ts';
 import type { SaveRequest } from '../storage.ts';
 
 export interface TaskSpec {
@@ -20,14 +21,22 @@ export interface Context {
   progress(p: number, note?: string): void;
   save(r: SaveRequest): Promise<ArtifactDoc>;
   cost(c: { usd?: number; credits?: number; calls?: number }): Promise<void>;
+  /** What may still be spent in this film. */
+  budget(): Promise<Limits>;
+  /** What was decided earlier in this film, as text for a prompt. Empty when nothing was. */
+  recall(): Promise<string>;
   /** Add tasks to the production. Only the director uses this. */
   spawn(list: TaskSpec[]): void;
 }
+/** A problem a review found. `key` is the task whose result has to change; null when repeating work cannot help. */
+export interface Problem { check: string; problem: string; critical: boolean; key: string | null; note: string }
 export interface Action<I extends z.ZodType = any, O extends z.ZodType = any> {
   input: I; output: O; timeoutMs: number;
   /** Checks beyond the output schema. Return problems; any problem fails the attempt. */
   validate?(output: z.output<O>, ctx: Context): Promise<string[]> | string[];
   run(input: z.output<I>, ctx: Context): Promise<z.input<O>>;
+  /** Only for reviews: what is wrong. The orchestrator repairs it within the film's limits and runs the review again. */
+  problems?(output: z.output<O>): Problem[];
 }
 export interface Agent {
   id: AgentId; name: string; responsibilities: string[]; tools: string[];

@@ -25,7 +25,7 @@ before(async () => {
 });
 after(async () => {
   if (skip) return;
-  const c = await admin.createChannel(); for (const p of prefixes) for (const l of LANES) await c.deleteQueue(`${p}.${l}`);
+  const c = await admin.createChannel(); for (const p of prefixes) for (const l of [...LANES, 'dead']) await c.deleteQueue(`${p}.${l}`);
   await admin.close(); await db.stop();
 });
 /** Messages waiting in a lane. Those delivered but not acknowledged come back, and are counted, once their consumer is gone. */
@@ -74,4 +74,14 @@ test('sending works again after a dropped connection, and a lane listens again a
 });
 test('a broker that is down does not stop the start, and sending says so', { skip }, async () => {
   const q = new Q.RabbitQueue('amqp://127.0.0.1:1', 'x'); await q.consume(['cpu'], async () => {}); assert.equal(q.healthy(), false); await assert.rejects(q.publish('cpu', message('a'), 1), /ECONNREFUSED/); await q.close();
+});
+test('a message nobody can handle is kept in the dead-letter queue, and the lane goes on', { skip }, async () => {
+  const name = prefix(); const q = new Q.RabbitQueue(url, name); const got: string[] = [];
+  await q.consume(['cpu'], async (m) => { if (m.taskId === 'bad') throw new Error('broken handler'); got.push(m.taskId); });
+  const c = await admin.createChannel(); c.sendToQueue(`${name}.cpu`, Buffer.from('not json')); await c.close();
+  await q.publish('cpu', message('bad'), 5); await q.publish('cpu', message('good'), 5);
+  await until('good', async () => got.includes('good'));
+  const look = await admin.createChannel(); await until('two dead letters', async () => (await look.checkQueue(`${name}.dead`)).messageCount === 2);
+  const reasons: string[] = []; for (let m; (m = await look.get(`${name}.dead`, { noAck: true }));) reasons.push(String(m.properties.headers!.why)); await look.close(); await q.close();
+  assert.deepEqual(reasons.sort(), ['broken handler', 'unreadable']); assert.equal(await left(name), 0);
 });

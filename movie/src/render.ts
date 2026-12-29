@@ -13,14 +13,19 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { frameCount, movieDuration, sceneFrames, type Cue, type Movie } from './contracts.ts';
-import { buildEngine } from './build-engine.ts';
+import { buildEngine, type EngineKind } from './build-engine.ts';
 import { ffmpeg, probe } from './ffmpeg.ts';
+import type { MotionFilm } from './media.ts';
 
 export { probe };
 export class RenderError extends Error {}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TRIES = 3;
+/** Both kinds of film have the same outer shape: size, fps, scenes with a length, subtitles. */
+export type Film = Movie | MotionFilm;
+const isMotion = (f: Film): f is MotionFilm => 'engine' in f && f.engine === 'motion';
+const kindOf = (f: Film): EngineKind => (isMotion(f) ? 'motion' : 'three');
 export const frameName = (n: number) => `f${String(n).padStart(6, '0')}.png`;
 
 // --- Frames on disk ---------------------------------------------------------------------------------------------
@@ -42,13 +47,29 @@ export function missingFrames(dir: string, first: number, count: number, size?: 
 }
 
 /** Everything that changes how a scene looks. Old frames are only reused when this is the same. */
-async function fingerprint(movie: Movie, index: number, first: number, projectDir: string, engine: string) {
+async function fingerprint(movie: Film, index: number, first: number, projectDir: string, engine: string) {
+  if (isMotion(movie)) return motionFingerprint(movie, index, first, projectDir, engine);
   const near = [movie.scenes[index - 1], movie.scenes[index], movie.scenes[index + 1]];
   const models = [...new Set(near.flatMap((s) => (s ? [s.environment.model, ...s.characters.map((c) => c.model), ...s.props.map((p) => p.model)] : [])))].sort();
   const hash = createHash('sha256').update(JSON.stringify([engine, first, movie.fps, movie.width, movie.height, near]));
   for (const m of models) hash.update(m).update(createHash('sha256').update(await fsp.readFile(inside(projectDir, m))).digest());
   return hash.digest('hex');
 }
+
+/** A motion scene depends on itself, the scene it comes from, the colours, the fonts and every picture in those scenes. */
+async function motionFingerprint(film: MotionFilm, index: number, first: number, projectDir: string, engine: string) {
+  const scene = film.scenes[index]; const near = [scene.transition.type === 'cut' ? undefined : film.scenes[index - 1], scene];
+  const hash = createHash('sha256').update(JSON.stringify([engine, first, film.fps, film.width, film.height, film.palette, near]));
+  for (const w of Object.keys(FONTS)) hash.update(await fsp.readFile(fontFile(w)));
+  for (const m of mediaFiles(near)) hash.update(m).update(createHash('sha256').update(await fsp.readFile(inside(projectDir, m))).digest());
+  return hash.digest('hex');
+}
+function mediaFiles(scenes: (MotionFilm['scenes'][number] | undefined)[]) {
+  const files = scenes.flatMap((s) => (s?.layers ?? []).flatMap((l) => (l.kind !== 'media' ? [] : l.frames ? Array.from({ length: l.frames.count }, (_, n) => `${l.frames!.dir}/${frameName(n)}`) : l.file ? [l.file] : [])));
+  return [...new Set(files)].sort();
+}
+const FONTS: Record<string, string> = { 500: '500Medium/NotoSansDevanagari_500Medium', 600: '600SemiBold/NotoSansDevanagari_600SemiBold', 700: '700Bold/NotoSansDevanagari_700Bold', 800: '800ExtraBold/NotoSansDevanagari_800ExtraBold' };
+const fontFile = (weight: string) => createRequire(import.meta.url).resolve(`@expo-google-fonts/noto-sans-devanagari/${FONTS[weight]}.ttf`);
 
 /** A path that is really inside `dir`, also after following links. */
 function inside(dir: string, rel: string) {
@@ -63,7 +84,7 @@ function inside(dir: string, rel: string) {
 const HTML = (w: number, h: number) => `<!doctype html><meta charset="utf-8"><title>render</title><link rel="icon" href="data:,"><style>body{margin:0;background:#000}canvas{display:block;width:${w}px;height:${h}px}</style><canvas></canvas><script type="module" src="/page.js"></script>`;
 
 /** Serves the page, the engine and the project's files to the render browser only, and takes the frames back. */
-async function serve(movie: Movie, projectDir: string, framesDir: string, code: string) {
+async function serve(movie: Film, projectDir: string, framesDir: string, code: string) {
   const server = http.createServer(async (req, res) => {
     const send = (status: number, type: string, body: string | Buffer) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
     try {
@@ -82,6 +103,8 @@ async function serve(movie: Movie, projectDir: string, framesDir: string, code: 
       if (req.method !== 'GET') return send(405, 'text/plain', 'not allowed');
       if (pathname === '/') return send(200, 'text/html', HTML(movie.width, movie.height));
       if (pathname === '/page.js') return send(200, 'text/javascript', code);
+      const weight = pathname.match(/^\/fonts\/(\d+)\.ttf$/)?.[1];
+      if (weight && FONTS[weight]) return send(200, 'font/ttf', await fsp.readFile(fontFile(weight)));
       if (pathname === '/movie.json') return send(200, 'application/json', JSON.stringify(movie));
       if (pathname.startsWith('/files/')) return send(200, 'application/octet-stream', await fsp.readFile(inside(projectDir, decodeURIComponent(pathname.slice(7)))));
       return send(404, 'text/plain', 'not found');
@@ -112,30 +135,33 @@ export function glMode(): Promise<string> {
   return gl;
 }
 export const launchBrowser = async () => launch(await glMode());
-async function launch(mode: string): Promise<Browser> {
+/** The motion engine draws on the CPU, so its pictures do not depend on the graphics driver. */
+const FLAT = ['--disable-gpu', '--font-render-hinting=none', '--force-color-profile=srgb'];
+async function launch(mode: string, flat = false): Promise<Browser> {
   const libs = path.join(ROOT, '.tools', 'syslibs', 'usr', 'lib', 'x86_64-linux-gnu'); // unpacked without root, see INSTALLATION.md
   const env = { ...process.env, ...(fs.existsSync(libs) ? { LD_LIBRARY_PATH: [libs, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':') } : {}) } as Record<string, string>;
-  if (!GL[mode]) throw new RenderError(`MOVIE_GL is "${mode}". Use auto or one of: ${Object.keys(GL).join(', ')}.`);
+  if (!flat && !GL[mode]) throw new RenderError(`MOVIE_GL is "${mode}". Use auto or one of: ${Object.keys(GL).join(', ')}.`);
   try {
-    return await chromium.launch({ executablePath: process.env.MOVIE_CHROME || undefined, env, args: [...GL[mode], '--disable-lcd-text'] });
+    return await chromium.launch({ executablePath: process.env.MOVIE_CHROME || undefined, env, args: [...(flat ? FLAT : GL[mode]), '--disable-lcd-text'] });
   } catch (e) {
     throw new RenderError(`The render browser could not start. Run "npx playwright-core install --with-deps chromium-headless-shell" or set MOVIE_CHROME. ${(e as Error).message.split('\n').find((l) => /error while loading|Executable/.test(l)) ?? ''}`.trim());
   }
 }
 
 /** One page with the scene loaded. Any error in the page makes every later call fail with that error. */
-async function openStage(url: string, sceneId: string, size: { width: number; height: number }, signal?: AbortSignal) {
-  const browser = await launchBrowser();
+async function openStage(url: string, sceneId: string, film: Film, signal?: AbortSignal, checking = false) {
+  const browser = isMotion(film) ? await launch('', true) : await launchBrowser();
   const stop = () => { void browser.close().catch(() => {}); };
   signal?.addEventListener('abort', stop, { once: true });
   const close = async () => { signal?.removeEventListener('abort', stop); await browser.close().catch(() => {}); };
   try {
-    const page: Page = await browser.newPage({ viewport: size });
+    const page: Page = await browser.newPage({ viewport: { width: film.width, height: film.height } });
     let failure: Error | null = null;
     page.on('pageerror', (e) => { failure ??= new RenderError(`The scene has an error: ${e.message}`); });
-    page.on('console', (m) => { if (m.type() === 'error') failure ??= new RenderError(`The scene has an error: ${m.text().slice(0, 600)}`); });
+    // While checking, a picture that does not load is a finding, not a failure.
+    page.on('console', (m) => { if (m.type() === 'error' && !(checking && /^Failed to load resource/.test(m.text()))) failure ??= new RenderError(`The scene has an error: ${m.text().slice(0, 600)}`); });
     page.setDefaultTimeout(180_000);
-    await page.goto(`${url}?scene=${encodeURIComponent(sceneId)}`);
+    await page.goto(`${url}?scene=${encodeURIComponent(sceneId)}${checking ? '&check=1' : ''}`);
     await page.waitForFunction(() => 'then' in ((window as any).__ready ?? {}));
     await limit(page.evaluate(() => (window as any).__ready), 180_000, 'The scene took too long to load');
     return {
@@ -143,6 +169,11 @@ async function openStage(url: string, sceneId: string, size: { width: number; he
       async draw(frame: number, save = true) {
         await limit(page.evaluate(([n, s]) => (window as any).__frame(n, s), [frame, save] as const), 180_000, `Frame ${frame} took too long`);
         if (failure) throw failure;
+      },
+      async check(): Promise<string[]> {
+        const found = await limit(page.evaluate(() => (window as any).__check()), 180_000, 'Checking the scene took too long');
+        if (failure) throw failure;
+        return found;
       },
     };
   } catch (e) { await close(); throw e; }
@@ -162,7 +193,7 @@ function availableGb() {
 
 export interface RenderProgress { sceneId: string; done: number; total: number; reused: number; retries: number; secPerFrame: number }
 export interface RenderOptions {
-  movie: Movie; sceneId: string; projectDir: string; framesDir: string; signal?: AbortSignal; workers?: number;
+  movie: Film; sceneId: string; projectDir: string; framesDir: string; signal?: AbortSignal; workers?: number;
   onProgress?: (p: RenderProgress) => void; log?: (line: string) => void;
 }
 export interface RenderResult { sceneId: string; first: number; count: number; rendered: number; reused: number; retries: number; ms: number }
@@ -175,11 +206,11 @@ export async function renderScene({ movie, sceneId, projectDir, framesDir, signa
   const size = { width: movie.width, height: movie.height };
   const started = Date.now();
   signal?.throwIfAborted();
-  const engine = await buildEngine();
+  const engine = await buildEngine(kindOf(movie));
   await fsp.mkdir(framesDir, { recursive: true });
 
   const mark = path.join(framesDir, `${sceneId}.fingerprint`);
-  const print = await fingerprint(movie, index, first, projectDir, `${engine.hash} ${await glMode()}`);
+  const print = await fingerprint(movie, index, first, projectDir, isMotion(movie) ? engine.hash : `${engine.hash} ${await glMode()}`);
   if ((await fsp.readFile(mark, 'utf8').catch(() => '')) !== print) {
     for (let n = first; n < first + count; n++) await fsp.rm(path.join(framesDir, frameName(n)), { force: true });
     await fsp.writeFile(mark, print);
@@ -200,7 +231,7 @@ export async function renderScene({ movie, sceneId, projectDir, framesDir, signa
           for (let attempt = 1; ; attempt++) {
             stop.throwIfAborted();
             try {
-              stage ??= await openStage(site.url, sceneId, size, stop);
+              stage ??= await openStage(site.url, sceneId, movie, stop);
               await stage.draw(n);
               break;
             } catch (e) {
@@ -233,7 +264,7 @@ export async function renderScene({ movie, sceneId, projectDir, framesDir, signa
 export async function checkScene({ movie, sceneId, projectDir, signal }: Pick<RenderOptions, 'movie' | 'sceneId' | 'projectDir' | 'signal'>) {
   const scene = sceneFrames(movie).find((s) => s.sceneId === sceneId);
   if (!scene) throw new RenderError(`There is no scene "${sceneId}" in this film`);
-  const engine = await buildEngine();
+  const engine = await buildEngine(kindOf(movie));
   const site = await serve(movie, projectDir, os.tmpdir(), engine.code);
   try {
     const stage = await openStage(site.url, sceneId, movie, signal);
@@ -241,9 +272,30 @@ export async function checkScene({ movie, sceneId, projectDir, signal }: Pick<Re
   } finally { site.close(); }
 }
 
+/** Draw a motion scene at three moments (and in the middle of any text that is not visible then) and list what a viewer would notice. */
+export async function checkMotionScene({ film, sceneId, projectDir, signal }: { film: MotionFilm; sceneId: string; projectDir: string; signal?: AbortSignal }): Promise<{ problems: string[] }> {
+  const scene = film.scenes.find((s) => s.sceneId === sceneId);
+  if (!scene) throw new RenderError(`There is no scene "${sceneId}" in this film`);
+  signal?.throwIfAborted();
+  const problems: string[] = []; const known = new Set<string>();
+  for (const l of scene.layers) {
+    if (l.kind !== 'media') continue;
+    const gone = mediaFiles([{ ...scene, layers: [l] }]).filter((f) => { try { inside(projectDir, f); return false; } catch { return true; } });
+    for (const f of gone) known.add(`${f} is missing or is not a picture`);
+    if (gone.length) problems.push(`${l.id}: ${gone.length > 1 ? `${gone.length} pictures are` : `${gone[0]} is`} missing or outside the project folder${gone.length > 1 ? `, starting with ${gone[0]}` : ''}`);
+  }
+  const engine = await buildEngine('motion');
+  const site = await serve(film, projectDir, os.tmpdir(), engine.code);
+  try {
+    const stage = await openStage(site.url, sceneId, film, signal, true);
+    try { problems.push(...(await stage.check()).filter((p) => !known.has(p))); } finally { await stage.close(); }
+  } catch (e) { signal?.throwIfAborted(); throw e; } finally { site.close(); }
+  return { problems };
+}
+
 /** Save single frames, for contact sheets and poster pictures. */
-export async function renderStills({ movie, projectDir, outDir, times, signal }: { movie: Movie; projectDir: string; outDir: string; times: number[]; signal?: AbortSignal }) {
-  const engine = await buildEngine();
+export async function renderStills({ movie, projectDir, outDir, times, signal }: { movie: Film; projectDir: string; outDir: string; times: number[]; signal?: AbortSignal }) {
+  const engine = await buildEngine(kindOf(movie));
   await fsp.mkdir(outDir, { recursive: true });
   const site = await serve(movie, projectDir, outDir, engine.code);
   const ranges = sceneFrames(movie); const last = frameCount(movie) - 1; const files: string[] = [];
@@ -283,32 +335,44 @@ ${cues.map((c) => `Dialogue: 0,${stamp(c.start)},${stamp(c.end)},C,,0,0,0,,${pla
 `;
 }
 
-export interface EncodeOptions {
-  framesDir: string; movie: Movie; out: string;
+interface Track {
   /** One finished mix for the whole film. Without it the video is silent. */
   audio?: string | null;
-  /** Drawn into the picture. Defaults to the film's own subtitles; pass [] for none. */
-  subtitles?: Cue[];
   /** Also add them as a track the viewer can switch on. Use with `subtitles: []`. */
   softSubtitles?: Cue[]; crf?: number; signal?: AbortSignal; onProgress?: (p: number) => void;
 }
+export interface EncodeOptions extends Track {
+  framesDir: string; movie: Film; out: string;
+  /** Drawn into the picture. Defaults to the film's own subtitles; pass [] for none. */
+  subtitles?: Cue[];
+}
+export interface SequenceOptions extends Track {
+  framesDir: string; out: string; fps: number; count: number; width: number; height: number; subtitles: Cue[];
+  /** Cut this much from the middle of every frame and scale it to the new size. Subtitles are drawn afterwards. */
+  reframe?: { crop: { width: number; height: number }; width: number; height: number } | null;
+}
 
 /** Join the frames and the sound into an H.264 MP4. Refuses to make a video with holes in it. */
-export async function encode({ framesDir, movie, out, audio, subtitles = movie.subtitles, softSubtitles = [], crf = 18, signal, onProgress }: EncodeOptions) {
-  const count = frameCount(movie); const total = count / movie.fps;
-  const missing = missingFrames(framesDir, 0, count, movie);
+export const encode = ({ movie, subtitles = movie.subtitles, ...o }: EncodeOptions) =>
+  encodeSequence({ ...o, subtitles, fps: movie.fps, width: movie.width, height: movie.height, count: frameCount(movie) }, movieDuration(movie));
+
+/** The same for any folder with frames 0 to count - 1. */
+export async function encodeSequence({ framesDir, out, fps, count, width, height, audio, subtitles, softSubtitles = [], reframe = null, crf = 18, signal, onProgress }: SequenceOptions, length = count / fps) {
+  const total = count / fps; const size = reframe ?? { width, height };
+  const missing = missingFrames(framesDir, 0, count, { width, height });
   if (missing.length) throw new RenderError(`${missing.length} of ${count} frames are missing or damaged, starting with ${missing.slice(0, 5).join(', ')}. Render them first.`);
   await fsp.mkdir(path.dirname(path.resolve(out)), { recursive: true });
   const dir = await fsp.mkdtemp(path.join(path.dirname(path.resolve(out)), '.encode-'));
   try {
-    const args = ['-framerate', String(movie.fps), '-start_number', '0', '-i', path.join(path.resolve(framesDir), 'f%06d.png')];
+    const args = ['-framerate', String(fps), '-start_number', '0', '-i', path.join(path.resolve(framesDir), 'f%06d.png')];
     if (audio) args.push('-i', path.resolve(audio));
     const soft = softSubtitles.length > 0;
     if (soft) { await fsp.writeFile(path.join(dir, 's.srt'), srt(softSubtitles)); args.push('-i', 's.srt'); }
     const filters: string[] = [];
+    if (reframe) filters.push(`crop=${reframe.crop.width}:${reframe.crop.height}`, `scale=${size.width}:${size.height}:flags=lanczos`, 'setsar=1');
     if (subtitles.length) {
       await fsp.copyFile(createRequire(import.meta.url).resolve('@expo-google-fonts/noto-sans-devanagari/700Bold/NotoSansDevanagari_700Bold.ttf'), path.join(dir, 'font.ttf'));
-      await fsp.writeFile(path.join(dir, 's.ass'), ass(subtitles, movie.width, movie.height));
+      await fsp.writeFile(path.join(dir, 's.ass'), ass(subtitles, size.width, size.height));
       filters.push('ass=s.ass:fontsdir=.');
     }
     filters.push('scale=out_color_matrix=bt709:out_range=tv', 'format=yuv420p');
@@ -322,6 +386,6 @@ export async function encode({ framesDir, movie, out, audio, subtitles = movie.s
   } finally { await fsp.rm(dir, { recursive: true, force: true }); }
   const info = await probe(out, { signal });
   if (info.frames !== count) throw new RenderError(`The video has ${info.frames} frames, but the film has ${count}`);
-  if (Math.abs(info.duration - movieDuration(movie)) > 0.15) throw new RenderError(`The video is ${info.duration} s long, but the film is ${movieDuration(movie)} s`);
+  if (Math.abs(info.duration - length) > 0.15) throw new RenderError(`The video is ${info.duration} s long, but the film is ${length} s`);
   return info;
 }

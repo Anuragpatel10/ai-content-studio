@@ -5,21 +5,22 @@ import { frameCount, movieDuration, sceneFrames, CLIPS } from '../contracts.ts';
 import type { CharacterDesign, Movie, Script } from '../contracts.ts';
 import { RenderJob } from '../db.ts';
 import { onScreen } from '../cinematography.ts';
+import type { MotionFilm, MotionScript } from '../media.ts';
 import { ffmpeg, probe } from '../ffmpeg.ts';
 import { inspectGlb } from '../glb.ts';
 import { voiceProvider } from '../providers/voice.ts';
-import { encode, frameName, missingFrames, renderScene, srt } from '../render.ts';
-import { ambience, EFFECTS, mixdown, music, readWav, rng } from '../sound.ts';
+import { checkMotionScene, encode, frameName, missingFrames, renderScene, srt } from '../render.ts';
+import { ambience, EFFECTS, mixdown, music, readWav, rng, whoosh } from '../sound.ts';
 import type { Layer } from '../sound.ts';
 import { inside, refOf } from '../storage.ts';
 import { action, MIN, Ref } from './base.ts';
-import type { Agent } from './base.ts';
+import type { Agent, Context, Problem } from './base.ts';
 import type { Line, Placed } from './staging.ts';
 
 const Nothing = z.object({}).passthrough();
 const LineOut = z.object({ sceneId: z.string(), index: z.number(), speaker: z.string(), text: z.string(), file: z.string().nullable(), sec: z.number() });
 /** The narrator is Asha; characters get the other voices in turn. */
-export const castVoices = (s: Script) => Object.fromEntries([['narrator', 'Asha'], ...s.cast.map((c, i) => [c.id, ['Neel', 'Mohan', 'Asha'][i % 3]])]) as Record<string, string>;
+export const castVoices = (s: Pick<Script, 'cast'>) => Object.fromEntries([['narrator', 'Asha'], ...s.cast.map((c, i) => [c.id, ['Neel', 'Mohan', 'Asha'][i % 3]])]) as Record<string, string>;
 
 export const audio: Agent = {
   id: 'audio', name: 'Audio', tools: ['Studio voices', 'Sound synthesiser', 'Mixer'],
@@ -29,7 +30,9 @@ export const audio: Agent = {
     'record-voices': action({
       input: Nothing, output: z.object({ lines: z.array(LineOut), provider: z.string() }), timeoutMs: 30 * MIN,
       async run(_, ctx) {
-        const { script } = ctx.dep<{ script: Script }>('script'); const p = voiceProvider(); const who = castVoices(script); const lines: Line[] = [];
+        const from = ctx.dep<{ script: Script | MotionScript }>('script').script;
+        const script: Pick<Script, 'cast'> & { scenes: { id: string; lines: { speaker: string; text: string }[] }[] } = 'cast' in from ? from : { cast: [], scenes: from.scenes.map((x) => ({ id: x.id, lines: [{ speaker: 'narrator', text: x.narration }] })) };
+        const p = voiceProvider(); const who = castVoices(script); const lines: Line[] = [];
         const all = script.scenes.flatMap((s) => s.lines.filter((l) => l.text.trim()).map((l, index) => ({ ...l, sceneId: s.id, index })));
         if (p.id === 'none') ctx.log('Voices are turned off: the film gets subtitles only.', 'warn');
         for (const [i, l] of all.entries()) {
@@ -45,14 +48,20 @@ export const audio: Agent = {
       },
     }),
     'mix-sound': action({
-      input: Nothing, output: z.object({ ref: Ref, subtitles: Ref.nullable(), sec: z.number(), effects: z.number() }), timeoutMs: 10 * MIN,
+      input: Nothing, output: z.object({ ref: Ref, subtitles: Ref.nullable(), sec: z.number(), effects: z.number(), stems: z.object({ rest: Ref, music: Ref }) }), timeoutMs: 10 * MIN,
       async run(_, ctx) {
-        const { movie, placed } = ctx.dep<{ movie: Movie; placed: Placed[] }>('timeline'); const { script } = ctx.dep<{ script: Script }>('script');
+        const { movie, placed } = ctx.dep<{ movie: Movie | MotionFilm; placed: Placed[] }>('timeline'); const { script } = ctx.dep<{ script: { title: string } }>('script');
         const total = frameCount(movie) / movie.fps;
         const voice: Layer[] = []; const effects: Layer[] = []; const amb: Layer[] = [];
         for (const l of placed) if (l.file) voice.push({ pcm: (await readWav(inside(ctx.project, l.file))).pcm, at: l.at, gain: 1 });
         const r = rng(4242); let film = 0;
-        for (const [i, s] of movie.scenes.entries()) {
+        if ('engine' in movie) {
+          for (const [i, s] of movie.scenes.entries()) {
+            if (i) effects.push({ pcm: whoosh(r), at: Math.max(0, film - 0.3), gain: 0.16 });
+            if (s.layers.some((l) => l.kind === 'text' && l.role === 'title') && (i === 0 || i === movie.scenes.length - 1)) effects.push({ pcm: EFFECTS.sparkle(r), at: film + 0.35, gain: 0.16 });
+            film += s.duration;
+          }
+        } else for (const [i, s] of movie.scenes.entries()) {
           amb.push({ pcm: ambience(s.environment.kind, s.duration, 100 + i), at: film, gain: 0.32 });
           for (const shot of s.shots) {
             const sec = shot.end - shot.start;
@@ -69,12 +78,16 @@ export const audio: Agent = {
           film += s.duration;
         }
         // The first time something flutters into the story it gets a small chime.
-        let t = 0; for (const s of movie.scenes) { const shot = s.shots.find((x) => x.props.some((p) => p.motion === 'flutter')); if (shot) { effects.push({ pcm: EFFECTS.sparkle(r), at: t + shot.start + 0.2, gain: 0.22 }); break; } t += s.duration; }
+        let t = 0; if (!('engine' in movie)) for (const s of movie.scenes) { const shot = s.shots.find((x) => x.props.some((p) => p.motion === 'flutter')); if (shot) { effects.push({ pcm: EFFECTS.sparkle(r), at: t + shot.start + 0.2, gain: 0.22 }); break; } t += s.duration; }
         ctx.progress(0.5, 'Mixing');
-        const bytes = mixdown(total, { voice, effects, ambience: amb, music: [{ pcm: music(total, script.title.length * 97 + 5), at: 0, gain: 0.5 }] });
+        const tune = [{ pcm: music(total, script.title.length * 97 + 5, 'engine' in movie ? 'wonder' : 'calm'), at: 0, gain: 'engine' in movie ? 0.4 : 0.5 }];
+        const bytes = mixdown(total, { voice, effects, ambience: amb, music: tune });
         const a = await ctx.save({ kind: 'audio', name: 'mix', folder: 'audio', ext: 'wav', bytes, provider: 'synthesiser', procedural: true, label: 'Voices with ambience, effects and music made from code', meta: { role: 'mix', sec: total, voices: voice.length, effects: effects.length } });
         const sub = movie.subtitles.length ? await ctx.save({ kind: 'subtitles', name: 'subtitles', folder: 'audio', ext: 'srt', bytes: srt(movie.subtitles), provider: 'audio', label: 'Subtitles from the script', meta: { cues: movie.subtitles.length } }) : null;
-        return { ref: refOf(a), subtitles: sub && refOf(sub), sec: total, effects: effects.length };
+        // Kept apart as well, so that an edit can change the music alone.
+        const stem = async (name: string, b: Buffer, label: string) => refOf(await ctx.save({ kind: 'audio', name, folder: 'audio', ext: 'wav', bytes: b, provider: 'synthesiser', procedural: true, label, meta: { role: 'stem', sec: total } }));
+        const stems = { rest: await stem('mix-without-music', mixdown(total, { voice, effects, ambience: amb, music: [] }), 'The mix without music'), music: await stem('mix-music', mixdown(total, { voice: [], effects: [], ambience: [], music: tune }), 'Music made from code') };
+        return { ref: refOf(a), subtitles: sub && refOf(sub), sec: total, effects: effects.length, stems };
       },
     }),
   },
@@ -89,7 +102,7 @@ export const rendering: Agent = {
     'render-scene': action({
       input: z.object({ id: z.string() }).passthrough(), output: z.object({ sceneId: z.string(), first: z.number(), count: z.number(), rendered: z.number(), reused: z.number(), retries: z.number(), ms: z.number() }), timeoutMs: 6 * 60 * MIN,
       async run({ id }, ctx) {
-        const { movie } = ctx.dep<{ movie: Movie }>('timeline'); const span = sceneFrames(movie).find((x) => x.sceneId === id)!;
+        const { movie } = ctx.dep<{ movie: Movie | MotionFilm }>('timeline'); const span = sceneFrames(movie).find((x) => x.sceneId === id)!;
         const where = { project: ctx.project._id, sceneId: id };
         await RenderJob.updateOne(where, { taskId: ctx.task.taskId, first: span.first, total: span.count, done: 0, status: 'running' }, { upsert: true });
         let saved = 0;
@@ -109,30 +122,62 @@ export const rendering: Agent = {
     'assemble-video': action({
       input: Nothing, output: z.object({ video: Ref, poster: Ref.nullable(), sec: z.number(), frames: z.number(), bytes: z.number() }), timeoutMs: 60 * MIN,
       async run(_, ctx) {
-        const { movie } = ctx.dep<{ movie: Movie }>('timeline'); const sound = ctx.dep('sound').ref; const out = path.join(ctx.tmp, 'film.mp4');
+        const { movie } = ctx.dep<{ movie: Movie | MotionFilm }>('timeline'); const sound = ctx.dep('sound').ref; const out = path.join(ctx.tmp, 'film.mp4');
         const info = await encode({ framesDir: framesOf(ctx.dir), movie, out, audio: inside(ctx.project, sound.file), signal: ctx.signal, onProgress: (p) => ctx.progress(p * 0.95, 'Encoding') });
         const mid = path.join(framesOf(ctx.dir), frameName(Math.floor(frameCount(movie) * 0.3)));
         const poster = await ctx.save({ kind: 'image', name: 'poster', folder: 'output', ext: 'png', bytes: fs.readFileSync(mid), provider: 'engine', procedural: true, label: 'A frame of the film', meta: { role: 'poster' } });
-        const v = await ctx.save({ kind: 'video', name: ctx.project.slug, folder: 'output', ext: 'mp4', from: out, provider: 'engine', label: '3D animation rendered with Three.js', meta: { sec: info.duration, frames: info.frames, fps: movie.fps, width: movie.width, height: movie.height, codec: info.video?.codec, audio: info.audio?.codec } });
+        const v = await ctx.save({ kind: 'video', name: ctx.project.slug, folder: 'output', ext: 'mp4', from: out, provider: 'engine', label: 'engine' in movie ? 'Film rendered with the motion engine' : '3D animation rendered with Three.js', meta: { sec: info.duration, frames: info.frames, fps: movie.fps, width: movie.width, height: movie.height, codec: info.video?.codec, audio: info.audio?.codec } });
         return { video: refOf(v), poster: refOf(poster), sec: info.duration, frames: info.frames!, bytes: info.bytes };
       },
     }),
   },
 };
 
-const Check = z.object({ name: z.string(), ok: z.boolean(), detail: z.string(), severity: z.enum(['critical', 'warning', 'info']) });
+const Check = z.object({ name: z.string(), ok: z.boolean(), detail: z.string(), severity: z.enum(['critical', 'warning', 'info']), /** The task to do again, with this note, to repair it. */ fix: z.array(z.object({ key: z.string(), note: z.string() })).optional() });
+type Check = z.infer<typeof Check>;
+type Add = (name: string, bad: string[], good: string, severity?: 'critical' | 'warning', fix?: Check['fix']) => void;
+const adder = (checks: Check[]): Add => (name, bad, good, severity = 'critical', fix) => { checks.push({ name, ok: !bad.length, detail: bad.length ? bad.slice(0, 6).join('; ') : good, severity, ...(bad.length && fix?.length ? { fix } : {}) }); };
+const Review = z.object({ ok: z.boolean(), checks: z.array(Check), summary: z.string(), ref: Ref });
+/** Critical problems without a known cause stop the film; everything with a cause is repaired first. */
+const problemsOf = (o: z.output<typeof Review>): Problem[] => o.checks.filter((c) => !c.ok).flatMap((c): Problem[] => (c.fix?.length ? c.fix.map((f) => ({ check: c.name, problem: c.detail, critical: c.severity === 'critical', key: f.key, note: f.note })) : [{ check: c.name, problem: c.detail, critical: c.severity === 'critical', key: null, note: '' }]));
+async function report(ctx: Context, checks: Check[]) {
+  const wrong = checks.filter((c) => !c.ok); const ok = !wrong.some((c) => c.severity === 'critical');
+  const summary = `${checks.filter((c) => c.ok).length} of ${checks.length} checks passed${wrong.length ? `. Look at: ${wrong.map((c) => c.name).join(', ')}` : ''}.`;
+  for (const c of wrong) ctx.log(`${c.name}: ${c.detail}`, c.severity === 'critical' ? 'error' : 'warn');
+  const a = await ctx.save({ kind: 'report', name: 'quality', folder: 'metadata', ext: 'json', data: { ok, checks }, provider: 'quality-assurance', label: 'Automatic checks; a person should still watch the film' });
+  return { ok, checks, summary, ref: refOf(a) };
+}
+/** Everything that can be measured in the finished file, for any kind of film. */
+async function checkFile(ctx: Context, movie: Movie | MotionFilm, placed: Placed[], add: Add, still: Check['fix']) {
+  const count = frameCount(movie); const gone = missingFrames(framesOf(ctx.dir), 0, count, movie); const again = [{ key: 'timeline', note: 'Frames or the video file were damaged.' }];
+  add('Frames', gone.length ? [`${gone.length} frames are missing`] : [], `All ${count} frames exist`, 'critical', again);
+  const film = ctx.dep('assemble'); const file = inside(ctx.project, film.video.file); const info = await probe(file, { signal: ctx.signal }); const sec = movieDuration(movie); const redo = [{ key: 'assemble', note: 'The video file was not right.' }];
+  add('Video file', [info.video?.codec !== 'h264' && `codec is ${info.video?.codec}`, info.video?.pixelFormat !== 'yuv420p' && `pixel format is ${info.video?.pixelFormat}`, (info.video?.width !== movie.width || info.video?.height !== movie.height) && `size is ${info.video?.width}×${info.video?.height}`, info.frames !== count && `${info.frames} frames instead of ${count}`].filter(Boolean) as string[], `H.264, ${movie.width}×${movie.height}, ${info.frames} frames, decoded without errors`, 'critical', redo);
+  add('Length and speed', [Math.abs(info.duration - sec) > 0.15 && `${info.duration.toFixed(2)} s instead of ${sec.toFixed(2)} s`, Math.abs((info.video?.fps ?? 0) - movie.fps) > 0.01 && `${info.video?.fps} fps instead of ${movie.fps}`].filter(Boolean) as string[], `${info.duration.toFixed(2)} s at ${movie.fps} fps`, 'critical', redo);
+  const off = info.duration - ctx.project.durationSec;
+  add('Asked length', Math.abs(off) > Math.max(0.5, ctx.project.durationSec * 0.05) ? [`the film is ${Math.abs(off).toFixed(1)} s ${off > 0 ? 'longer' : 'shorter'} than asked`] : [], `${info.duration.toFixed(1)} s; ${ctx.project.durationSec} s were asked for`, 'warning');
+  const scan = await ffmpeg(['-i', file, '-vf', 'blackdetect=d=0.7:pix_th=0.06,freezedetect=n=0.0003:d=' + ('engine' in movie ? '6' : '1.2'), '-af', 'volumedetect', '-f', 'null', '-'], { signal: ctx.signal });
+  add('Black pictures', [...scan.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)].map((m) => `black from ${m[1]} to ${m[2]} s`), 'No black stretches', 'critical', still);
+  add('Movement', [...scan.matchAll(/freeze_start: ([\d.]+)/g)].map((m) => `the picture stands still from ${m[1]} s`), 'The picture never stands still for long', 'warning', still);
+  const mean = Number(scan.match(/mean_volume: (-?[\d.]+) dB/)?.[1] ?? -91); const peak = Number(scan.match(/max_volume: (-?[\d.]+) dB/)?.[1] ?? -91);
+  add('Sound', [!info.audio && 'there is no sound', mean < -45 && `very quiet (${mean} dB on average)`, peak > -0.1 && 'the sound clips'].filter(Boolean) as string[], `${mean} dB on average, ${peak} dB at its loudest`, 'critical', [{ key: 'sound', note: 'The mix was silent, too quiet or clipped.' }]);
+  const late: string[] = []; let t = 0;
+  for (const s of movie.scenes) { for (const l of placed.filter((x) => x.sceneId === s.sceneId)) if (l.at < t - 0.01 || l.at + l.sec > t + s.duration + 0.05) late.push(`"${l.text.slice(0, 30)}" does not fit in its scene`); t += s.duration; }
+  for (const [i, l] of placed.entries()) if (i && placed[i - 1].at + placed[i - 1].sec > l.at + 0.01) late.push(`"${l.text.slice(0, 30)}" starts before the last line ends`);
+  add('Voice timing', late, `${placed.length} lines start and end inside their scenes`, 'critical', [{ key: 'voices', note: 'A line did not fit in its scene.' }]);
+  const cues = movie.subtitles; const wrong = cues.flatMap((c, i) => [c.end <= c.start && `"${c.text.slice(0, 20)}" has no length`, i > 0 && cues[i - 1].end > c.start + 0.2 && `"${c.text.slice(0, 20)}" overlaps the one before`, c.end > sec + 0.2 && `"${c.text.slice(0, 20)}" runs past the end`].filter(Boolean) as string[]);
+  add('Subtitles', wrong, `${cues.length} subtitles follow the voices`, 'warning');
+}
 export const qualityAssurance: Agent = {
   id: 'quality-assurance', name: 'Quality Assurance', tools: ['GLB checker', 'Framing check', 'ffmpeg analysis'],
   responsibilities: ['Check that characters stay the same', 'Check meshes, textures and clips', 'Check cameras and shot changes', 'Check frames, length and format of the video', 'Check sound and subtitles', 'Write the quality report'],
   retry: { attempts: 2, backoffMs: 2000 }, lane: () => 'cpu',
   actions: {
     'review-film': action({
-      input: Nothing, output: z.object({ ok: z.boolean(), checks: z.array(Check), summary: z.string(), ref: Ref }), timeoutMs: 30 * MIN,
-      validate: (o) => o.checks.filter((c) => !c.ok && c.severity === 'critical').map((c) => `${c.name}: ${c.detail}`),
+      input: Nothing, output: Review, timeoutMs: 30 * MIN, problems: problemsOf,
       async run(_, ctx) {
-        const { movie, placed } = ctx.dep<{ movie: Movie; placed: Placed[] }>('timeline'); const { script } = ctx.dep<{ script: Script }>('script'); const film = ctx.dep('assemble');
-        const checks: z.infer<typeof Check>[] = [];
-        const add = (name: string, bad: string[], good: string, severity: 'critical' | 'warning' = 'critical') => checks.push({ name, ok: !bad.length, detail: bad.length ? bad.slice(0, 6).join('; ') : good, severity });
+        const { movie, placed } = ctx.dep<{ movie: Movie; placed: Placed[] }>('timeline'); const { script } = ctx.dep<{ script: Script }>('script');
+        const checks: Check[] = []; const add = adder(checks);
 
         const models = new Map<string, string>(); for (const s of movie.scenes) for (const x of [s.environment, ...s.characters, ...s.props]) models.set(x.model, x.id);
         const reports = new Map<string, Awaited<ReturnType<typeof inspectGlb>>>(); for (const m of models.keys()) reports.set(m, await inspectGlb(inside(ctx.project, m)));
@@ -150,32 +195,31 @@ export const qualityAssurance: Agent = {
           const seen = [0.05, 0.5, 0.95].every((u) => [...shot.actors, ...shot.props].some((a) => { const p = onScreen(shot, a.id, shot.actors.includes(a as any) ? 1 : 0.3, u); return p && Math.abs(p[0]) < 1 && Math.abs(p[1]) < 1.1; }));
           if (!seen) cam.push(`${shot.shotId}: nobody is in the picture for part of the shot`);
         }
-        add('Camera', cam, `${movie.scenes.reduce((a, s) => a + s.shots.length, 0)} shots keep a subject in the picture`, 'warning');
+        add('Camera', cam, `${movie.scenes.reduce((a, s) => a + s.shots.length, 0)} shots keep a subject in the picture`, 'warning', [{ key: 'storyboard', note: `The camera lost the subject. Keep every subject inside its shot: ${cam.slice(0, 3).join('; ')}` }]);
         add('Scene changes', movie.scenes.flatMap((s) => s.shots.filter((x) => x.transition.duration > (x.end - x.start)).map((x) => `${x.shotId}: the transition is longer than the shot`)), 'Every transition fits its shot', 'warning');
 
-        const count = frameCount(movie); const gone = missingFrames(framesOf(ctx.dir), 0, count, movie);
-        add('Frames', gone.length ? [`${gone.length} frames are missing`] : [], `All ${count} frames exist`);
-        const file = inside(ctx.project, film.video.file); const info = await probe(file, { signal: ctx.signal }); const sec = movieDuration(movie);
-        add('Video file', [info.video?.codec !== 'h264' && `codec is ${info.video?.codec}`, info.video?.pixelFormat !== 'yuv420p' && `pixel format is ${info.video?.pixelFormat}`, (info.video?.width !== movie.width || info.video?.height !== movie.height) && `size is ${info.video?.width}×${info.video?.height}`, info.frames !== count && `${info.frames} frames instead of ${count}`].filter(Boolean) as string[], `H.264, ${movie.width}×${movie.height}, ${info.frames} frames, decoded without errors`);
-        add('Length and speed', [Math.abs(info.duration - sec) > 0.15 && `${info.duration.toFixed(2)} s instead of ${sec.toFixed(2)} s`, Math.abs((info.video?.fps ?? 0) - movie.fps) > 0.01 && `${info.video?.fps} fps instead of ${movie.fps}`].filter(Boolean) as string[], `${info.duration.toFixed(2)} s at ${movie.fps} fps`);
-        const off = info.duration - ctx.project.durationSec;
-        add('Asked length', Math.abs(off) > 0.5 ? [`the film is ${Math.abs(off).toFixed(1)} s ${off > 0 ? 'longer' : 'shorter'} than asked`] : [], `${ctx.project.durationSec} s, as asked`, 'warning');
-        const scan = await ffmpeg(['-i', file, '-vf', 'blackdetect=d=0.7:pix_th=0.06,freezedetect=n=0.0003:d=1.2', '-af', 'volumedetect', '-f', 'null', '-'], { signal: ctx.signal });
-        add('Black pictures', [...scan.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)].map((m) => `black from ${m[1]} to ${m[2]} s`), 'No black stretches');
-        add('Movement', [...scan.matchAll(/freeze_start: ([\d.]+)/g)].map((m) => `the picture stands still from ${m[1]} s`), 'The picture never stands still', 'warning');
-        const mean = Number(scan.match(/mean_volume: (-?[\d.]+) dB/)?.[1] ?? -91); const peak = Number(scan.match(/max_volume: (-?[\d.]+) dB/)?.[1] ?? -91);
-        add('Sound', [!info.audio && 'there is no sound', mean < -45 && `very quiet (${mean} dB on average)`, peak > -0.1 && 'the sound clips'].filter(Boolean) as string[], `${mean} dB on average, ${peak} dB at its loudest`);
-        const late: string[] = []; let t = 0;
-        for (const s of movie.scenes) { for (const l of placed.filter((x) => x.sceneId === s.sceneId)) if (l.at < t - 0.01 || l.at + l.sec > t + s.duration + 0.05) late.push(`"${l.text.slice(0, 30)}" does not fit in its scene`); t += s.duration; }
-        for (const [i, l] of placed.entries()) if (i && placed[i - 1].at + placed[i - 1].sec > l.at + 0.01) late.push(`"${l.text.slice(0, 30)}" starts before the last line ends`);
-        add('Voice timing', late, `${placed.length} lines start and end inside their scenes`);
+        await checkFile(ctx, movie, placed, add, [{ key: 'storyboard', note: 'Part of the film was black or stood still. Keep something moving in every shot.' }]);
         const made = [...reports.keys()].length; const kit = [...ctx.deps<any>('animate.')].filter((x) => /Procedural/i.test(x.ref.label)).length;
         checks.push({ name: 'Origin of the models', ok: true, severity: 'info', detail: `${kit} of ${script.cast.length} characters are procedural, not AI-generated. Sets and props are procedural. ${made} model files in use.` });
-        const wrong = checks.filter((c) => !c.ok); const ok = !wrong.some((c) => c.severity === 'critical');
-        const summary = `${checks.filter((c) => c.ok).length} of ${checks.length} checks passed${wrong.length ? `. Look at: ${wrong.map((c) => c.name).join(', ')}` : ''}.`;
-        for (const c of wrong) ctx.log(`${c.name}: ${c.detail}`, c.severity === 'critical' ? 'error' : 'warn');
-        const a = await ctx.save({ kind: 'report', name: 'quality', folder: 'metadata', ext: 'json', data: { ok, checks }, provider: 'quality-assurance', label: 'Automatic checks; a person should still watch the film' });
-        return { ok, checks, summary, ref: refOf(a) };
+        return report(ctx, checks);
+      },
+    }),
+    'review-motion': action({
+      input: Nothing, output: Review, timeoutMs: 30 * MIN, problems: problemsOf,
+      async run(_, ctx) {
+        const { movie, placed } = ctx.dep<{ movie: MotionFilm; placed: Placed[] }>('timeline'); const { script } = ctx.dep<{ script: MotionScript }>('script');
+        const checks: Check[] = []; const add = adder(checks); const bad: { id: string; problems: string[] }[] = [];
+        for (const [i, s] of movie.scenes.entries()) {
+          ctx.progress((i / movie.scenes.length) * 0.6, `Looking at scene ${i + 1} of ${movie.scenes.length}`);
+          const { problems } = await checkMotionScene({ film: movie, sceneId: s.sceneId, projectDir: ctx.dir, signal: ctx.signal });
+          if (problems.length) bad.push({ id: s.sceneId, problems });
+        }
+        add('Layout and text', bad.flatMap((x) => x.problems.map((p) => `${x.id}: ${p}`)), `${movie.scenes.length} scenes: all text fits, is readable and stays in the picture`, 'warning', bad.map((x) => ({ key: `scene.${x.id}`, note: `${x.problems.slice(0, 3).join('; ')}. Use fewer and shorter words.` })));
+        await checkFile(ctx, movie, placed, add, undefined);
+        const art = ctx.deps<{ provider: string; fallback?: boolean; ref: { procedural: boolean } }>('art.'); const stills = art.filter((x) => x.fallback).length; const cards = art.filter((x) => x.ref.procedural).length;
+        checks.push({ name: 'Origin of the pictures', ok: true, severity: 'info', detail: art.length ? `${art.length} pictures and clips from ${[...new Set(art.map((x) => x.provider))].join(', ')}. ${stills ? `${stills} clips are still pictures with a camera move, not AI video. ` : ''}${cards ? `${cards} are placeholder cards.` : ''}`.trim() : 'All scenes are drawn by the motion engine.' });
+        if (script.facts.length) checks.push({ name: 'Facts to check', ok: true, severity: 'info', detail: `${script.facts.length} claims were not looked up. Check them before you publish: ${script.facts.map((f) => f.claim).join(' | ').slice(0, 900)}` });
+        return report(ctx, checks);
       },
     }),
   },

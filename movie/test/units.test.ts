@@ -17,7 +17,7 @@ import { tinyGlb } from './helpers.ts';
 const script = fitScenes(ruleScript('Rabbit', 'A cute rabbit walks through a forest, discovers a butterfly and reaches a river.', 'Hindi', 20, 3), 20);
 const heights = { rabbit: 1, butterfly: 0.35 };
 test('every agent is complete and executable', () => {
-  assert.equal(Object.keys(AGENTS).length, 16);
+  assert.equal(Object.keys(AGENTS).length, 21);
   for (const id of AGENT_IDS) { const a = AGENTS[id]; assert.equal(a.id, id); assert.ok(a.responsibilities.length && a.tools.length && a.retry.attempts >= 1); for (const x of Object.values(a.actions)) { assert.equal(typeof x.run, 'function'); assert.ok(x.input && x.output && x.timeoutMs > 0); } }
 });
 test('the built-in script is valid, has the asked length and finds the subjects in the brief', () => {

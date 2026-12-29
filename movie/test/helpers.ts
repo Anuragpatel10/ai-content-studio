@@ -4,13 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { action } from '../src/agents/base.ts';
-import type { Agent, Context } from '../src/agents/base.ts';
+import type { Agent, Context, Problem } from '../src/agents/base.ts';
 import { AGENT_IDS } from '../src/contracts.ts';
 import type { AgentId, Lane } from '../src/contracts.ts';
 
 export async function testDb(name: string) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `movie-test-${name}-`));
   process.env.MOVIE_PROJECTS_DIR = path.join(tmp, 'projects');
+  process.env.MOVIE_LIBRARY_DIR = path.join(tmp, 'library');
   process.env.MOVIE_LLM = 'off'; process.env.VOICE_ENGINE = 'silent'; process.env.AUDIO_DIR = path.join(tmp, 'audio');
   const { MongoMemoryServer } = await import('mongodb-memory-server-core');
   const { default: mongoose } = await import('mongoose');
@@ -23,11 +24,11 @@ export async function until<T>(what: string, f: () => Promise<T | null | undefin
   throw new Error(`Waited too long for: ${what}`);
 }
 type Work = (input: any, ctx: Context) => Promise<any>;
-/** All 16 agents with one action, "do", whose behaviour the test decides. */
-export function fakeAgents(work: Work, o: { attempts?: number; backoffMs?: number; timeoutMs?: number; lane?: (id: AgentId) => Lane } = {}) {
+/** All agents with one action, "do", whose behaviour the test decides. */
+export function fakeAgents(work: Work, o: { attempts?: number; backoffMs?: number; timeoutMs?: number; lane?: (id: AgentId) => Lane; problems?: (output: any) => Problem[] } = {}) {
   return Object.fromEntries(AGENT_IDS.map((id): [AgentId, Agent] => [id, {
     id, name: id, responsibilities: ['test'], tools: [], retry: { attempts: o.attempts ?? 3, backoffMs: o.backoffMs ?? 5 }, lane: () => o.lane?.(id) ?? 'cpu',
-    actions: { do: action({ input: z.object({}).passthrough(), output: z.object({ value: z.any() }), timeoutMs: o.timeoutMs ?? 10_000, run: work }), 'plan-production': action({ input: z.any(), output: z.any(), timeoutMs: 5000, run: work }) },
+    actions: { 'choose-mode': action({ input: z.any(), output: z.any(), timeoutMs: 5000, run: work }), do: action({ problems: o.problems, input: z.object({}).passthrough(), output: z.object({ value: z.any() }), timeoutMs: o.timeoutMs ?? 10_000, run: work }), 'plan-production': action({ input: z.any(), output: z.any(), timeoutMs: 5000, run: work }) },
   }])) as Record<AgentId, Agent>;
 }
 export async function server(handler: (q: http.IncomingMessage, body: Buffer, s: http.ServerResponse) => void) {

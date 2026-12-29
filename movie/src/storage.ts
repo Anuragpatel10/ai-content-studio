@@ -9,7 +9,7 @@ import { ARTIFACTS } from './db.ts';
 import type { ArtifactDoc, ArtifactKind, ProjectDoc, TaskDoc } from './db.ts';
 import { FatalError } from './errors.ts';
 
-export const FOLDERS = ['script', 'storyboard', 'characters', 'environments', 'images', 'models/original', 'models/processed', 'models/optimized', 'animations', 'scenes', 'audio', 'renders', 'output', 'metadata'];
+export const FOLDERS = ['script', 'storyboard', 'characters', 'environments', 'images', 'models/original', 'models/processed', 'models/optimized', 'animations', 'scenes', 'clips', 'edits', 'audio', 'renders', 'output', 'metadata'];
 export const slugOf = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'movie';
 export const projectDir = (p: Pick<ProjectDoc, 'slug'>) => path.join(config.projects, p.slug);
 export const ensureProject = async (p: Pick<ProjectDoc, 'slug'>) => { for (const f of FOLDERS) await fsp.mkdir(path.join(projectDir(p), f), { recursive: true }); };

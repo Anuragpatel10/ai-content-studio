@@ -83,7 +83,7 @@ export interface Line { sceneId: string; index: number; speaker: string; text: s
 export interface Placed extends Line { at: number }
 const LEAD = 0.35; const GAP = 0.25;
 /** Give each scene the time its voices need. Time is moved between scenes first; the film only gets longer when that is not enough. */
-export function fitVoices(scenes: SceneConfig[], lines: Line[]): { scenes: SceneConfig[]; placed: Placed[]; longer: number } {
+export function fitLengths(scenes: { sceneId: string; duration: number }[], lines: Line[]): { lengths: number[]; placed: Placed[]; longer: number } {
   const need = scenes.map((s) => { const l = lines.filter((x) => x.sceneId === s.sceneId); return l.length ? LEAD * 2 + l.reduce((a, x) => a + x.sec, 0) + GAP * (l.length - 1) : 0; });
   const total = scenes.reduce((a, s) => a + s.duration, 0);
   const least = scenes.map((s, i) => Math.max(need[i], s.duration * 0.6));
@@ -92,22 +92,37 @@ export function fitVoices(scenes: SceneConfig[], lines: Line[]): { scenes: Scene
   const take = sum ? Math.min(1, over / sum) : 0;
   const lengths = scenes.map((s, i) => (need[i] > s.duration ? need[i] : s.duration - spare[i] * take));
   let film = 0; const placed: Placed[] = [];
-  const out = scenes.map((s, i) => {
-    const k = lengths[i] / s.duration; let at = film + LEAD;
-    const mine = lines.filter((x) => x.sceneId === s.sceneId); const room = lengths[i] - need[i];
+  for (const [i, s] of scenes.entries()) {
+    let at = film + LEAD; const mine = lines.filter((x) => x.sceneId === s.sceneId); const room = lengths[i] - need[i];
     if (mine.length && room > 1) at += Math.min(0.6, room / 3);
     for (const l of mine) { placed.push({ ...l, at: r3(at) }); at += l.sec + GAP; }
     film += lengths[i];
-    const shots = s.shots.map((x) => ({ ...x, start: r3(x.start * k), end: r3(x.end * k) }));
-    return { ...s, shots, duration: shots.at(-1)!.end };
-  });
+  }
+  return { lengths, placed, longer: r3(lengths.reduce((a, b) => a + b, 0) - total) };
+}
+export function fitVoices(scenes: SceneConfig[], lines: Line[]): { scenes: SceneConfig[]; placed: Placed[]; longer: number } {
+  const { lengths, placed } = fitLengths(scenes, lines); const total = scenes.reduce((a, s) => a + s.duration, 0);
+  const out = scenes.map((s, i) => { const k = lengths[i] / s.duration; const shots = s.shots.map((x) => ({ ...x, start: r3(x.start * k), end: r3(x.end * k) })); return { ...s, shots, duration: shots.at(-1)!.end }; });
   return { scenes: out, placed, longer: r3(out.reduce((a, s) => a + s.duration, 0) - total) };
+}
+/** Cut a sentence into pieces of similar length, at a comma when there is one near, so that no single word is left over. */
+export function splitLine(text: string, max = 44): string[] {
+  const len = (w: string[]) => [...w.join(' ')].length;
+  return text.trim().split(/(?<=[।?!.])\s+/).flatMap((sentence) => {
+    const words = sentence.split(/\s+/).filter(Boolean); const want = len(words) / Math.ceil(len(words) / max);
+    const best: { cost: number; from: number }[] = [{ cost: 0, from: 0 }];
+    for (let to = 1; to <= words.length; to++) for (let from = to - 1; from >= 0; from--) {
+      const n = len(words.slice(from, to)); if (n > max && from < to - 1) break;
+      const cost = best[from].cost + (n - want) ** 2 + (to < words.length && !/[,;:–—]$/.test(words[to - 1]) ? 120 : 0);
+      if (!best[to] || cost < best[to].cost) best[to] = { cost, from };
+    }
+    const parts: string[] = []; for (let to = words.length; to > 0; to = best[to].from) parts.unshift(words.slice(best[to].from, to).join(' ')); return parts;
+  });
 }
 /** Subtitles in pieces that can be read at a glance. */
 export function subtitlesOf(placed: Placed[], max = 44): Cue[] {
   return placed.flatMap((l) => {
-    const parts: string[] = [];
-    for (const w of l.text.trim().split(/\s+/)) { const last = parts.at(-1); if (last && [...last].length + [...w].length < max && !/[।?!.]$/.test(last)) parts[parts.length - 1] = `${last} ${w}`; else parts.push(w); }
+    const parts = splitLine(l.text, max);
     const sum = parts.reduce((a, p) => a + [...p].length, 0) || 1; let t = l.at;
     return parts.map((text) => { const start = t; t += ([...text].length / sum) * l.sec; return { start: r3(start), end: r3(t + (text === parts.at(-1) ? 0.15 : 0)), text }; });
   });

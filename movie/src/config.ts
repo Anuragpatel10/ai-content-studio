@@ -12,6 +12,7 @@ const num = (name: string, fallback: number) => { const n = Number(process.env[n
 /** Read when used, so tests can set them after import. */
 export const config = {
   get projects() { return path.resolve(process.env.MOVIE_PROJECTS_DIR || path.join(REPO, 'projects')); },
+  get library() { return path.resolve(process.env.MOVIE_LIBRARY_DIR || path.join(this.projects, '..', 'library')); },
   get rabbitUrl() { return process.env.RABBITMQ_URL || ''; },
   get llm() { return process.env.MOVIE_LLM || 'claude'; },
   get imageProvider() { return process.env.MOVIE_IMAGE_PROVIDER || 'auto'; },
@@ -28,6 +29,19 @@ export const config = {
   get tripoKey() { return process.env.TRIPO_API_KEY || ''; },
   get tripoUrl() { return (process.env.TRIPO_URL || 'https://openapi.tripo3d.com/v3').replace(/\/$/, ''); },
   get tripoModel() { return process.env.TRIPO_MODEL || 'v3.5-20261108'; },
+  /** auto (a local one or none), comfyui, runway, gemini or none. */
+  get videoProvider() { return process.env.MOVIE_VIDEO_PROVIDER || 'auto'; },
+  get comfyVideoModel() { return process.env.COMFYUI_VIDEO_MODEL || 'wan2.2_ti2v_5B_fp16.safetensors'; },
+  get comfyVideoTextEncoder() { return process.env.COMFYUI_VIDEO_TEXT_ENCODER || 'umt5_xxl_fp8_e4m3fn_scaled.safetensors'; },
+  get comfyVideoVae() { return process.env.COMFYUI_VIDEO_VAE || 'wan2.2_vae.safetensors'; },
+  get comfyVideoSteps() { return num('COMFYUI_VIDEO_STEPS', 20); },
+  get comfyVideoVramGb() { return num('COMFYUI_VIDEO_VRAM_GB', 6); },
+  get runwayKey() { return process.env.RUNWAYML_API_SECRET || ''; },
+  get runwayUrl() { return (process.env.RUNWAY_URL || 'https://api.dev.runwayml.com').replace(/\/$/, ''); },
+  get runwayModel() { return process.env.RUNWAY_MODEL || 'gen4.5'; },
+  get geminiKey() { return process.env.GEMINI_API_KEY || ''; },
+  get geminiUrl() { return (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, ''); },
+  get geminiVideoModel() { return process.env.GEMINI_VIDEO_MODEL || 'gemini-omni-1.2-flash'; },
   /** How many tasks of each lane may run at once in this process. One GPU job at a time suits 8 GB of video memory. */
   get lanes(): Record<Lane, number> {
     return { llm: num('MOVIE_LANE_LLM', 3), cpu: num('MOVIE_LANE_CPU', 3), gpu: num('MOVIE_LANE_GPU', 1), blender: num('MOVIE_LANE_BLENDER', 1), render: num('MOVIE_LANE_RENDER', 1) };

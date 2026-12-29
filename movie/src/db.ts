@@ -2,6 +2,8 @@
 import mongoose from 'mongoose';
 import { AGENT_IDS, GATES, LANES, PROJECT_STATUS, STAGES, TASK_STATUS } from './contracts.ts';
 import type { AgentId, Gate, Lane, ProjectStatus, Stage, TaskStatus } from './contracts.ts';
+import { AUTONOMY, MODES } from './media.ts';
+import type { Autonomy, Limits, Mode } from './media.ts';
 
 const { Schema, Types } = mongoose;
 type Id = mongoose.Types.ObjectId;
@@ -11,12 +13,16 @@ const project = { type: Schema.Types.ObjectId, ref: 'MovieProject', required: tr
 
 export interface ProjectDoc {
   _id: Id; slug: string; title: string; prompt: string; language: string; durationSec: number; fps: 24 | 30; height: number; auto: boolean;
+  /** null: the media router still has to choose. Films from before the modes existed are 3D. */
+  mode: Mode | null; modeReason: string; autonomy?: Autonomy | null; limits?: Limits | null; repairsUsed: number; library: string[];
   status: ProjectStatus; error: string; cost: { usd: number; credits: number; calls: number }; elapsedMs: number; createdAt: Date; updatedAt: Date;
 }
 export const Project = make<ProjectDoc>('MovieProject', 'movie_projects', new Schema({
   slug: { type: String, required: true, unique: true }, title: { type: String, required: true, trim: true, maxlength: 100 },
   prompt: { type: String, required: true, trim: true, maxlength: 20000 }, language: { type: String, default: 'Hindi', maxlength: 40 },
   durationSec: { type: Number, default: 20, min: 4, max: 600 }, fps: { type: Number, enum: [24, 30], default: 24 }, height: { type: Number, enum: [144, 360, 720, 1080, 2160], default: 1080 },
+  mode: { type: String, enum: [...MODES, null], default: 'animation-3d' }, modeReason: { type: String, default: '' }, autonomy: { type: String, enum: [...AUTONOMY, null], default: null },
+  limits: { type: new Schema({ usd: Number, credits: Number, calls: Number, minutes: Number, repairs: { type: Number, default: 2 } }, { _id: false }), default: null }, repairsUsed: { type: Number, default: 0 }, library: { type: [String], default: [] },
   auto: { type: Boolean, default: false }, status: { type: String, enum: PROJECT_STATUS, default: 'draft', index: true }, error: { type: String, default: '' },
   cost: { usd: { type: Number, default: 0 }, credits: { type: Number, default: 0 }, calls: { type: Number, default: 0 } }, elapsedMs: { type: Number, default: 0 },
 }, { timestamps: true }));
@@ -51,7 +57,7 @@ export const AgentRecord = make<AgentDoc>('MovieAgent', 'movie_agents', new Sche
 }, { timestamps: true }));
 
 // --- Versioned results: one collection per kind of asset, all with the same shape. Files stay on disk. ------------------
-export const ARTIFACT_KINDS = ['script', 'storyboard', 'character', 'environment', 'image', 'model', 'animation', 'scene', 'shot', 'movie', 'audio', 'subtitles', 'video', 'report'] as const;
+export const ARTIFACT_KINDS = ['script', 'storyboard', 'character', 'environment', 'image', 'model', 'animation', 'scene', 'shot', 'movie', 'audio', 'subtitles', 'video', 'report', 'edit', 'clip'] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 export interface ArtifactDoc {
   _id: Id; project: Id; kind: ArtifactKind; name: string; version: number; file: string | null; data: any; bytes: number; sha256: string;
@@ -75,8 +81,8 @@ const Shots = store('MovieShot', 'movie_shots');
 const AudioAssets = store('MovieAudioAsset', 'movie_audio_assets');
 const VideoOutputs = store('MovieVideoOutput', 'movie_video_outputs');
 export const ARTIFACTS: Record<ArtifactKind, mongoose.Model<ArtifactDoc>> = {
-  script: Scripts, storyboard: Storyboards, character: Characters, environment: Environments, image: References, model: Assets3D, animation: Animations,
-  scene: Scenes, movie: Scenes, shot: Shots, audio: AudioAssets, subtitles: AudioAssets, video: VideoOutputs, report: VideoOutputs,
+  script: Scripts, storyboard: Storyboards, character: Characters, environment: Environments, image: References, model: Assets3D, animation: Animations, clip: Animations,
+  scene: Scenes, movie: Scenes, edit: Scenes, shot: Shots, audio: AudioAssets, subtitles: AudioAssets, video: VideoOutputs, report: VideoOutputs,
 };
 export const artifactStores = () => [...new Set(Object.values(ARTIFACTS))];
 
@@ -91,14 +97,36 @@ export const Approval = make<ApprovalDoc>('MovieApproval', 'movie_approvals', ne
   by: { type: String, enum: ['person', 'automatic', null], default: null }, at: { type: Date, default: null }, artifacts: [String],
 }, { timestamps: true }).index({ project: 1, createdAt: 1 }).index({ taskId: 1, runId: 1 }, { unique: true, partialFilterExpression: { runId: { $type: 'string' } } }));
 
-export interface LogDoc { _id: Id; project: Id; at: Date; level: 'info' | 'warn' | 'error'; agentId: string; taskId: string; message: string }
-export const Log = make<LogDoc>('MovieLog', 'movie_production_logs', new Schema({ project, at: { type: Date, default: Date.now }, level: { type: String, default: 'info' }, agentId: String, taskId: String, message: String }).index({ project: 1, _id: 1 }));
+export interface LogDoc { _id: Id; project: Id; at: Date; level: 'info' | 'warn' | 'error'; agentId: string; taskId: string; /** What happened, for programs: production.started, task.failed, repair.started, … Empty for plain notes. */ event: string; message: string }
+export const Log = make<LogDoc>('MovieLog', 'movie_production_logs', new Schema({ project, at: { type: Date, default: Date.now }, level: { type: String, default: 'info' }, agentId: String, taskId: String, event: { type: String, default: '' }, message: String }).index({ project: 1, _id: 1 }));
+
+/** One problem the quality check found and what was done about it. */
+export interface RepairDoc { _id: Id; project: Id; at: Date; check: string; problem: string; note: string; taskId: string; title: string; round: number; result: 'working' | 'fixed' | 'not-fixed' | 'gave-up' }
+export const Repair = make<RepairDoc>('MovieRepair', 'movie_repairs', new Schema({
+  project, at: { type: Date, default: Date.now }, check: String, problem: String, note: String, taskId: String, title: String, round: Number, result: { type: String, enum: ['working', 'fixed', 'not-fixed', 'gave-up'], default: 'working' },
+}).index({ project: 1, at: 1 }));
+
+/**
+ * What the studio remembers. `project` memories never leave their film. `library` memories hold only numbers about tools
+ * (time, failures), never text or files of a film.
+ */
+export interface MemoryDoc { _id: Id; scope: 'project' | 'library'; project: Id | null; kind: string; key: string; value: any; uses: number; createdAt: Date; updatedAt: Date }
+export const Memory = make<MemoryDoc>('MovieMemory', 'movie_memory', new Schema({
+  scope: { type: String, enum: ['project', 'library'], required: true }, project: { type: Schema.Types.ObjectId, ref: 'MovieProject', default: null }, kind: { type: String, required: true }, key: { type: String, required: true }, value: Schema.Types.Mixed, uses: { type: Number, default: 0 },
+}, { timestamps: true }).index({ scope: 1, project: 1, kind: 1, key: 1 }, { unique: true }));
+
+/** Characters and places the user chose to keep for other films. Files are copies in the library folder. */
+export interface LibraryDoc { _id: Id; kind: 'character' | 'environment'; key: string; name: string; version: number; dir: string; model: string; preview: string | null; design: any; meta: Record<string, any>; label: string; procedural: boolean; source: { project: Id; title: string }; createdAt: Date }
+export const LibraryItem = make<LibraryDoc>('MovieLibraryItem', 'movie_library', new Schema({
+  kind: { type: String, enum: ['character', 'environment'], required: true }, key: { type: String, required: true }, name: String, version: { type: Number, required: true }, dir: String, model: String, preview: { type: String, default: null },
+  design: Schema.Types.Mixed, meta: { type: Schema.Types.Mixed, default: {} }, label: String, procedural: Boolean, source: { project: Schema.Types.ObjectId, title: String },
+}, { timestamps: true }).index({ kind: 1, key: 1, version: 1 }, { unique: true }));
 
 /** Locks shared by all worker processes, such as the one for the local GPU. */
 export interface LockDoc { _id: string; owner: string; until: Date; note: string }
 export const Lock = make<LockDoc>('MovieLock', 'movie_locks', new Schema({ _id: String, owner: String, until: Date, note: String }));
 
-const models = () => [Project, Task, AgentRecord, RenderJob, Approval, Log, Lock, ...artifactStores()] as mongoose.Model<any>[];
+const models = () => [Project, Task, AgentRecord, RenderJob, Approval, Log, Lock, Repair, Memory, LibraryItem, ...artifactStores()] as mongoose.Model<any>[];
 /** Build the unique indexes before any work starts: versions and task ids depend on them. */
 export const prepareDb = () => Promise.all(models().map((m) => m.init()));
 export const newId = () => new Types.ObjectId();

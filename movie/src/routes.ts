@@ -5,17 +5,25 @@ import { AGENTS } from './agents/index.ts';
 import { blenderBin, config } from './config.ts';
 import { LANES, STAGES } from './contracts.ts';
 import type { Stage } from './contracts.ts';
-import { AgentRecord, Approval, artifactStores, Log, Project, RenderJob, Task } from './db.ts';
-import type { ArtifactDoc, ProjectDoc, TaskDoc } from './db.ts';
+import { frameCount, movieDuration, sceneFrames } from './contracts.ts';
+import { AgentRecord, Approval, artifactStores, LibraryItem, Log, Memory, Project, RenderJob, Repair, Task } from './db.ts';
+import type { ArtifactDoc, LibraryDoc, MemoryDoc, ProjectDoc, TaskDoc } from './db.ts';
 import { MovieError } from './errors.ts';
 import { FFMPEG } from './ffmpeg.ts';
 import { gpuHolder, probeGpu } from './gpu.ts';
-import { latest } from './orchestrator.ts';
+import { keepInLibrary, libraryFile } from './library.ts';
+import { AUTONOMY, DEFAULT_LIMITS, Edit, engineOf, Limits, MODES } from './media.ts';
+import { latest, usageOf } from './orchestrator.ts';
 import type { Orchestrator } from './orchestrator.ts';
 import { IMAGE_PROVIDERS } from './providers/image.ts';
 import { llmReady } from './providers/llm.ts';
 import { MODEL_PROVIDERS } from './providers/model3d.ts';
+import { providerList } from './providers/registry.ts';
+import { videoProvider } from './providers/video.ts';
 import { voiceProvider } from './providers/voice.ts';
+import { chooseMode, MODE_INFO } from './router.ts';
+import { DEPARTMENTS } from './specialists.ts';
+import { saveArtifact } from './storage.ts';
 
 const urlOf = (p: Pick<ProjectDoc, 'slug'>, file: string | null) => file && `/movie-files/${p.slug}/${file}`;
 const STATE = { pending: 'pending', queued: 'running', running: 'running', waiting_for_approval: 'waiting', completed: 'done', failed: 'failed', cancelled: 'failed' } as const;
@@ -30,8 +38,8 @@ export function stagesOf(tasks: Pick<TaskDoc, 'stage' | 'status'>[]) {
 const WEIGHT: Partial<Record<Stage, number>> = { images: 2, models: 2, rendering: 8 };
 const progressOf = (tasks: TaskDoc[]) => { let all = 0; let got = 0; for (const t of tasks) { const w = WEIGHT[t.stage] ?? 1; all += w; got += w * (t.status === 'completed' ? 1 : t.status === 'waiting_for_approval' ? 0.95 : t.status === 'running' ? t.progress * 0.95 : 0); } return tasks.length < 3 ? Math.round((got / Math.max(1, all)) * 5) : Math.round((got / all) * 100); };
 async function summary(p: ProjectDoc) {
-  const tasks = await Task.find({ project: p._id, superseded: false }).select('stage status progress').lean<TaskDoc[]>(); const v = await latest(p._id, 'video');
-  return { _id: p._id, slug: p.slug, title: p.title, prompt: p.prompt, language: p.language, durationSec: p.durationSec, fps: p.fps, height: p.height, status: p.status, auto: p.auto, progress: p.status === 'completed' ? 100 : progressOf(tasks), stages: stagesOf(tasks), cost: p.cost, elapsedMs: p.elapsedMs, error: p.error, updatedAt: p.updatedAt, createdAt: p.createdAt, video: v ? { url: urlOf(p, v.file), sec: v.meta.sec } : null };
+  const tasks = await Task.find({ project: p._id, superseded: false }).select('stage status progress').lean<TaskDoc[]>(); const v = await latest(p._id, 'video', p.slug);
+  return { _id: p._id, slug: p.slug, title: p.title, prompt: p.prompt, language: p.language, durationSec: p.durationSec, fps: p.fps, height: p.height, status: p.status, auto: p.auto, progress: p.status === 'completed' ? 100 : progressOf(tasks), stages: stagesOf(tasks), cost: p.cost, mode: p.mode, modeReason: p.modeReason, autonomy: p.autonomy ?? (p.auto ? 'autonomous' : 'manual'), limits: p.limits ?? null, repairs: { used: p.repairsUsed ?? 0, max: p.limits?.repairs ?? 0 }, usage: usageOf(p), elapsedMs: p.elapsedMs, error: p.error, updatedAt: p.updatedAt, createdAt: p.createdAt, video: v ? { url: urlOf(p, v.file), sec: v.meta.sec } : null };
 }
 const taskView = (t: TaskDoc) => ({ taskId: t.taskId, agentId: t.agentId, action: t.action, title: t.title, stage: t.stage, status: t.status, gate: t.gate, dependencies: t.dependencies, input: t.input, output: t.output, error: t.error, attempts: t.attempts, maxAttempts: t.maxAttempts, progress: t.progress, note: t.note, startedAt: t.startedAt, finishedAt: t.finishedAt, elapsedMs: t.elapsedMs + (t.status === 'running' && t.startedAt ? Date.now() - t.startedAt.getTime() : 0) });
 
@@ -61,9 +69,15 @@ export function movieRoutes(o: Orchestrator) {
     s.json({ projects: list, totals: { active: list.filter((p) => ['running', 'waiting_for_approval', 'paused'].includes(p.status)).length, completed: list.filter((p) => p.status === 'completed').length, failedTasks, rendering, cost: list.reduce((a, p) => ({ usd: a.usd + p.cost.usd, credits: a.credits + p.cost.credits, calls: a.calls + p.cost.calls }), { usd: 0, credits: 0, calls: 0 }) } });
   });
   r.post('/', async (q, s) => {
-    const { title, prompt, language, durationSec, auto, fps, height } = q.body ?? {};
+    const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library } = q.body ?? {};
     if (!String(prompt ?? '').trim()) throw new MovieError(400, 'Describe the film first');
-    s.status(201).json(await o.create({ title: String(title ?? '').trim() || String(prompt).trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 80), prompt, language, durationSec, auto, fps, height }));
+    if (mode !== undefined && mode !== 'auto' && !MODES.includes(mode)) throw new MovieError(400, `Unknown mode. Use auto or one of: ${MODES.join(', ')}`);
+    if (autonomy !== undefined && !AUTONOMY.includes(autonomy)) throw new MovieError(400, `Unknown autonomy. Use one of: ${AUTONOMY.join(', ')}`);
+    const max = Limits.safeParse({ ...DEFAULT_LIMITS, ...(limits ?? {}) }); if (!max.success) throw new MovieError(400, `The limits are not valid: ${max.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+    const kept: string[] = Array.isArray(library) ? library.map(String) : []; if (kept.some((x) => !/^[0-9a-f]{24}$/.test(x)) || (await LibraryItem.countDocuments({ _id: { $in: kept } })) !== new Set(kept).size) throw new MovieError(400, 'A chosen library item does not exist');
+    // Without a word about it the studio works by itself; `auto` is the older way to say so.
+    const level = autonomy ?? (typeof auto === 'boolean' ? (auto ? 'autonomous' : 'manual') : 'autonomous');
+    s.status(201).json(await o.create({ title: String(title ?? '').trim() || String(prompt).trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 80), prompt, language, durationSec, auto: level === 'autonomous', autonomy: level, fps, height, mode: kept.length ? 'animation-3d' : mode === undefined || mode === 'auto' ? null : mode, limits: max.data, library: kept }));
   });
   r.get('/agents', async (_q, s) => {
     const [records, busy, waiting, failed, gpu, holder, tools] = await Promise.all([AgentRecord.find().lean(), Task.find({ status: 'running' }).lean<TaskDoc[]>(), Task.find({ status: { $in: ['queued', 'waiting_for_approval'] } }).lean<TaskDoc[]>(), Task.distinct('agentId', { status: 'failed', superseded: false }), probeGpu(), gpuHolder(), providers(o)]);
@@ -75,13 +89,51 @@ export function movieRoutes(o: Orchestrator) {
     }));
     s.json({ agents, lanes: Object.fromEntries(LANES.map((l) => [l, { limit: config.lanes[l], running: busy.filter((t) => t.lane === l).length, queued: waiting.filter((t) => t.lane === l && t.status === 'queued').length }])), gpu: gpu && { ...gpu, reserved: holder }, providers: tools });
   });
+  r.get('/modes', async (_q, s) => {
+    const video = await videoProvider(DEFAULT_LIMITS).catch(() => null);
+    s.json({ modes: MODES.map((id) => { const needs = id === 'realistic' && !video; return { id, name: MODE_INFO[id].name, description: MODE_INFO[id].description, engine: engineOf(id), ready: !needs, note: needs ? 'No video model is ready, so shots would be labelled still pictures.' : MODE_INFO[id].note }; }) });
+  });
+  r.post('/route', async (q, s) => { const text = String(q.body?.prompt ?? '').trim(); if (!text) throw new MovieError(400, 'Describe the film first'); const stop = new AbortController(); s.on('close', () => stop.abort()); s.json(await chooseMode(text, stop.signal)); });
+  r.get('/specialists', (_q, s) => { s.json({ departments: DEPARTMENTS }); });
+  r.get('/providers', async (_q, s) => { s.json({ providers: await providerList() }); });
+  const fileOf = (x: LibraryDoc, name: string | null) => name && `/api/movies/library/${x._id}/${name}`;
+  const itemView = (x: LibraryDoc) => ({ _id: x._id, kind: x.kind, key: x.key, name: x.name, version: x.version, source: { title: x.source.title }, url: fileOf(x, x.model), preview: fileOf(x, x.preview), label: x.label, procedural: x.procedural, createdAt: x.createdAt });
+  const itemOf = async (id: string) => { const x = await LibraryItem.findById(id).lean<LibraryDoc>(); if (!x) throw new MovieError(404, 'Not in the library'); return x; };
+  r.get('/library', async (_q, s) => { s.json({ items: (await LibraryItem.find().sort({ createdAt: -1 }).lean<LibraryDoc[]>()).map(itemView) }); });
+  r.post('/library', async (q, s) => { s.status(201).json(itemView(await keepInLibrary(q.body?.projectId, String(q.body?.id ?? '')))); });
+  r.get('/library/:item/:name', async (q, s) => { const x = await itemOf(q.params.item); if (![x.model, x.preview].includes(q.params.name)) throw new MovieError(404, 'Not found'); s.sendFile(libraryFile(x, q.params.name)); });
+  r.delete('/library/:item', async (q, s) => { const x = await itemOf(q.params.item); await LibraryItem.deleteOne({ _id: x._id }); did(s); }); // films made with it have their own copy; the files stay on disk
+  r.get('/memory', async (q, s) => { const id = q.query.projectId; const own = typeof id === 'string' && /^[0-9a-f]{24}$/.test(id) ? [{ scope: 'project', project: id }] : []; const items = await Memory.find({ $or: [{ scope: 'library' }, ...own] } as any).sort({ updatedAt: -1 }).limit(200).lean<MemoryDoc[]>(); s.json({ items: items.map((x) => ({ _id: x._id, scope: x.scope, kind: x.kind, key: x.key, value: x.value, uses: x.uses, createdAt: x.createdAt })) }); });
+  r.delete('/memory/:item', async (q, s) => { const x = await Memory.deleteOne({ _id: q.params.item }); if (!x.deletedCount) throw new MovieError(404, 'Not found'); did(s); });
+
+  const editable = async (q: Request) => { const p = await find(q); const film = (await latest(p._id, 'movie'))?.data; if (!film || !(await latest(p._id, 'video', p.slug))) throw new MovieError(404, 'The film is not finished yet'); return { p, film }; };
+  const firstEdit = (film: any): Edit => ({ clips: film.scenes.map((x: any, i: number) => ({ sceneId: x.sceneId, from: 0, to: x.duration, gain: 1, transition: { type: i ? 'cut' : 'fade', duration: 0 } })), subtitles: { show: true, cues: null }, music: { gain: 1 }, shape: '16:9', note: '' });
+  /** An edit made for an older version of the film may name scenes that are gone. */
+  const fits = (e: Edit, film: any) => e.clips.flatMap((c) => { const sc = film.scenes.find((x: any) => x.sceneId === c.sceneId); return !sc ? [`${c.sceneId} is not in the film`] : c.to > sc.duration + 0.05 ? [`${c.sceneId} is only ${sc.duration} seconds long`] : c.to - c.from < 0.2 ? [`${c.sceneId} is cut too short`] : []; });
+  r.get('/:id/edit', async (q, s) => {
+    const { p, film } = await editable(q); const saved = await latest(p._id, 'edit', 'edit'); const frames = sceneFrames(film);
+    const ok = saved && !fits(saved.data, film).length;
+    const exports = await artifactStores().find((M) => M.modelName === 'MovieVideoOutput')!.find({ project: p._id, kind: 'video', name: `${p.slug}-edit` }).sort({ version: -1 }).lean<ArtifactDoc[]>();
+    s.json({ film: { fps: film.fps, width: film.width, height: film.height, frames: frameCount(film), sec: movieDuration(film), scenes: film.scenes.map((x: any, i: number) => ({ sceneId: x.sceneId, title: x.title, duration: x.duration, first: frames[i].first, count: frames[i].count })), subtitles: film.subtitles }, edit: ok ? saved.data : firstEdit(film), version: ok ? saved.version : 0, exports: exports.map((v) => ({ version: v.meta.edit, url: urlOf(p, v.file), sec: v.meta.sec, notes: v.meta.notes ?? [], createdAt: v.createdAt })) });
+  });
+  r.put('/:id/edit', async (q, s) => {
+    const { p, film } = await editable(q); const e = Edit.safeParse(q.body); if (!e.success) throw new MovieError(400, e.error.issues.slice(0, 4).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+    const bad = fits(e.data, film); if (bad.length) throw new MovieError(400, bad.join('; '));
+    const a = await saveArtifact(p, { taskId: 'editor', authorized: false }, { kind: 'edit', name: 'edit', folder: 'edits', ext: 'json', data: e.data, provider: 'person', label: 'Your edit' }); s.json({ version: a.version });
+  });
+  r.post('/:id/edit/export', async (q, s) => {
+    const { p, film } = await editable(q); const saved = await latest(p._id, 'edit', 'edit'); if (!saved) throw new MovieError(409, 'Save the edit first');
+    const bad = fits(saved.data, film); if (bad.length) throw new MovieError(409, bad.join('; '));
+    await o.addWork(p._id, { key: 'export', agentId: 'film-editor', action: 'export-edit', title: `Export edit ${saved.version}`, stage: 'final', after: ['timeline', 'sound', 'deliver'], input: { edit: saved.data, version: saved.version }, priority: 8 }); s.status(202).json({ ok: true, version: saved.version });
+  });
+
   r.get('/:id', async (q, s) => {
     const p = await find(q); const own = { project: p._id };
-    const [tasks, approvals, renders, files] = await Promise.all([Task.find({ ...own, superseded: false }).sort({ createdAt: 1, _id: 1 }).lean<TaskDoc[]>(), Approval.find(own).sort({ createdAt: 1 }).lean(), RenderJob.find(own).sort({ first: 1 }).lean(), Promise.all(artifactStores().map((M) => M.find(own).select('-data').lean<ArtifactDoc[]>()))]);
+    const [tasks, approvals, renders, files, repairs] = await Promise.all([Task.find({ ...own, superseded: false }).sort({ createdAt: 1, _id: 1 }).lean<TaskDoc[]>(), Approval.find(own).sort({ createdAt: 1 }).lean(), RenderJob.find(own).sort({ first: 1 }).lean(), Promise.all(artifactStores().map((M) => M.find(own).select('-data').lean<ArtifactDoc[]>())), Repair.find(own).sort({ at: 1 }).lean()]);
     const artifacts = files.flat().sort((a, b) => +b.createdAt - +a.createdAt).map((a) => ({ _id: a._id, kind: a.kind, name: a.name, version: a.version, file: a.file, url: urlOf(p, a.file), bytes: a.bytes, approved: a.approved, provider: a.provider, procedural: a.procedural, label: a.label, meta: a.meta, createdAt: a.createdAt, taskId: a.taskId }));
     const qa = tasks.find((t) => t.agentId === 'quality-assurance');
     const report = qa?.output ?? (qa?.status === 'failed' ? (await latest(p._id, 'report', 'quality'))?.data : null);
-    s.json({ project: await summary(p), tasks: tasks.map(taskView), approvals, artifacts, renders: renders.map((x) => ({ sceneId: x.sceneId, done: x.done, total: x.total, status: x.status })), report: report ? { ok: report.ok, checks: report.checks } : null });
+    s.json({ project: await summary(p), tasks: tasks.map(taskView), approvals, artifacts, renders: renders.map((x) => ({ sceneId: x.sceneId, done: x.done, total: x.total, status: x.status })), report: report ? { ok: report.ok, checks: report.checks } : null, repairs: repairs.map((x) => ({ at: x.at, check: x.check, problem: x.problem, note: x.note, taskId: x.taskId, title: x.title, round: x.round, result: x.result })) });
   });
   r.get('/:id/logs', async (q, s) => {
     const p = await find(q); const after = typeof q.query.after === 'string' && /^[0-9a-f]{24}$/.test(q.query.after) ? { _id: { $gt: q.query.after } } : {};
@@ -89,7 +141,7 @@ export function movieRoutes(o: Orchestrator) {
     s.json({ logs: logs.reverse() });
   });
   r.get('/:id/movie', async (q, s) => { const m = await latest((await find(q))._id, 'movie'); if (!m) throw new MovieError(404, 'The timeline is not ready yet'); s.json(m.data); });
-  r.patch('/:id', async (q, s) => { const p = await find(q); if (typeof q.body?.auto === 'boolean') await o.setAuto(p._id, q.body.auto); if (q.body?.title) await Project.updateOne({ _id: p._id }, { title: String(q.body.title).trim() }, { runValidators: true }); did(s); });
+  r.patch('/:id', async (q, s) => { const p = await find(q); if (typeof q.body?.auto === 'boolean') await o.setAuto(p._id, q.body.auto); if (q.body?.autonomy !== undefined) { if (!AUTONOMY.includes(q.body.autonomy)) throw new MovieError(400, 'Unknown autonomy'); await o.setAutonomy(p._id, q.body.autonomy); } if (q.body?.limits) await o.setLimits(p._id, q.body.limits); if (q.body?.title) await Project.updateOne({ _id: p._id }, { title: String(q.body.title).trim() }, { runValidators: true }); did(s); });
   r.delete('/:id', async (q, s) => { await o.remove(q.params.id); did(s); });
   r.post('/:id/start', async (q, s) => { await o.begin(q.params.id); did(s); });
   r.post('/:id/pause', async (q, s) => { await o.pause(q.params.id); did(s); });

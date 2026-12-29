@@ -9,3 +9,4 @@ server/backups
 projects
 movie/engine/dist
 __pycache__
+/library

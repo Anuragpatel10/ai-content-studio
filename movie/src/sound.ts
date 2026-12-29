@@ -25,6 +25,8 @@ export const EFFECTS = {
   flutter: (r: () => number, sec: number) => shape(noise(sec, 2600, 500, r), (t, u) => 1.4 * (0.5 + 0.5 * Math.sin(TAU * 11 * t)) ** 2 * Math.sin(Math.min(1, u * 1.0) * Math.PI)),
   sparkle: (r: () => number) => { const o = blank(1.8); const scale = [1318.5, 1568, 1760, 2093, 2349.3, 2637]; for (let k = 0; k < 7; k++) lay(o, bell(scale[Math.floor(r() * scale.length)], 1, [1, 0.2, 0.05]), k * 0.09, 0.28); return o; },
 };
+/** Air moving past: for a change of scene in a motion film. */
+export const whoosh = (r: () => number) => shape(noise(0.7, 1800, 250, r), (_t, u) => 1.6 * Math.sin(u * Math.PI) ** 3);
 export type AmbienceKind = 'forest' | 'river' | 'village' | 'house' | 'mountains' | 'interior' | 'meadow';
 export function ambience(kind: AmbienceKind, sec: number, seed: number): Pcm {
   const r = rng(seed); const o = blank(sec);

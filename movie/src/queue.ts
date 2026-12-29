@@ -62,6 +62,12 @@ export class RabbitQueue implements TaskQueue {
   private closing = false;
   constructor(url: string, prefix = 'movie') { this.url = url; this.prefix = prefix; }
   healthy() { return !!this.connection; }
+  /** Messages nobody could handle are kept here for a person to look at. A failed task is not one of them: its state is in MongoDB. */
+  private get dead() { return `${this.prefix}.dead`; }
+  private async bury(content: Buffer, lane: Lane, why: string) {
+    console.error(`[movie] a message in ${this.queueOf(lane)} could not be handled (${why}); it is now in ${this.dead}`);
+    await new Promise<void>((ok, no) => { if (!this.sender) return no(new Error('not connected')); this.sender.sendToQueue(this.dead, content, { persistent: true, headers: { lane, why: why.slice(0, 500) } }, (e) => (e ? no(e) : ok())); });
+  }
   private queueOf(lane: Lane) { return `${this.prefix}.${lane}`; }
   /** Connect once, and again after the connection was lost. */
   private open() {
@@ -81,6 +87,7 @@ export class RabbitQueue implements TaskQueue {
         sender.on('error', (e) => console.error('[movie] RabbitMQ channel:', messageOf(e)));
         sender.on('close', () => { if (this.sender === sender && !this.closing) c.close().catch(() => {}); });
         for (const l of LANES) await sender.assertQueue(this.queueOf(l), { durable: true, maxPriority: 9 });
+        await sender.assertQueue(this.dead, { durable: true });
         this.sender = sender; this.connection = c;
         for (const l of this.work?.lanes ?? []) await this.listen(l);
       } catch (e) { this.connection = null; this.sender = null; this.consumers.clear(); await c.close().catch(() => {}); throw e; }
@@ -122,10 +129,9 @@ export class RabbitQueue implements TaskQueue {
       let body: unknown = null;
       try { body = JSON.parse(raw.content.toString()); } catch { /* reported below */ }
       const parsed = TaskMessage.safeParse(body);
-      if (!parsed.success) console.error('[movie] dropped an unreadable message');
       // Acknowledged when done, so `prefetch` limits the lane. A copy that is delivered again is refused by the claim in MongoDB.
-      const job: Promise<void> = (parsed.success ? this.slot(lane, () => this.work!.handler(parsed.data)) : Promise.resolve())
-        .catch((e) => console.error('[movie] queue', e)).finally(() => { this.jobs.delete(job); try { channel.ack(raw); } catch { /* the channel is gone */ } });
+      const job: Promise<void> = (parsed.success ? this.slot(lane, () => this.work!.handler(parsed.data)) : this.bury(raw.content, lane, 'unreadable'))
+        .catch((e) => (parsed.success ? this.bury(raw.content, lane, messageOf(e)) : undefined)).catch((e) => console.error('[movie] queue', messageOf(e))).finally(() => { this.jobs.delete(job); try { channel.ack(raw); } catch { /* the channel is gone */ } });
       this.jobs.add(job);
     });
     this.consumers.set(lane, { channel, tag: consumerTag });

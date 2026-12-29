@@ -12,9 +12,10 @@ import { refOf } from '../storage.ts';
 import { action, MIN, Ref } from './base.ts';
 import type { Agent, Context } from './base.ts';
 import { origin, thinkOr } from './story.ts';
+import { slidePicture } from './universal.ts';
 
 const Which = z.object({ id: z.string() }).passthrough();
-const seedOf = (s: string) => [...s].reduce((a, c) => (Math.imul(a, 31) + c.codePointAt(0)!) >>> 0, 7) % 2 ** 31;
+export const seedOf = (s: string) => [...s].reduce((a, c) => (Math.imul(a, 31) + c.codePointAt(0)!) >>> 0, 7) % 2 ** 31;
 const asked = (ctx: Context) => (ctx.feedback ? `\nThe creator rejected the last version and asked for this: ${ctx.feedback}` : '');
 const NEGATIVE = 'text, watermark, logo, extra limbs, deformed, blurry, cropped, scary';
 const FUR: Record<string, [string, string, string]> = { rabbit: ['#d9b48f', '#fff3e2', '#f2a7a7'], bear: ['#8a5a3b', '#d9b48f', '#5b3a26'], cat: ['#e79a4b', '#fff0dc', '#b8652a'], fox: ['#e2703a', '#fff4e6', '#5a2f1f'], dog: ['#c99762', '#fbead2', '#7a5234'], mouse: ['#a9a9b4', '#eceaf0', '#f2a7b5'], lion: ['#e5b159', '#fbe6b8', '#a8622a'], elephant: ['#9aa6b8', '#c9d1dd', '#e8b4b8'], monkey: ['#8c6242', '#e8c7a0', '#5c3c26'], bird: ['#4f9fe0', '#f4f0dc', '#f2a93b'], child: ['#d79f78', '#d79f78', '#2f2320'], adult: ['#c98f68', '#c98f68', '#2a201d'] };
@@ -98,7 +99,7 @@ const VIEWS: View[] = [
   { name: 'three-quarter', prompt: 'full body, three-quarter view' }, { name: 'face', prompt: 'close-up of the face, friendly look' }, { name: 'expressions', prompt: 'the head four times in a two by two grid: happy, surprised, sad, sleepy' },
 ];
 const Pictures = z.object({ provider: z.string(), images: z.array(z.object({ view: z.string(), ref: Ref })).min(1) });
-async function draw(ctx: Context, r: { id: string; folder: string; prompt: string; negative: string; colors: string[]; views: View[]; width: number; height: number; role: string }) {
+export async function draw(ctx: Context, r: { id: string; folder: string; prompt: string; negative: string; colors: string[]; views: View[]; width: number; height: number; role: string }) {
   const p = await imageProvider(); const s = await p.status();
   if (!s.ready) throw new FatalError(`${p.name} is not ready: ${s.note}`);
   if (p.procedural) ctx.log('No image model is available, so colour cards stand in for the pictures.', 'warn');
@@ -119,6 +120,10 @@ export const imageGeneration: Agent = {
     'environment-reference': action({
       input: Which, output: Pictures, timeoutMs: 40 * MIN,
       run({ id }, ctx) { const { design: d } = ctx.dep<{ design: EnvironmentDesign }>(`design.${id}`); return draw(ctx, { id, folder: 'environments', role: 'environment', prompt: `${d.prompt}. ${d.description}. Atmosphere: ${d.atmosphere}. Light: ${d.lighting}. No characters`, negative: `${d.negativePrompt}, people, animals, ${NEGATIVE}`, colors: Object.values(d.colors), views: [{ name: 'wide', prompt: 'wide establishing view' }], width: 1344, height: 768 }); },
+    }),
+    'slide-picture': action({
+      input: Which, output: z.object({ media: z.object({ file: z.string().nullable(), frames: z.null() }), provider: z.string(), ref: Ref }), timeoutMs: 40 * MIN,
+      async run({ id }, ctx) { const { provider, images } = await slidePicture(ctx, id); return { media: { file: images[0].ref.file, frames: null }, provider, ref: images[0].ref }; },
     }),
   },
 };

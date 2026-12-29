@@ -7,12 +7,15 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { AGENTS } from './agents/index.ts';
-import type { Context, TaskSpec } from './agents/base.ts';
+import type { Context, Problem, TaskSpec } from './agents/base.ts';
 import { LANES } from './contracts.ts';
-import type { AgentId, Lane, TaskMessage } from './contracts.ts';
-import { AgentRecord, Approval, ARTIFACTS, artifactStores, Log, prepareDb, Project, RenderJob, Task } from './db.ts';
+import type { AgentId, Gate, Lane, TaskMessage } from './contracts.ts';
+import { AgentRecord, Approval, ARTIFACTS, artifactStores, Log, Memory, prepareDb, Project, RenderJob, Repair, Task } from './db.ts';
 import type { ApprovalDoc, ArtifactKind, ProjectDoc, TaskDoc } from './db.ts';
 import { FatalError, MovieError, messageOf } from './errors.ts';
+import { DEFAULT_LIMITS, Limits } from './media.ts';
+import type { Autonomy, Mode } from './media.ts';
+import { learnTool, recallText, remember } from './memory.ts';
 import { createQueue } from './queue.ts';
 import type { TaskQueue } from './queue.ts';
 import { ensureProject, projectDir, saveArtifact, slugOf } from './storage.ts';
@@ -25,7 +28,20 @@ const TICK = 2000;
 const LOST = 10 * 60_000;
 class Lost extends Error {}
 
-export interface NewProject { title: string; prompt: string; language?: string; durationSec?: number; auto?: boolean; fps?: 24 | 30; height?: number }
+export interface NewProject { title: string; prompt: string; language?: string; durationSec?: number; auto?: boolean; fps?: 24 | 30; height?: number; mode?: Mode | null; autonomy?: Autonomy; limits?: Limits; library?: string[] }
+
+/** Whether this film signs a checkpoint off by itself. Films made before the levels existed only have `auto`. */
+export const signsItself = (p: Pick<ProjectDoc, 'auto' | 'autonomy'>, gate: Gate) => (p.autonomy === 'supervised' ? !['script', 'final-video'].includes(gate) : p.autonomy === 'manual' ? false : p.autonomy === 'autonomous' || p.auto);
+export const usageOf = (p: Pick<ProjectDoc, 'cost' | 'elapsedMs'>) => ({ usd: p.cost.usd, credits: p.cost.credits, calls: p.cost.calls, minutes: Math.round(p.elapsedMs / 6000) / 10 });
+/** The first limit that is used up, in words. A limit of 0 only forbids spending; it does not stop free work. */
+export function limitReached(p: Pick<ProjectDoc, 'cost' | 'elapsedMs' | 'limits'>): string | null {
+  const l = p.limits; const u = usageOf(p); if (!l) return null;
+  if (l.usd != null && u.usd > l.usd) return `The film has cost $${u.usd.toFixed(2)}; the limit is $${l.usd.toFixed(2)}`;
+  if (l.credits != null && u.credits > l.credits) return `The film has used ${u.credits} credits; the limit is ${l.credits}`;
+  if (l.calls != null && u.calls >= l.calls) return `The film has used ${u.calls} Claude calls; the limit is ${l.calls}`;
+  if (l.minutes != null && u.minutes >= l.minutes) return `The film has used ${Math.round(u.minutes)} minutes of work; the limit is ${l.minutes}`;
+  return null;
+}
 
 export class Orchestrator {
   readonly worker = `${os.hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
@@ -68,6 +84,7 @@ export class Orchestrator {
       try {
         const doc = (await Project.create({ ...p, slug })).toObject() as ProjectDoc;
         await ensureProject(doc);
+        this.log(doc, 'info', 'director', '', 'Created', 'project.created');
         return doc;
       } catch (e: any) { if (e.code !== 11000 || n > 200) throw e; }
     }
@@ -82,9 +99,10 @@ export class Orchestrator {
       await Task.updateMany({ project: p._id, status: 'cancelled', superseded: false }, { status: 'pending', attempts: 0, error: '', notBefore: null });
     } else {
       await Project.updateOne({ _id: p._id }, { status: 'running', error: '' });
-      await this.addTasks(p, [{ key: 'plan', agentId: 'director', action: 'plan-production', title: 'Plan the production', stage: 'script', priority: 9 }], null);
+      const route: TaskSpec[] = p.mode ? [] : [{ key: 'route', agentId: 'media-router', action: 'choose-mode', title: 'Choose how to make it', stage: 'script', priority: 9 }];
+      await this.addTasks(p, [...route, { key: 'plan', agentId: 'director', action: 'plan-production', title: 'Plan the production', stage: 'script', priority: 9, after: route.map((x) => x.key) }], null);
     }
-    this.log(p, 'info', 'director', '', 'Production started');
+    this.log(p, 'info', 'director', '', 'Production started', 'production.started');
     await this.pump();
   }
   async pause(id: unknown) {
@@ -92,13 +110,14 @@ export class Orchestrator {
     if (!['running', 'waiting_for_approval'].includes(p.status)) throw new MovieError(409, 'This movie is not running');
     await Project.updateOne({ _id: p._id }, { status: 'paused' });
     await Task.updateMany({ project: p._id, status: 'queued' }, { status: 'pending' });
-    this.log(p, 'info', 'director', '', 'Paused. Tasks that already run will finish.');
+    this.log(p, 'info', 'director', '', 'Paused. Tasks that already run will finish.', 'production.paused');
   }
   async resume(id: unknown) {
     const p = await this.get(id);
     if (p.status !== 'paused') throw new MovieError(409, 'This movie is not paused');
-    await Project.updateOne({ _id: p._id }, { status: 'running' });
-    this.log(p, 'info', 'director', '', 'Resumed');
+    const full = limitReached(p); if (full) throw new MovieError(409, `${full}. Raise the limit first.`);
+    await Project.updateOne({ _id: p._id }, { status: 'running', error: '' });
+    this.log(p, 'info', 'director', '', 'Resumed', 'production.resumed');
     await this.pump();
   }
   async cancel(id: unknown) {
@@ -109,13 +128,13 @@ export class Orchestrator {
     await Task.updateMany({ _id: { $in: open.map((t) => t._id) }, status: { $ne: 'completed' } }, { status: 'cancelled', finishedAt: new Date() });
     await Approval.deleteMany({ project: p._id, status: 'pending' });
     for (const t of open) this.running.get(t.taskId)?.stop.abort(new Lost('cancelled'));
-    this.log(p, 'warn', 'director', '', 'Production cancelled');
+    this.log(p, 'warn', 'director', '', 'Production cancelled', 'production.cancelled');
   }
   async remove(id: unknown) {
     const p = await this.get(id);
     for (const t of await Task.find({ project: p._id }).lean<TaskDoc[]>()) this.running.get(t.taskId)?.stop.abort(new Lost('deleted'));
     await Project.deleteOne({ _id: p._id });
-    for (const M of [Task, Approval, Log, RenderJob, ...artifactStores()] as any[]) await M.deleteMany({ project: p._id });
+    for (const M of [Task, Approval, Log, RenderJob, Repair, Memory, ...artifactStores()] as any[]) await M.deleteMany({ project: p._id });
   }
 
   // --- Tasks ----------------------------------------------------------------------------------------------------
@@ -153,6 +172,13 @@ export class Orchestrator {
     const active = await Project.find({ status: { $in: ['running', 'waiting_for_approval'] } }).lean<ProjectDoc[]>();
     for (const p of active) {
       const tasks = await Task.find({ project: p._id, superseded: false }).lean<TaskDoc[]>();
+      const full = tasks.some((t) => t.status === 'pending') ? limitReached(p) : null;
+      if (full) { // running tasks finish; nothing new starts until a person raises the limit
+        const stop = await Project.updateOne({ _id: p._id, status: { $in: ['running', 'waiting_for_approval'] } }, { status: 'paused', error: `${full}. Raise the limit to continue.` });
+        await Task.updateMany({ project: p._id, status: 'queued' }, { status: 'pending' });
+        if (stop.modifiedCount) this.log(p, 'warn', 'director', '', `${full}. The production is paused.`, 'limit.reached');
+        continue;
+      }
       for (const t of tasks) if (t.status === 'waiting_for_approval') await this.healApproval(p, t);
       const done = new Set(tasks.filter((t) => t.status === 'completed').map((t) => t.taskId));
       const ready = tasks.filter((t) => t.status === 'pending' && (!t.notBefore || t.notBefore <= now) && t.dependencies.every((d) => done.has(d))).sort((a, b) => b.priority - a.priority);
@@ -171,8 +197,8 @@ export class Orchestrator {
     }
   }
   /** Work out the state of the whole movie from its tasks. */
-  private async settle(p: ProjectDoc, before?: TaskDoc[]): Promise<void> {
-    const tasks = before && !before.some((t) => t.status === 'pending') ? before : await Task.find({ project: p._id, superseded: false }).select('status agentId title error dependencies taskId').lean<TaskDoc[]>();
+  private async settle(p: ProjectDoc, before?: TaskDoc[], sure = false): Promise<void> {
+    const tasks = before && !sure && !before.some((t) => t.status === 'pending') ? before : await Task.find({ project: p._id, superseded: false }).select('status agentId title error dependencies taskId').lean<TaskDoc[]>();
     if (!tasks.length) return;
     const is = (s: string) => tasks.some((t) => t.status === s);
     const done = new Set(tasks.filter((t) => t.status === 'completed').map((t) => t.taskId));
@@ -182,10 +208,11 @@ export class Orchestrator {
     const status = tasks.every((t) => t.status === 'completed') ? 'completed' : moving ? 'running' : is('waiting_for_approval') ? 'waiting_for_approval' : bad || stop ? 'failed' : 'running';
     const error = status === 'failed' ? (bad ? `${bad.title}: ${bad.error}` : `${stop!.title} was cancelled. Retry it to continue.`) : '';
     if (status !== p.status || error !== p.error) {
-      if (before && tasks === before && ['completed', 'failed'].includes(status)) return this.settle(p); // look again before calling it final
+      // A read that overlaps with a task that finishes and adds new ones can miss the new ones. A second read starts after that, so it sees them.
+      if (!sure && ['completed', 'failed'].includes(status)) return this.settle(p, undefined, true);
       const r = await Project.updateOne({ _id: p._id, status: { $in: ['running', 'waiting_for_approval'] } }, { status, error });
-      if (r.modifiedCount && status === 'completed') this.log(p, 'info', 'director', '', 'The movie is finished');
-      if (r.modifiedCount && status === 'failed') this.log(p, 'error', 'director', '', `Production stopped. ${error}`);
+      if (r.modifiedCount && status === 'completed') this.log(p, 'info', 'director', '', 'The movie is finished', 'production.completed');
+      if (r.modifiedCount && status === 'failed') this.log(p, 'error', 'director', '', `Production stopped. ${error}`, 'production.failed');
     }
   }
 
@@ -217,7 +244,7 @@ export class Orchestrator {
       if (r && !r.matchedCount) stop.abort(new Lost('cancelled')); // cancelled from another process
     }, BEAT);
     const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(act.timeoutMs)]);
-    const log = (message: string, level: 'info' | 'warn' | 'error' = 'info') => this.log(project, level, task.agentId, task.taskId, message);
+    const log = (message: string, level: 'info' | 'warn' | 'error' = 'info', event = '') => this.log(project, level, task.agentId, task.taskId, message, event);
     const spawned: TaskSpec[] = [];
     try {
       const outputs = new Map((await Task.find({ taskId: { $in: task.dependencies } }).lean<TaskDoc[]>()).map((t) => [t.key, t.output]));
@@ -226,13 +253,15 @@ export class Orchestrator {
         dep: (key) => { if (!outputs.has(key)) throw new FatalError(`"${task.key}" did not wait for "${key}"`); return outputs.get(key); },
         deps: (prefix) => [...outputs].filter(([k]) => k.startsWith(prefix)).map(([, o]) => o),
         progress: (p, note) => { state = { progress: Math.max(0, Math.min(1, p)), note: note ?? state.note }; },
-        save: async (r) => { signal.throwIfAborted(); const a = await saveArtifact(project, task, r); log(`Saved ${a.name} v${a.version} (${a.label})`); return a; },
+        save: async (r) => { signal.throwIfAborted(); const a = await saveArtifact(project, task, r); log(`Saved ${a.name} v${a.version} (${a.label})`, 'info', 'asset.created'); return a; },
         cost: async (c) => { await Project.updateOne({ _id: project._id }, { $inc: { 'cost.usd': c.usd ?? 0, 'cost.credits': c.credits ?? 0, 'cost.calls': c.calls ?? 0 } }); },
         spawn: (list) => { spawned.push(...list); },
+        budget: async () => { const now = await this.get(project._id); const l = now.limits ?? { ...DEFAULT_LIMITS, calls: null, minutes: null }; const u = usageOf(now); const left = (max: number | null, used: number) => (max == null ? null : Math.max(0, max - used)); return { usd: left(l.usd, u.usd), credits: left(l.credits, u.credits), calls: left(l.calls, u.calls), minutes: left(l.minutes, u.minutes), repairs: Math.max(0, l.repairs - now.repairsUsed) }; },
+        recall: () => recallText(project),
       };
       const input = act.input.safeParse(task.input);
       if (!input.success) throw new FatalError(`The input is not valid: ${issues(input.error)}`);
-      log(`${task.title}${task.attempts > 1 ? ` (attempt ${task.attempts} of ${task.maxAttempts})` : ''}`);
+      log(`${task.title}${task.attempts > 1 ? ` (attempt ${task.attempts} of ${task.maxAttempts})` : ''}`, 'info', 'task.started');
       const raw = await race(act.run(input.data, ctx), signal);
       const parsed = act.output.safeParse(raw);
       if (!parsed.success) throw new Error(`The result is not valid: ${issues(parsed.error)}`);
@@ -242,6 +271,10 @@ export class Orchestrator {
         if (!(await Task.exists(mine))) throw new Lost('cancelled');
         await this.addTasks(project, spawned, task.taskId);
       }
+      const found = act.problems?.(parsed.data);
+      if (found && await this.repair(project, task, found, Date.now() - started.getTime())) { setImmediate(() => { this.pump().catch((e) => console.error('[movie]', messageOf(e))); }); return; } // in line again, after the repaired work
+      const stuck = found?.filter((x) => x.critical) ?? [];
+      if (stuck.length) throw new FatalError(stuck.map((x) => `${x.check}: ${x.problem}`).join('; '));
       await this.finish(project, task, runId, parsed.data, Date.now() - started.getTime());
     } catch (e) {
       const why = stop.signal.aborted ? stop.signal.reason : e;
@@ -255,6 +288,39 @@ export class Orchestrator {
     }
     this.pump().catch((e) => console.error('[movie]', messageOf(e)));
   }
+  /**
+   * Repair what a review found: do the causing task again with a note, then everything built on it, then the review.
+   * Returns false when nothing (more) can be repaired. Work a person approved is never replaced here.
+   */
+  private async repair(project: ProjectDoc, review: TaskDoc, problems: Problem[], ms: number): Promise<boolean> {
+    const p = await this.get(project._id);
+    for (const r of await Repair.find({ project: p._id, result: 'working' }).lean()) {
+      const still = problems.some((x) => x.check === r.check && this.taskId(p, x.key ?? '') === r.taskId);
+      await Repair.updateOne({ _id: r._id }, { result: still ? 'not-fixed' : 'fixed' });
+      this.log(p, still ? 'warn' : 'info', review.agentId, r.taskId, `${r.check}: ${still ? 'the repair did not help' : 'repaired'}`, still ? 'repair.failed' : 'repair.completed');
+      if (!still) await remember({ scope: 'project', project: p._id, kind: 'lesson', key: `${r.taskId} ${r.check}`, value: { text: `${r.title}: ${r.note}` } });
+    }
+    const able = problems.filter((x) => x.key); if (!able.length) return false;
+    const giveUp = async (why: string) => {
+      for (const x of able) await Repair.create({ project: p._id, check: x.check, problem: x.problem, note: why, taskId: this.taskId(p, x.key!), title: x.check, round: p.repairsUsed, result: 'gave-up' });
+      this.log(p, 'warn', review.agentId, review.taskId, `Not repaired: ${why}`, 'repair.failed'); return false;
+    };
+    if (!p.limits || p.repairsUsed >= p.limits.repairs) return p.limits ? giveUp(`all ${p.limits.repairs} repairs are used`) : false;
+    if (limitReached(p)) return giveUp(limitReached(p)!);
+    const tasks = await Task.find({ project: p._id, superseded: false }).lean<TaskDoc[]>();
+    const keys = [...new Set(able.map((x) => x.key!))].filter((k) => tasks.some((t) => t.key === k)); if (!keys.length) return false;
+    const hit = new Set(keys.flatMap((k) => [...usersOf(tasks, this.taskId(p, k))]));
+    if (await Approval.exists({ project: p._id, status: 'approved', by: 'person', taskId: { $in: [...hit] } })) return giveUp('it would replace work you approved. Redo the task yourself to allow that');
+    const took = await Project.updateOne({ _id: p._id, repairsUsed: p.repairsUsed }, { $inc: { repairsUsed: 1, elapsedMs: ms } }); if (!took.modifiedCount) return false;
+    for (const k of keys) {
+      const t = tasks.find((x) => x.key === k)!; const mine = able.filter((x) => x.key === k); const note = mine.map((x) => x.note).join(' ');
+      for (const x of mine) await Repair.create({ project: p._id, check: x.check, problem: x.problem, note: x.note, taskId: t.taskId, title: t.title, round: p.repairsUsed + 1 });
+      await Task.updateOne({ _id: t._id }, { 'input.feedback': note });
+      this.log(p, 'info', review.agentId, t.taskId, `Repair ${p.repairsUsed + 1} of ${p.limits.repairs}: "${t.title}" is done again. ${note}`, 'repair.started');
+    }
+    for (const k of keys) await this.redo(p, this.taskId(p, k));
+    return true;
+  }
   private async finish(p: ProjectDoc, t: TaskDoc, runId: string, output: any, ms: number) {
     const done = { output, progress: 1, note: '', finishedAt: new Date(), elapsedMs: t.elapsedMs + ms, authorized: false };
     const status = t.gate ? 'waiting_for_approval' : 'completed';
@@ -262,6 +328,8 @@ export class Orchestrator {
     if (!r.modifiedCount) return; // cancelled or redone meanwhile
     await Project.updateOne({ _id: p._id }, { $inc: { elapsedMs: ms } });
     await AgentRecord.updateOne({ _id: t.agentId }, { $inc: { done: 1, totalMs: ms } });
+    await learnTool(`${t.agentId}/${t.action}${output?.provider ? `/${output.provider}` : ''}`, true, ms);
+    this.log(p, 'info', t.agentId, t.taskId, `Finished "${t.title}"`, 'task.completed');
     if (t.gate) await this.openApproval(p, { ...t, runId });
   }
   private async openApproval(p: ProjectDoc, t: TaskDoc) {
@@ -270,14 +338,14 @@ export class Orchestrator {
     await Approval.deleteMany({ taskId: t.taskId, status: 'pending', runId: { $ne: t.runId } });
     const approval = await Approval.create({ project: p._id, taskId: t.taskId, runId: t.runId!, gate: t.gate!, artifacts: files }).catch((e: any) => { if (e.code === 11000) return null; throw e; }); // another worker opened it
     if (!approval) return;
-    if ((await Project.findById(p._id).select('auto').lean())?.auto) await this.decide(p._id, approval._id, true, 'Automatic mode', 'automatic').catch((e) => { if (!(e instanceof MovieError)) throw e; });
-    else this.log(p, 'info', t.agentId, t.taskId, `${t.title}: waiting for your approval`);
+    if (signsItself(await this.get(p._id), t.gate!)) await this.decide(p._id, approval._id, true, 'Automatic mode', 'automatic').catch((e) => { if (!(e instanceof MovieError)) throw e; });
+    else this.log(p, 'info', t.agentId, t.taskId, `${t.title}: waiting for your approval`, 'approval.requested');
   }
   /** A crash can fall between a task and its approval. Every waiting task must have one that can be decided, or that is carried out. */
   private async healApproval(p: ProjectDoc, t: TaskDoc) {
     const a = await Approval.findOne({ taskId: t.taskId, runId: t.runId! }).lean();
     if (!a) return this.openApproval(p, t);
-    if (a.status === 'pending') { if (p.auto) await this.decide(p._id, a._id, true, 'Automatic mode', 'automatic').catch((e) => { if (!(e instanceof MovieError)) throw e; }); } else if (Date.now() - a.at!.getTime() > 10_000) await this.carryOut(p, a);
+    if (a.status === 'pending') { if (signsItself(p, a.gate)) await this.decide(p._id, a._id, true, 'Automatic mode', 'automatic').catch((e) => { if (!(e instanceof MovieError)) throw e; }); } else if (Date.now() - a.at!.getTime() > 10_000) await this.carryOut(p, a);
   }
   private async fail(p: ProjectDoc, t: TaskDoc, runId: string, e: unknown, ms: number) {
     const error = messageOf(e);
@@ -289,7 +357,8 @@ export class Orchestrator {
     if (!r.modifiedCount) return;
     await Project.updateOne({ _id: p._id }, { $inc: { elapsedMs: ms } });
     if (!again) await AgentRecord.updateOne({ _id: t.agentId }, { $inc: { failed: 1, totalMs: ms } });
-    this.log(p, again ? 'warn' : 'error', t.agentId, t.taskId, again ? `${error} Trying again in ${Math.max(1, Math.round(backoff / 1000))} s.` : error);
+    await learnTool(`${t.agentId}/${t.action}`, false, ms);
+    this.log(p, again ? 'warn' : 'error', t.agentId, t.taskId, again ? `${error} Trying again in ${Math.max(1, Math.round(backoff / 1000))} s.` : error, again ? 'task.retried' : 'task.failed');
   }
 
   // --- Decisions of a person ------------------------------------------------------------------------------------
@@ -298,7 +367,8 @@ export class Orchestrator {
     const a = await Approval.findOneAndUpdate({ _id: approvalId as string, project: p._id, status: 'pending' }, { status: approve ? 'approved' : 'rejected', note, by, at: new Date() }, { returnDocument: 'after' }).lean();
     if (!a) throw new MovieError(409, 'This has already been decided');
     await this.carryOut(p, a as ApprovalDoc);
-    this.log(p, 'info', 'director', a.taskId, `${approve ? 'Approved' : 'Rejected'}: ${a.gate.replaceAll('-', ' ')}${by === 'automatic' ? ' (automatic mode)' : note ? ` – ${note}` : ''}`);
+    if (by === 'person' && note.trim()) await remember({ scope: 'project', project: p._id, kind: 'decision', key: `${a.gate} ${a.taskId} ${a.runId}`, value: { text: `${a.gate.replaceAll('-', ' ')} ${approve ? 'approved' : 'rejected'}: ${note.trim()}` } });
+    this.log(p, 'info', 'director', a.taskId, `${approve ? 'Approved' : 'Rejected'}: ${a.gate.replaceAll('-', ' ')}${by === 'automatic' ? ' (automatic mode)' : note ? ` – ${note}` : ''}`, approve ? 'approval.approved' : 'approval.rejected');
     // The pump itself approves in automatic mode; waiting for it here would then wait forever.
     const pump = this.pump();
     if (by === 'person') await pump; else pump.catch((e) => console.error('[movie]', messageOf(e)));
@@ -328,15 +398,30 @@ export class Orchestrator {
     const id = String(t.input.id ?? '');
     if (t.gate === 'character-design' || t.gate === 'environment-design') return `design.${id}`;
     if (t.gate === 'character-3d') return (await Task.findOne({ project: p._id, key: `model.${id}` }).lean())?.output?.provider === 'procedural' ? `design.${id}` : `model.${id}`;
-    if (t.gate === 'final-video') return 'storyboard';
+    if (t.gate === 'final-video') return (await Task.exists({ project: p._id, key: 'storyboard', superseded: false })) ? 'storyboard' : 'script';
     if (t.gate === 'animation-preview') this.log(p, 'warn', t.agentId, t.taskId, 'The clips come from the built-in library, so a note cannot change them. Redo the design or the model for a different figure.');
     return null;
   }
   /** Turning automatic mode on also approves what is waiting. */
-  async setAuto(id: unknown, auto: boolean) {
+  setAuto(id: unknown, auto: boolean) { return this.setAutonomy(id, auto ? 'autonomous' : 'manual'); }
+  async setAutonomy(id: unknown, autonomy: Autonomy) {
+    const p = await this.get(id); const now = { ...p, autonomy, auto: autonomy === 'autonomous' };
+    await Project.updateOne({ _id: p._id }, { autonomy, auto: now.auto });
+    for (const a of await Approval.find({ project: p._id, status: 'pending' }).lean()) if (signsItself(now, a.gate)) await this.decide(p._id, a._id, true, 'Automatic mode', 'automatic');
+  }
+  async setLimits(id: unknown, change: Partial<Limits>) {
+    const p = await this.get(id); const next = Limits.safeParse({ ...DEFAULT_LIMITS, ...p.limits, ...change });
+    if (!next.success) throw new MovieError(400, `The limits are not valid: ${issues(next.error)}`);
+    await Project.updateOne({ _id: p._id }, { limits: next.data });
+    this.log(p, 'info', 'director', '', 'The limits were changed', 'limits.changed');
+  }
+  /** Add one task to a finished film, such as the export of an edit. */
+  async addWork(id: unknown, spec: TaskSpec) {
     const p = await this.get(id);
-    await Project.updateOne({ _id: p._id }, { auto });
-    if (auto) for (const a of await Approval.find({ project: p._id, status: 'pending' }).lean()) await this.decide(p._id, a._id, true, 'Automatic mode', 'automatic');
+    if (p.status !== 'completed') throw new MovieError(409, 'Wait until the film is finished');
+    await this.addTasks(p, [spec], null);
+    await Project.updateOne({ _id: p._id, status: 'completed' }, { status: 'running', error: '' });
+    await this.pump();
   }
 
   /** Run a task again. Redoing finished work, and everything built on it, needs `force`: approved assets are never replaced by accident. */
@@ -355,7 +440,7 @@ export class Orchestrator {
     if (redo) await this.redo(p, taskId);
     else await Task.updateOne({ taskId }, { ...RESET, $push: { history: { at: new Date(), status: 'retry' } } });
     await Project.updateOne({ _id: p._id, status: { $in: ['failed', 'completed', 'running', 'waiting_for_approval'] } }, { status: 'running', error: '' });
-    this.log(p, 'info', t.agentId, taskId, redo ? `Redoing "${t.title}" with your permission` : `Retrying "${t.title}"`);
+    this.log(p, 'info', t.agentId, taskId, redo ? `Redoing "${t.title}" with your permission` : `Retrying "${t.title}"`, redo ? 'task.redone' : 'task.retried');
     await this.pump();
   }
   /** Set a task and everything that used its result back to the start. The person allowed new versions of approved files. */
@@ -374,12 +459,12 @@ export class Orchestrator {
     const t = await Task.findOneAndUpdate({ project: p._id, taskId, status: { $in: ['pending', 'queued', 'running'] } }, { status: 'cancelled', finishedAt: new Date(), $push: { history: { at: new Date(), status: 'cancelled' } } }).lean<TaskDoc>();
     if (!t) throw new MovieError(409, 'This task is not running');
     this.running.get(taskId)?.stop.abort(new Lost('cancelled'));
-    this.log(p, 'warn', t.agentId, taskId, `Cancelled "${t.title}"`);
+    this.log(p, 'warn', t.agentId, taskId, `Cancelled "${t.title}"`, 'task.cancelled');
     await this.pump();
   }
-  private log(p: ProjectDoc, level: 'info' | 'warn' | 'error', agentId: AgentId | '', taskId: string, message: string) {
-    if (process.env.MOVIE_LOG === '1') console.log(JSON.stringify({ at: new Date(), level, project: p.slug, agent: agentId, task: taskId, message }));
-    Log.create({ project: p._id, level, agentId, taskId, message: message.slice(0, 2000) }).catch((e) => console.error('[movie] log', messageOf(e)));
+  private log(p: ProjectDoc, level: 'info' | 'warn' | 'error', agentId: AgentId | '', taskId: string, message: string, event = '') {
+    if (process.env.MOVIE_LOG === '1') console.log(JSON.stringify({ at: new Date(), level, project: p.slug, agent: agentId, task: taskId, event, message }));
+    Log.create({ project: p._id, level, agentId, taskId, event, message: message.slice(0, 2000) }).catch((e) => console.error('[movie] log', messageOf(e)));
   }
 }
 
