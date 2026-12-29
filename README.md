@@ -1,0 +1,76 @@
+# Content Studio
+
+A local studio for planning, writing and making Hindi videos, built from the screens in `Design/`.
+MongoDB, Express, React and Node.js.
+
+## Run it
+
+```bash
+npm install
+npm run dev      # development: http://localhost:5173 (API on port 4000)
+```
+
+Or as one server:
+
+```bash
+npm run build
+npm start        # http://localhost:4000
+```
+
+The studio starts empty and never adds sample data. Add a channel first, then make a video.
+
+`npm test` runs the server tests on a separate temporary database.
+
+## Database
+
+Copy `server/.env.example` to `server/.env` and set `MONGODB_URI` to use your own MongoDB or Atlas.
+Leave it empty and the server downloads and runs a local MongoDB, with its data in `server/.data/db`.
+
+## Scripts, ideas and pictures
+
+Scripts, video ideas, scene pictures and the **Rewrite** button use [Claude Code](https://claude.com/claude-code) on this computer (`claude -p`), with your own sign-in and usage limits.
+Sign in once by running `claude` in a terminal and typing `/login`. **System > Engines** shows whether it is ready.
+
+- The topic, note, channel brief, script and studio characters are sent to Claude. Claude gets no tools and no access to your files.
+- If `ANTHROPIC_API_KEY` is set where the server runs, Claude Code may bill that API account instead of your subscription.
+- `CLAUDE_MODEL` in `server/.env` picks the model.
+- Check facts before publishing. Claude can be wrong.
+- Each scene picture takes about one to two minutes and counts towards your Claude usage. A picture you upload yourself is never replaced.
+- The daily idea run is off until you turn it on under **Ideas**, because it uses Claude every day.
+
+The code is in `server/src/writer.js`, `ideas.js` and `pictures.js`.
+
+## Voices
+
+Narration is recorded on this computer with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), on the CPU. No account is needed, and the voice step sends no text anywhere.
+The model (145 MB) is downloaded once, on first use, to `server/.data/voices`. Recordings are kept in `server/.data/audio`.
+
+- Asha, Mohan and Neel speak Hindi and English. Other languages stop with a message.
+- Numbers are read as Hindi words. Fix other words under **Network > Shared pronunciation**, written in Devanagari.
+- **Video & YouTube > Download voice track** gives one WAV timed to the scenes, for any video editor.
+- The model's licence (OpenRAIL-M) allows commercial use, but you must tell viewers the voice is machine-made. The studio adds a line to the video description. Keep it.
+- Voice samples under **Characters** are only stored. Voice cloning is not built.
+
+The code is in `server/src/voice.js`, `voice-engine.js` and `hindi.js`.
+
+## Finished videos
+
+**Produce video** records the voices, draws missing pictures and makes an MP4 with ffmpeg: 1080p, a slow move over each picture, burned-in Hindi captions and AAC sound.
+Files are kept in `server/.data/renders`, newest version only. There is no music: add it in YouTube Studio or a video editor.
+
+The code is in `server/src/worker.js` and `render.js`.
+
+## YouTube
+
+- Link a channel by its handle or address. The studio reads YouTube's public feed: the latest 15 public videos with their view counts. It checks every six hours while running, so views per day appear from the second day.
+- Watch time, retention, subscribers and comments need a Google sign-in, which is not built. See them in YouTube Studio.
+- The studio does not upload. Download the MP4, upload it yourself, then paste the link. The studio confirms the link with YouTube.
+- **Searches** under Ideas shows YouTube's own search suggestions. They come without numbers.
+
+## Not built
+
+Uploading to YouTube, voice cloning, music and sound effects. Films are saved as silent WebM files recorded in the browser.
+
+## Security
+
+There is no login, so the server only listens on this computer (`127.0.0.1`). Add a login before changing `HOST`.

@@ -1,0 +1,125 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate, useBlocker, useNavigate, useParams } from 'react-router';
+import { api, useAct, useGet } from '../api.js';
+import { Badge, Banner, Btn, Load, Modal, Page, Tabs, toast } from '../ui.jsx';
+import { metaLine } from './VideoStates.jsx';
+import ScriptTab from './tabs/ScriptTab.jsx';
+import SetupTab from './tabs/SetupTab.jsx';
+import EditTab from './tabs/EditTab.jsx';
+import YouTubeTab from './tabs/YouTubeTab.jsx';
+import DubTab from './tabs/DubTab.jsx';
+import ActivityTab from './tabs/ActivityTab.jsx';
+
+const TABS = { setup: ['Setup', SetupTab], script: ['Script', ScriptTab], edit: ['Edit', EditTab], youtube: ['Video & YouTube', YouTubeTab], dub: ['Dub & reshape', DubTab], activity: ['Activity', ActivityTab] };
+// Name, and the stage that is current while it runs. A stored stage runs from 0 to 7; 4 is no longer used.
+const STEPS = [['Script', 0], ['Title', 1], ['Voice', 2], ['Visuals', 3], ['Render', 5], ['Publish', 6]];
+const KEYS = ['title', 'type', 'format', 'setup', 'mix', 'scenes', 'description', 'tags', 'category', 'visibility', 'scheduledAt', 'audience', 'thumbnails', 'altTitles', 'social', 'art'];
+const NAMES = { scenes: 'Scenes', setup: 'Setup', type: 'Video type', format: 'Format', mix: 'Voice volume', title: 'Title', description: 'Description', tags: 'Tags', category: 'Category', visibility: 'Visibility', scheduledAt: 'Publish date', audience: 'Audience', thumbnails: 'Thumbnail', altTitles: 'Other titles', social: 'Captions' };
+const slice = (v) => Object.fromEntries(KEYS.map((k) => [k, v[k]]));
+
+/** Unsaved copy of the video with undo and redo, shared by every tab. */
+function useDraft(video) {
+  const [h, setH] = useState({ past: [], now: null, future: [] });
+  const last = useRef({ key: '', at: 0 });
+  const now = h.now ?? slice(video);
+  const changed = h.now ? KEYS.filter((k) => JSON.stringify(h.now[k]) !== JSON.stringify(video[k])) : [];
+  const edit = (patch, key = '') => setH((s) => {
+    const cur = s.now ?? slice(video);
+    const next = { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch) };
+    // Typing in one field counts as a single undo step.
+    const t = Date.now();
+    const merge = key && key === last.current.key && t - last.current.at < 900 && s.past.length;
+    last.current = { key, at: t };
+    return { past: merge ? s.past : [...s.past.slice(-99), cur], now: next, future: [] };
+  });
+  const undo = () => { last.current.key = ''; setH((s) => (s.past.length ? { past: s.past.slice(0, -1), now: s.past.at(-1), future: [s.now, ...s.future] } : s)); };
+  const redo = () => { last.current.key = ''; setH((s) => (s.future.length ? { past: [...s.past, s.now], now: s.future[0], future: s.future.slice(1) } : s)); };
+  return { d: now, edit, undo, redo, changed, dirty: changed.length > 0, canUndo: h.past.length > 0, canRedo: h.future.length > 0, reset: () => setH({ past: [], now: null, future: [] }) };
+}
+
+function Inner({ v, tab, id }) {
+  const go = useNavigate();
+  const [act, busy] = useAct();
+  const draft = useDraft(v);
+  const [saved, setSaved] = useState(false);
+  const [scene, setScene] = useState(v.scenes.length > 2 && v.changed ? 2 : 0);
+  const { dirty, changed, d } = draft;
+  const locked = !!v.job;
+  useEffect(() => { if (dirty) setSaved(false); }, [dirty]);
+
+  const blocker = useBlocker(({ nextLocation }) => dirty && !new RegExp(`^/videos/${id}/(${Object.keys(TABS).join('|')})$`).test(nextLocation.pathname));
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (e) => e.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const save = async () => {
+    if (!dirty) return true;
+    const out = await act(`/videos/${id}`, { method: 'PATCH', body: Object.fromEntries(changed.map((k) => [k, d[k]])) });
+    if (!out) return false;
+    draft.reset();
+    setSaved(true);
+    return true;
+  };
+  const produce = async () => { if ((await save()) && (await act(`/videos/${id}/produce`, { body: {} }))) setTimeout(() => go(`/videos/${id}/producing`)); };
+  const write = async () => { if (await act(`/videos/${id}/write`)) go(`/videos/${id}/writing`); };
+  const suggest = async (action, s) => { try { return await api(`/videos/${id}/scenes/suggest`, { method: 'POST', body: { action, scene: s } }); } catch (e) { toast(e.message, true); return null; } };
+
+  const draw = async (s) => { try { return await api(`/videos/${id}/scenes/${s._id}/picture`, { method: 'POST' }); } catch (e) { toast(e.message, true); return null; } };
+
+  const Tab = TABS[tab][1];
+  const makeBtn = (label) => <Btn kind="primary" disabled={busy || !d.scenes.length} onClick={produce}>{label}</Btn>;
+  let banner;
+  if (v.job) banner = <Banner tone="work" title={v.job.kind === 'script' ? 'Writing your script' : v.job.status === 'waiting' ? 'Waiting in the queue' : 'The studio is making this video'} sub="Scenes and setup are locked until the job ends."><Btn to={`/videos/${id}/${v.job.kind === 'script' ? 'writing' : 'producing'}`}>View progress</Btn></Banner>;
+  else if (!v.scenes.length && !d.scenes.length) banner = <Banner tone={v.error?.title ? 'bad' : 'warn'} title={v.error?.title ?? 'No script yet'} sub={v.error?.detail ?? 'Your topic is saved. Write the script to continue.'}><Btn kind="primary" disabled={busy || dirty} onClick={write}>{v.error?.title ? 'Try again' : 'Write script'}</Btn></Banner>;
+  else if (saved && !dirty) banner = <Banner title="Changes saved" sub={v.changed ? `${v.changeNote}. Make a fresh video before publishing.` : 'Your changes are saved.'}>{v.changed ? makeBtn('Produce changes') : v.stage < 6 ? makeBtn('Produce video') : v.status !== 'published' && tab !== 'youtube' && <Btn to={`/videos/${id}/youtube`}>Watch and upload</Btn>}</Banner>;
+  else if (v.error?.title) banner = <Banner tone="bad" title={v.error.title} sub={v.error.detail}>{makeBtn('Try again')}</Banner>;
+  else if (v.changed) banner = <Banner tone="warn" title="Changed since it was made" sub={`Needs review · ${v.changeNote}. Make a fresh video before publishing.`}>{makeBtn('Produce changes')}</Banner>;
+  else if (v.status === 'published') banner = <Banner title="On YouTube" sub="Changes here do not alter the copy on YouTube.">{v.youtube?.url && <a className="btn" href={v.youtube.url} target="_blank" rel="noreferrer">Open on YouTube</a>}</Banner>;
+  else if (v.stage < 6) banner = <Banner tone="work" title="Your draft is ready to read" sub="Check the story, then make the video.">{makeBtn('Produce video')}</Banner>;
+  else if (!v.output?.file) banner = <Banner tone="warn" title="The video file is missing" sub="Produce the video again to make a new one.">{makeBtn('Produce video')}</Banner>;
+  else banner = <Banner title="Your video is ready to watch" sub="Watch it to the end, then upload it to YouTube.">{tab !== 'youtube' && <Btn kind="primary" to={`/videos/${id}/youtube`}>Watch and upload</Btn>}</Banner>;
+
+  const ctx = { v, id, ...draft, act, busy, locked, scene: Math.min(scene, Math.max(0, d.scenes.length - 1)), setScene, suggest, draw };
+  return (
+    <Page crumb={`Videos / ${TABS[tab][0]}`} eyebrow="Make / Video workspace" title={d.title || 'Untitled'} sub={metaLine({ ...v, format: d.format })}>
+      <div className="stack">
+        {banner}
+        {!(v.format === 'short' && tab === 'youtube') && <ol className="steps" aria-label="Production steps" style={{ gridTemplateColumns: `repeat(${STEPS.length}, minmax(0, 1fr))` }}>{STEPS.map(([s, at], i) => { const done = at < v.stage; const now = !done && (i === 0 || STEPS[i - 1][1] < v.stage); return <li key={s} className={done ? 'done' : now ? 'now' : ''} aria-current={now ? 'step' : undefined}><i>{done ? '✓' : `0${i + 1}`}</i>{s}{done && <span className="sr"> done</span>}</li>; })}</ol>}
+      </div>
+      <div style={{ height: 17 }} />
+      <Tabs items={Object.entries(TABS).map(([k, [label]]) => [`/videos/${id}/${k}`, label, k === tab])} />
+      <div className="stack">
+        <Tab {...ctx} />
+        {(tab === 'script' || dirty) && !(locked && !dirty) && (
+          <section className={`card save ${dirty ? 'sticky' : ''}`}>
+            <div className="grow" role="status"><h3>{dirty ? 'Not saved yet' : 'Saved'}</h3><p className="muted sm">{dirty ? changed.map((k) => NAMES[k]).filter(Boolean).join(', ') : 'Everything is up to date'}</p></div>
+            {!dirty && <Badge s="saved" />}
+            <Btn disabled={!draft.canUndo} onClick={draft.undo}>Undo</Btn>
+            <Btn disabled={!dirty || busy} onClick={save}>Save</Btn>
+          </section>
+        )}
+      </div>
+      {blocker.state === 'blocked' && (
+        <Modal title="Leave without saving?" onClose={() => blocker.reset()}>
+          <p className="muted">You have changes that are not saved yet.</p>
+          <div className="row wrap">
+            <Btn kind="primary" disabled={busy} onClick={async () => { if (await save()) blocker.proceed(); else blocker.reset(); }}>Save and leave</Btn>
+            <Btn kind="danger" onClick={() => blocker.proceed()}>Discard changes</Btn>
+            <Btn onClick={() => blocker.reset()}>Stay</Btn>
+          </div>
+        </Modal>
+      )}
+    </Page>
+  );
+}
+
+export default function Workspace() {
+  const { id, tab } = useParams();
+  const q = useGet(`/videos/${id}`, { refetchInterval: (x) => (x.state.data?.job ? 2000 : false) });
+  const known = useMemo(() => tab in TABS, [tab]);
+  if (!known) return <Navigate to={`/videos/${id}/script`} replace />;
+  return <Load q={q}>{(v) => <Inner key={v._id} v={v} id={id} tab={tab} />}</Load>;
+}

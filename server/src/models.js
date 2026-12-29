@@ -1,0 +1,207 @@
+import mongoose from 'mongoose';
+
+const { Schema, model } = mongoose;
+const ref = (name) => ({ type: Schema.Types.ObjectId, ref: name });
+const opts = { timestamps: true };
+
+export const VIDEO_STATUS = ['draft', 'writing', 'working', 'review', 'ready', 'published', 'failed'];
+export const VISIBILITY = ['private', 'date', 'unlisted', 'public'];
+
+export const Channel = model('Channel', new Schema({
+  name: { type: String, required: true, trim: true, maxlength: 80 },
+  handle: { type: String, trim: true, maxlength: 60 },
+  blurb: String,
+  art: String,
+  /** True when `youtube` points at a real public channel. */
+  connected: { type: Boolean, default: false },
+  lastSync: Date,
+  youtube: { id: String, title: String, url: String, error: String },
+  madeForKids: { type: Boolean, default: false },
+  brief: String,
+  defaultType: { type: String, default: 'Short story' },
+  look: String,
+  sound: String,
+  defaultVisibility: { type: String, enum: VISIBILITY, default: 'private' },
+  order: { type: Number, default: 0 },
+}, opts));
+
+const sceneSchema = new Schema({
+  title: { type: String, default: '', maxlength: 200 },
+  narration: { type: String, default: '', maxlength: 4000 },
+  speaker: { type: String, default: 'Narrator', maxlength: 60 },
+  voice: { type: String, default: 'Asha', maxlength: 60 },
+  art: String,
+  shows: { type: String, default: '', maxlength: 1000 },
+  cast: { type: String, default: '', maxlength: 300 },
+  place: { type: String, default: '', maxlength: 200 },
+  sound: { type: String, default: '', maxlength: 300 },
+  camera: { type: String, default: '', maxlength: 300 },
+  durationSec: { type: Number, default: 8, min: 1, max: 3600 },
+});
+
+const videoSchema = new Schema({
+  title: { type: String, required: true, trim: true, maxlength: 100 },
+  channel: { ...ref('Channel'), required: true, index: true },
+  note: { type: String, maxlength: 500 },
+  type: { type: String, default: 'Short story' },
+  format: { type: String, enum: ['long', 'short'], default: 'long' },
+  durationSec: { type: Number, default: 0 },
+  status: { type: String, enum: VIDEO_STATUS, default: 'draft', index: true },
+  /** Uploaded or drawn picture (`/uploads/…`); empty until there is one. */
+  art: { type: String, default: '' },
+  language: { type: String, default: 'Hindi' },
+  /** How characters and colours look, kept the same in every picture. */
+  design: { type: String, default: '', maxlength: 1500 },
+  setup: {
+    style: { type: String, default: 'Storybook' },
+    voice: { type: String, default: 'Asha · Hindi' },
+    captions: { type: String, default: 'On' },
+  },
+  mix: {
+    voice: { type: Number, default: 100, min: 0, max: 100 },
+  },
+  scenes: { type: [sceneSchema], validate: [(v) => v.length <= 60, 'A video can have up to 60 scenes'] },
+  /** How many of the seven stages (Script…Publish) are done. */
+  stage: { type: Number, default: 0, min: 0, max: 7 },
+  changed: { type: Boolean, default: false },
+  changeNote: String,
+  error: { title: String, detail: String },
+  description: { type: String, default: '', maxlength: 5000 },
+  tags: { type: [String], default: [] },
+  category: { type: String, default: 'Education' },
+  visibility: { type: String, enum: VISIBILITY, default: 'private' },
+  scheduledAt: Date,
+  audience: { type: String, enum: ['Made for kids', 'Not made for kids'], default: 'Not made for kids' },
+  thumbnails: [{ _id: false, art: String, label: String }],
+  altTitles: [{ _id: false, title: String }],
+  social: { reels: String, whatsapp: String },
+  /** The rendered MP4, kept in server/.data/renders. */
+  output: { file: String, bytes: Number, sec: Number, width: Number, height: Number, at: Date },
+  /** The real YouTube video, once the user has uploaded it and pasted its link. */
+  youtube: { id: String, url: String, title: String },
+  views: { type: Number, default: 0 },
+  publishedAt: Date,
+  overnight: { state: { type: String, enum: ['watch', 'approved', 'rejected'] }, at: Date, reason: String },
+  activity: [{ _id: false, at: Date, title: String, detail: String, status: String }],
+  touchedAt: { type: Date, default: Date.now, index: true },
+}, opts);
+export const Video = model('Video', videoSchema);
+
+export const Job = model('Job', new Schema({
+  video: { ...ref('Video'), required: true, index: true },
+  kind: { type: String, enum: ['script', 'produce'], required: true },
+  status: { type: String, enum: ['waiting', 'running', 'done', 'cancelled', 'failed'], default: 'waiting', index: true },
+  elapsedMs: { type: Number, default: 0 },
+  /** Scripts only: an estimate for the progress bar. */
+  durationMs: { type: Number, default: 0 },
+  pct: { type: Number, default: 0 },
+  left: Number,
+  scenes: { type: Number, default: 8 },
+  priority: { type: Number, default: 0 },
+  overnight: { type: Boolean, default: false },
+  /** What a render is doing now. */
+  phase: { type: String, enum: ['Voice', 'Visuals', 'Render'] },
+  scene: { type: Number, default: 0 },
+  note: String,
+}, opts));
+
+export const Series = model('Series', new Schema({
+  name: { type: String, required: true, trim: true, maxlength: 100 },
+  channel: { ...ref('Channel'), required: true },
+  blurb: { type: String, maxlength: 300 },
+  episodes: [ref('Video')],
+}, opts));
+
+export const Character = model('Character', new Schema({
+  name: { type: String, required: true, trim: true, maxlength: 60 },
+  tagline: { type: String, maxlength: 120 },
+  look: { type: String, maxlength: 600 },
+  voice: { type: String, default: 'Asha · Hindi' },
+  art: { type: String, default: '' },
+}, opts));
+
+export const VoiceSample = model('VoiceSample', new Schema({
+  name: { type: String, required: true, maxlength: 120 },
+  url: { type: String, required: true },
+  consentAt: { type: Date, required: true },
+}, opts));
+
+export const Film = model('Film', new Schema({
+  template: { type: String, required: true },
+  title: { type: String, required: true, trim: true, maxlength: 100 },
+  fields: { type: Map, of: String, default: {} },
+  format: { type: String, enum: ['long', 'short'], default: 'long' },
+  durationSec: { type: Number, default: 24 },
+  status: { type: String, enum: ['draft', 'ready'], default: 'draft' },
+  art: String,
+}, opts));
+
+export const Idea = model('Idea', new Schema({
+  kind: { type: String, enum: ['idea', 'research'], required: true, index: true },
+  title: { type: String, required: true, maxlength: 200 },
+  why: String,
+  channel: ref('Channel'),
+  format: { type: String, enum: ['long', 'short'], default: 'long' },
+  source: String,
+  art: String,
+  date: Date,
+  saved: { type: Boolean, default: false },
+  status: { type: String, enum: ['open', 'dismissed', 'used'], default: 'open' },
+}, opts));
+
+export const Plan = model('Plan', new Schema({
+  channel: { ...ref('Channel'), required: true, unique: true },
+  hours: { type: Number, default: 6, min: 1, max: 80 },
+  shortsDays: { type: [Number], default: [1, 3] },
+  longDay: { type: Number, default: 5, min: 0, max: 6 },
+  time: { type: String, default: '18:30' },
+  weekStart: String,
+  items: [{ day: Number, label: String, kind: { type: String, enum: ['task', 'short', 'long'] }, video: ref('Video') }],
+}, opts));
+
+/** A public video on a linked YouTube channel, as YouTube's own feed reports it. */
+export const YtVideo = model('YtVideo', new Schema({
+  channel: { ...ref('Channel'), required: true, index: true },
+  ytId: { type: String, required: true },
+  title: String,
+  thumb: String,
+  publishedAt: Date,
+  views: { type: Number, default: 0 },
+  likes: Number,
+  seenAt: Date,
+}, opts).index({ channel: 1, ytId: 1 }, { unique: true }));
+
+/** Public view count of one video at the last check of each day; differences give views per day. */
+export const ViewCount = model('ViewCount', new Schema({
+  channel: { ...ref('Channel'), required: true },
+  ytId: { type: String, required: true },
+  day: { type: String, required: true },
+  views: { type: Number, required: true },
+}).index({ channel: 1, day: 1, ytId: 1 }, { unique: true }));
+
+export const Settings = model('Settings', new Schema({
+  key: { type: String, default: 'studio', unique: true },
+  ideaRun: { on: { type: Boolean, default: false }, time: { type: String, default: '07:30' }, last: String },
+  overnight: {
+    on: { type: Boolean, default: true },
+    from: { type: String, default: '22:30' },
+    to: { type: String, default: '06:00' },
+    phone: { type: String, default: '' },
+  },
+  brand: {
+    name: { type: String, default: 'Content Studio', maxlength: 60 },
+    mark: { type: String, default: '', maxlength: 60 },
+    colors: { type: [String], default: ['#397BFF', '#A78BFA'] },
+  },
+  pronunciation: { type: [{ _id: false, word: String, say: String }], default: [] },
+  protection: {
+    gpuLimit: { type: Number, default: 83, min: 50, max: 100 },
+    minDiskGb: { type: Number, default: 20, min: 1, max: 10000 },
+    pauseOnBattery: { type: Boolean, default: true },
+    requireReview: { type: Boolean, default: true },
+  },
+  backup: { time: { type: String, default: '03:00' }, last: Date, file: String },
+  appearance: { theme: { type: String, default: 'dark' }, accent: { type: String, default: 'blue' } },
+}, opts));
+
+export const settings = async () => (await Settings.findOne({ key: 'studio' })) ?? Settings.create({ key: 'studio' });

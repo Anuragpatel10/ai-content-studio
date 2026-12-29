@@ -1,0 +1,492 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-test-'));
+process.env.UPLOADS_DIR = path.join(tmp, 'uploads');
+process.env.BACKUPS_DIR = path.join(tmp, 'backups');
+process.env.AUDIO_DIR = path.join(tmp, 'audio');
+process.env.VOICE_ENGINE = 'silent';
+process.env.RENDERS_DIR = path.join(tmp, 'renders');
+process.env.RENDER_SIZE = '144'; // tiny, but really encoded
+process.env.VOICE_MODEL_DIR = path.join(tmp, 'model');
+
+// A stand-in for the claude command, so tests are free, offline and repeatable.
+process.env.CLAUDE_BIN = path.join(tmp, 'claude');
+fs.writeFileSync(process.env.CLAUDE_BIN, `#!${process.execPath}
+const args = process.argv.slice(2);
+if (args[0] === 'auth') { console.log('{"loggedIn":true}'); process.exit(); }
+let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () => {
+  const say = (o, code = 0) => { console.log(JSON.stringify(o)); process.exitCode = code; };
+  require('fs').writeFileSync(${JSON.stringify(path.join(tmp, 'last.json'))}, JSON.stringify({ args, input }));
+  if (input.includes('HANG')) return setTimeout(() => {}, 60000);
+  if (input.includes('CRASH')) return console.log('oops');
+  if (input.includes('LIMIT')) return say({ is_error: true, api_error_status: 429, result: 'Usage limit reached' }, 1);
+  if (input.startsWith('Draw one picture')) return input.includes('NOPIC') ? say({ is_error: false, structured_output: { svg: '<svg><image href="file:///etc/passwd"/></svg>' } }) : say({ is_error: false, structured_output: { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080"><rect width="1920" height="1080" fill="#c63"/><circle cx="900" cy="500" r="300" fill="#123"/></svg>' } });
+  if (input.startsWith('Rewrite')) return say({ is_error: false, structured_output: { narration: 'नई पंक्ति' } });
+  const n = Number(input.match(/Length: (\\d+) scenes/)[1]); const w = Number(input.match(/about (\\d+) spoken/)[1]);
+  const scenes = Array.from({ length: n }, (_, i) => ({ title: 'दृश्य ' + i, narration: Array(Math.round(w / n)).fill('शब्द').join(' '), speaker: 'Narrator', voice: i ? 'Asha' : 'Nobody', shows: 'x', cast: '', place: '', sound: '', camera: '' }));
+  say({ is_error: false, structured_output: { design: 'A brown rabbit', scenes, altTitles: ['दूसरा शीर्षक'], description: 'विवरण', tags: ['कहानी'], reels: 'r', whatsapp: 'w' } });
+});
+`, { mode: 0o755 });
+
+const { MongoMemoryServer } = await import('mongodb-memory-server-core');
+const { default: mongoose } = await import('mongoose');
+const { createApp } = await import('../src/app.js');
+const { tick, writersDone, stopWriters, makersDone, stopMakers } = await import('../src/worker.js');
+const { clean } = await import('../src/pictures.js');
+const { captions } = await import('../src/render.js');
+const { timeScenes } = await import('../src/writer.js');
+const { inWindow, ROOT } = await import('../src/lib.js');
+const { holdReason, sample } = await import('../src/system.js');
+const { splitScript } = await import('../src/engines.js');
+const M = await import('../src/models.js');
+
+/** Made-up records for the tests only. The app itself never creates any. */
+async function fixture() {
+  const [kids, history] = await M.Channel.create([
+    { name: 'Kahani Kids', handle: '@kahanikids', madeForKids: true, brief: 'Warm animal stories.', order: 0 }, { name: 'Itihas Tales', handle: '@itihastales', order: 1 },
+  ]);
+  const scene = (i, extra) => ({ title: `दृश्य ${i}`, narration: `यह पंक्ति ${i} है`, durationSec: 3, ...extra });
+  const video = (title, channel, extra = {}) => M.Video.create({ title, channel: channel._id, stage: 2, durationSec: 9, scenes: [scene(1), scene(2), scene(3)], ...extra });
+  const lion = await video('शेर और खरगोश', kids, { status: 'review', stage: 6 });
+  await video('चाँद की नीली रात', kids, { status: 'ready', stage: 6 });
+  await video('मीरा की पहली यात्रा', kids, { status: 'ready', stage: 6 });
+  await video('मीरा और जादुई पेड़', kids, { output: { file: 'earlier.mp4' }, durationSec: 322, scenes: [scene(1), scene(2), scene(3, { durationSec: 316 })] });
+  await video('लाल किले की कहानी', history);
+  await video('समुद्र के रहस्य', history, { status: 'failed', format: 'short', error: { title: 'x', detail: 'y' } });
+  await video('मछलियाँ', history, { format: 'short' });
+  await M.Series.create({ name: 'Panchatantra stories', channel: kids._id, episodes: [lion._id] });
+  await M.Plan.create({ channel: kids._id, items: [{ day: 5, label: 'Lion', kind: 'long', video: lion._id }] });
+}
+
+let db; let server; let base;
+before(async () => {
+  db = await MongoMemoryServer.create({ binary: { downloadDir: path.join(ROOT, '.data', 'bin') } });
+  await mongoose.connect(db.getUri('test'));
+  await fixture();
+  server = createApp().listen(0, '127.0.0.1');
+  await new Promise((ok) => server.once('listening', ok));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(async () => { await stopWriters(); await stopMakers(); server?.close(); server?.closeAllConnections(); await mongoose.disconnect(); await db?.stop(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+async function call(method, url, body, headers = {}) {
+  const form = body instanceof FormData;
+  const res = await fetch(base + url, { method, headers: { ...(body && !form && { 'Content-Type': 'application/json' }), ...headers }, body: form ? body : body && JSON.stringify(body) });
+  return { status: res.status, body: await res.json().catch(() => null) };
+}
+const byTitle = (title) => M.Video.findOne({ title });
+const noon = new Date(2027, 0, 5, 12, 0);
+
+test('summary and channels count what is there', async () => {
+  const { body } = await call('GET', '/api/summary');
+  assert.deepEqual([body.counts.all, body.counts.review, body.counts.ready, body.counts.failed], [7, 1, 2, 1]);
+  assert.equal(typeof body.engines.ok, 'boolean');
+  assert.deepEqual((await call('GET', '/api/channels')).body.map((c) => c.videos), [4, 3]);
+});
+
+test('search, filters and regex characters', async () => {
+  assert.equal((await call('GET', '/api/videos?status=failed')).body.items.length, 1);
+  assert.equal((await call('GET', `/api/videos?q=${encodeURIComponent('Kahani Kids')}`)).body.items.length, 4);
+  assert.equal((await call('GET', `/api/videos?q=${encodeURIComponent('.*(')}`)).body.items.length, 0);
+  assert.equal((await call('GET', '/api/videos?status[$ne]=x')).status, 200);
+});
+
+const run = async (at = noon) => { await tick(1000, at); await makersDone(); };
+const noHolds = () => M.Settings.updateOne({}, { 'protection.pauseOnBattery': false, 'protection.minDiskGb': 1, 'protection.gpuLimit': 100 });
+
+test('write, make a real MP4, edit, and publish by link', async () => {
+  const channel = (await M.Channel.findOne({ name: 'Kahani Kids' })).id;
+  assert.equal((await call('POST', '/api/videos', { channel, title: ' ' })).status, 400);
+  const made = await call('POST', '/api/videos', { channel, title: 'नई कहानी', format: 'short', durationSec: 45 });
+  assert.equal(made.status, 201); assert.equal(made.body.status, 'writing');
+  const id = made.body._id;
+  assert.equal((await call('PATCH', `/api/videos/${id}`, { scenes: [{ title: 'x' }] })).status, 409, 'locked while writing');
+  await tick(60_000, noon); await writersDone(); await noHolds();
+  let v = (await call('GET', `/api/videos/${id}`)).body;
+  assert.equal(v.status, 'draft'); assert.equal(v.scenes.length, 4); assert.equal(v.design, 'A brown rabbit');
+  assert.equal(v.scenes.reduce((a, s) => a + s.durationSec, 0), 45);
+  assert.equal((await call('GET', `/api/videos/${id}/video.mp4`)).status, 404);
+  assert.equal((await call('POST', `/api/videos/${id}/publish`, { reviewed: true })).status, 409, 'cannot publish a draft');
+
+  // A second job waits, and can then jump the queue.
+  const other = (await byTitle('मीरा और जादुई पेड़')).id;
+  await call('POST', `/api/videos/${other}/produce`, {});
+  await tick(1000, noon);
+  v = (await call('POST', `/api/videos/${id}/produce`, {})).body;
+  assert.equal(v.job.status, 'waiting'); assert.equal(v.job.behind, 'मीरा और जादुई पेड़');
+  assert.equal((await call('POST', `/api/videos/${id}/produce`, {})).status, 409);
+  v = (await call('POST', `/api/videos/${id}/first`)).body;
+  assert.equal(v.job.status, 'running');
+  await run(); await run(); // the old one stops, then this one is made
+  v = (await call('GET', `/api/videos/${id}`)).body;
+  assert.equal(v.status, 'review', v.error?.detail); assert.equal(v.stage, 6); assert.equal(v.job, null);
+  assert.ok(v.scenes.every((s) => s.art.startsWith('/uploads/'))); assert.ok(v.art); assert.ok(v.thumbnails.length);
+  assert.deepEqual([v.output.width, v.output.height], [144, 256]);
+  assert.equal((await call('POST', `/api/videos/${other}/cancel`)).status, 200);
+  const file = await fetch(`${base}/api/videos/${id}/video.mp4`);
+  assert.equal(file.headers.get('content-type'), 'video/mp4');
+  const bytes = Buffer.from(await file.arrayBuffer());
+  assert.equal(bytes.length, v.output.bytes); assert.equal(bytes.toString('latin1', 4, 8), 'ftyp');
+  const { default: ffmpeg } = await import('ffmpeg-static');
+  const { spawnSync } = await import('node:child_process');
+  const info = spawnSync(ffmpeg, ['-i', path.join(process.env.RENDERS_DIR, v.output.file)]).stderr.toString();
+  assert.match(info, /h264/); assert.match(info, /aac/);
+  const [, m, sec] = info.match(/Duration: 00:(\d+):([\d.]+)/); assert.ok(Math.abs(m * 60 + Number(sec) - v.durationSec) < 0.2, info);
+
+  // Editing a finished video marks it stale and blocks publishing until it is made again.
+  const scenes = v.scenes.map((s, i) => (i === 1 ? { ...s, narration: 'बदली हुई लाइन' } : s));
+  v = (await call('PATCH', `/api/videos/${id}`, { scenes })).body;
+  assert.equal(v.changed, true); assert.equal(v.changeNote, 'Narration in scene 2 changed');
+  assert.equal((await call('POST', `/api/videos/${id}/publish`, { reviewed: true })).status, 409);
+  const before = v.output.file; const kept = v.scenes.map((s) => s.art);
+  await call('POST', `/api/videos/${id}/produce`, {}); await run();
+  v = (await call('GET', `/api/videos/${id}`)).body;
+  assert.equal(v.changed, false); assert.notEqual(v.output.file, before);
+  assert.deepEqual(v.scenes.map((s) => s.art), kept, 'pictures are not drawn twice');
+  assert.deepEqual(fs.readdirSync(process.env.RENDERS_DIR), [v.output.file], 'only the newest file is kept');
+
+  const yt = http.createServer((req, res) => { const ok = req.url.includes('dQw4w9WgXcQ'); res.writeHead(ok ? 200 : 404); res.end(ok ? '{"title":"नई कहानी","author_url":"x"}' : 'no'); });
+  await new Promise((ok) => yt.listen(0, '127.0.0.1', ok));
+  process.env.YOUTUBE_URL = `http://127.0.0.1:${yt.address().port}`;
+  try {
+    const url = 'https://youtu.be/dQw4w9WgXcQ';
+    assert.equal((await call('POST', `/api/videos/${id}/publish`, { url })).status, 409, 'needs review first');
+    assert.equal((await call('POST', `/api/videos/${id}/publish`, { reviewed: true })).status, 400, 'needs a link');
+    assert.equal((await call('POST', `/api/videos/${id}/publish`, { reviewed: true, url: 'https://youtu.be/aaaaaaaaaaa' })).status, 400, 'no such video');
+    v = (await call('POST', `/api/videos/${id}/publish`, { reviewed: true, url })).body;
+    assert.equal(v.status, 'published'); assert.equal(v.youtube.id, 'dQw4w9WgXcQ');
+  } finally { yt.close(); delete process.env.YOUTUBE_URL; }
+});
+
+test('drawings are checked before use, and a failed one says why', async () => {
+  assert.ok(clean('<svg viewBox="0 0 1 1"><!-- sky --><g fill="url(#a)"/><g fill="url( \'#a\' )"/><use href="#b"/><use xlink:href = "#b"/></svg>'));
+  for (const bad of ['', '<div/>', '<svg><image href="x"/></svg>', '<svg><script>1</script></svg>', '<svg onload="x"></svg>', '<svg><use href="http://x/#a"/></svg>', '<svg><rect fill="url(http://x)"/></svg>', '<svg><!ENTITY a "b"></svg>', '<svg><use href="&#104;ttp://x"/></svg>']) assert.equal(clean(bad), null, bad);
+  assert.equal(clean('<!DOCTYPE x [<!ENTITY a "b">]><svg></svg>'), '<svg></svg>', 'declarations are cut off');
+  const { body } = await call('POST', '/api/videos', { channel: (await M.Channel.findOne()).id, title: 'NOPIC', script: 'एक\nदो' });
+  await call('POST', `/api/videos/${body._id}/produce`, {}); await run();
+  const v = (await call('GET', `/api/videos/${body._id}`)).body;
+  assert.equal(v.status, 'failed'); assert.match(v.error.detail, /usable picture/); assert.equal(v.job, null);
+  assert.equal((await call('POST', `/api/videos/${v._id}/scenes/${v.scenes[0]._id}/picture`)).status, 502);
+});
+
+test('captions fit the line and cover the speech', () => {
+  const list = captions('एक समय की बात है, एक प्यासा कौआ उड़ रहा था। उसे घड़ा दिखा! 😀 {\\b1}', 8, 24);
+  assert.ok(list.every((c) => [...c.text].length <= 24)); assert.ok(!/[{}\\😀]/u.test(list.map((c) => c.text).join('')));
+  assert.equal(list[0].from, 0); assert.ok(Math.abs(list.at(-1).to - 8) < 1e-6);
+});
+
+test('saving unchanged scenes does not mark a video as changed', async () => {
+  const v = await byTitle('चाँद की नीली रात');
+  const { body } = await call('GET', `/api/videos/${v.id}`);
+  const out = (await call('PATCH', `/api/videos/${v.id}`, { scenes: body.scenes, setup: body.setup })).body;
+  assert.equal(out.changed, false); assert.equal(out.status, 'ready');
+});
+
+test('adding time to a scene adds it to the video', async () => {
+  const v = await byTitle('मीरा की पहली यात्रा');
+  const { body } = await call('GET', `/api/videos/${v.id}`);
+  const out = (await call('PATCH', `/api/videos/${v.id}`, { scenes: body.scenes.map((s, i) => (i ? s : { ...s, durationSec: s.durationSec + 7 })) })).body;
+  assert.equal(out.durationSec, body.durationSec + 7); assert.equal(out.status, 'review');
+});
+
+test('night jobs wait for the night window', async () => {
+  await M.Job.updateMany({ status: { $in: ['running', 'waiting'] } }, { status: 'cancelled' });
+  const v = await byTitle('लाल किले की कहानी');
+  await call('POST', `/api/videos/${v.id}/produce`, { overnight: true });
+  await tick(1000, noon);
+  assert.equal((await M.Job.findOne({ video: v._id })).status, 'waiting');
+  const night = new Date(2027, 0, 5, 23, 0);
+  await noHolds(); await run(night);
+  assert.equal((await M.Job.findOne({ video: v._id })).status, 'done');
+  assert.equal((await M.Video.findById(v._id)).overnight.state, 'watch');
+  assert.equal((await call('POST', `/api/videos/${v.id}/decide`, { approve: false, reason: 'Too fast' })).body.overnight.reason, 'Too fast');
+  assert.equal((await call('POST', `/api/videos/${v.id}/decide`, { approve: true })).status, 409);
+  assert.equal(inWindow('22:30', '06:00', new Date(2027, 0, 1, 5, 59)), true);
+  assert.equal(inWindow('22:30', '06:00', new Date(2027, 0, 1, 6, 0)), false);
+});
+
+test('protection limits', () => {
+  const p = { gpuLimit: 83, minDiskGb: 20, pauseOnBattery: true };
+  assert.equal(holdReason(p, { gpu: { temp: 60 }, disk: { freeGb: 100 } }), null);
+  assert.match(holdReason(p, { gpu: { temp: 90 }, disk: { freeGb: 100 } }), /90°C/);
+  assert.match(holdReason(p, { gpu: null, disk: { freeGb: 5 } }), /20 GB/);
+  assert.match(holdReason(p, { gpu: null, disk: { freeGb: 100 }, onBattery: true }), /battery/);
+});
+
+test('cancel, derive, join, delete', async () => {
+  const v = await byTitle('मीरा और जादुई पेड़');
+  await call('POST', `/api/videos/${v.id}/produce`, {});
+  assert.equal((await call('POST', `/api/videos/${v.id}/cancel`)).body.status, 'draft');
+  const cut = await call('POST', `/api/videos/${v.id}/derive`, { kind: 'short', scenes: [0, 1] });
+  assert.equal(cut.status, 201); assert.equal(cut.body.format, 'short'); assert.equal(cut.body.scenes.length, 2);
+  assert.equal((await call('POST', `/api/videos/${v.id}/derive`, { kind: 'format' })).status, 400, 'too long for a Short');
+  const shorts = (await call('GET', '/api/videos?format=short')).body.items.slice(0, 2).map((x) => x._id);
+  assert.equal((await call('POST', '/api/videos/join', { ids: shorts })).status, 201);
+  assert.equal((await call('POST', '/api/videos/join', { ids: [shorts[0]] })).status, 400);
+  const lion = await byTitle('शेर और खरगोश');
+  assert.equal((await call('DELETE', `/api/videos/${lion.id}`)).status, 200);
+  assert.ok(!(await M.Series.findOne({ name: 'Panchatantra stories' })).episodes.some((e) => e.equals(lion._id)));
+  assert.equal(await M.Plan.countDocuments({ 'items.video': lion._id }), 0);
+});
+
+test('launch plan: save, move, validate', async () => {
+  const c = await M.Channel.findOne({ name: 'Itihas Tales' });
+  assert.equal((await call('GET', `/api/plans/${c.id}`)).body.isNew, true);
+  assert.equal((await call('PUT', `/api/plans/${c.id}`, { time: '99:99' })).status, 400);
+  const p = (await call('PUT', `/api/plans/${c.id}`, { hours: 6, shortsDays: [1, 5], longDay: 5, time: '18:30' })).body;
+  assert.deepEqual(p.shortsDays, [1], 'the long day is not also a Shorts day');
+  const item = p.items.find((i) => i.kind === 'long');
+  const moved = (await call('POST', `/api/plans/${c.id}/move`, { item: item._id, day: 4 })).body;
+  assert.equal(moved.items.find((i) => i._id === item._id).day, 4);
+  const again = (await call('PUT', `/api/plans/${c.id}`, { time: '19:00' })).body;
+  assert.equal(again.items.find((i) => i._id === item._id).day, 4, 'a time change keeps moved items');
+  assert.equal((await call('POST', `/api/plans/${c.id}/move`, { item: item._id, day: 9 })).status, 400);
+});
+
+test('uploads check type and consent; clean-up and backup work', async () => {
+  const send = (url, type, extra = {}) => { const f = new FormData(); for (const [k, v] of Object.entries(extra)) f.append(k, v); f.append('file', new Blob(['data'], { type }), 'x'); return call('POST', url, f); };
+  assert.equal((await send('/api/uploads', 'text/html')).status, 400);
+  assert.equal((await send('/api/uploads', 'image/svg+xml')).status, 400);
+  const pic = await send('/api/uploads', 'image/png'); assert.equal(pic.status, 201);
+  assert.equal((await send('/api/voices', 'audio/webm')).status, 400, 'consent is required');
+  const voice = await send('/api/voices', 'audio/webm', { consent: 'true', name: 'Me' }); assert.equal(voice.status, 201);
+  const old = new Date(Date.now() - 48 * 3600_000);
+  for (const f of fs.readdirSync(process.env.UPLOADS_DIR)) fs.utimesSync(path.join(process.env.UPLOADS_DIR, f), old, old);
+  assert.equal((await call('POST', '/api/system/cleanup')).body.removed, 1);
+  const left = fs.readdirSync(process.env.UPLOADS_DIR);
+  assert.ok(left.includes(voice.body.url.split('/').pop())); assert.ok(!left.includes(pic.body.url.split('/').pop()));
+  const b = (await call('POST', '/api/system/backup')).body;
+  assert.ok(JSON.parse(fs.readFileSync(path.join(process.env.BACKUPS_DIR, b.file), 'utf8')).data.Video.length > 5);
+});
+
+test('bad input returns clear errors', async () => {
+  assert.equal((await call('GET', '/api/videos/nope')).status, 400);
+  assert.equal((await call('GET', `/api/videos/${new mongoose.Types.ObjectId()}`)).status, 404);
+  assert.equal((await call('GET', '/api/nothing')).status, 404);
+  assert.equal((await call('POST', '/api/system/backup', null, { Origin: 'http://evil.example' })).status, 403);
+  assert.equal((await call('PATCH', '/api/settings', { protection: { gpuLimit: 500 } })).status, 400);
+});
+
+test('pasted scripts split into scenes', () => {
+  assert.equal(splitScript('एक\nदो\nतीन').length, 3);
+  assert.equal(splitScript('एक\nदो\n\nतीन').length, 2);
+});
+
+const newVideo = async (title) => (await call('POST', '/api/videos', { channel: (await M.Channel.findOne({ name: 'Kahani Kids' })).id, title, format: 'short', durationSec: 45 })).body._id;
+const get = async (id) => (await call('GET', `/api/videos/${id}`)).body;
+
+test('Claude writes the script, without tools and from the channel brief', async () => {
+  const id = await newVideo('चालाक लोमड़ी');
+  await call('PATCH', `/api/videos/${id}`, { description: 'मेरा विवरण' });
+  await tick(1000, noon); await writersDone();
+  const v = await get(id);
+  assert.equal(v.status, 'draft'); assert.equal(v.writer, 'Claude');
+  assert.equal(v.scenes[0].voice, 'Asha', 'unknown voices are replaced'); assert.equal(v.scenes[0].art, '');
+  assert.equal(v.altTitles[0].title, 'दूसरा शीर्षक'); assert.ok(v.tags.includes('कहानी'));
+  assert.equal(v.description, 'मेरा विवरण', 'the user’s own text stays');
+  const { args, input } = JSON.parse(fs.readFileSync(path.join(tmp, 'last.json'), 'utf8'));
+  assert.equal(args[args.indexOf('--tools') + 1], ''); assert.ok(args.includes('--safe-mode'));
+  assert.ok(input.includes('चालाक लोमड़ी')); assert.ok(input.includes((await M.Channel.findOne({ name: 'Kahani Kids' })).brief));
+  assert.equal((await call('POST', `/api/videos/${id}/write`)).status, 409, 'never replaces a script');
+  const line = await call('POST', `/api/videos/${id}/scenes/suggest`, { action: 'rewrite', scene: v.scenes[1] });
+  assert.equal(line.body.narration, 'नई पंक्ति');
+  assert.equal((await call('POST', `/api/videos/${id}/scenes/suggest`, { action: 'rewrite', scene: { narration: 'LIMIT' } })).status, 502);
+  assert.equal((await call('GET', '/api/system')).body.writer.state, 'ready');
+});
+
+test('a failed script says why and can be tried again', async () => {
+  for (const [title, why] of [['LIMIT', /Usage limit/], ['CRASH', /without an answer/]]) {
+    const id = await newVideo(title);
+    await tick(1000, noon); await writersDone();
+    let v = await get(id);
+    assert.equal(v.status, 'failed'); assert.match(v.error.detail, why); assert.equal(v.job, null);
+    await M.Video.updateOne({ _id: id }, { title: 'ठीक है' });
+    const both = await Promise.all([1, 2].map(() => call('POST', `/api/videos/${id}/write`)));
+    assert.deepEqual(both.map((x) => x.status).sort(), [200, 409], 'a double click starts one script');
+    await tick(1000, noon); await writersDone();
+    v = await get(id);
+    assert.equal(v.status, 'draft'); assert.equal(v.error?.title, undefined); assert.ok(v.scenes.length);
+  }
+});
+
+test('cancelling stops Claude, and a restart resumes unfinished scripts', async () => {
+  const id = await newVideo('HANG');
+  await tick(1000, noon);
+  await stopWriters(); // server shutdown
+  assert.equal((await get(id)).job.status, 'running', 'still wanted after a restart');
+  await tick(1000, noon);
+  await call('POST', `/api/videos/${id}/cancel`);
+  await tick(1000, noon); await writersDone();
+  const v = await get(id);
+  assert.equal(v.status, 'draft'); assert.equal(v.job, null); assert.equal(v.scenes.length, 0);
+});
+
+test('scene times follow the words and add up', () => {
+  const s = (n) => ({ narration: Array(n).fill('a').join(' ') });
+  const fit = timeScenes([s(20), s(40), s(35)], 45).map((x) => x.durationSec);
+  assert.equal(fit.reduce((a, b) => a + b), 45); assert.ok(fit[1] > fit[0]);
+  assert.equal(timeScenes([s(210)], 45)[0].durationSec, 100, 'an overlong script is not squeezed');
+});
+
+test('numbers and brand words are spelled out for the voice', async () => {
+  const { spoken, number } = await import('../src/hindi.js');
+  const say = (t, w) => spoken(t, w).say;
+  assert.equal(new Set(Array.from({ length: 100 }, (_, i) => number(i))).size, 100);
+  assert.equal(say('1632 में 20,000 मज़दूर'), 'सोलह सौ बत्तीस में बीस हज़ार मज़दूर'.normalize('NFC'));
+  assert.equal(say('२०२६ में'), 'दो हज़ार छब्बीस में'.normalize('NFC'));
+  assert.equal(say('5-9 साल, 3.5 किमी, 50%, ₹1,25,000'), 'पाँच से नौ साल, तीन दशमलव पाँच किमी, पचास प्रतिशत, एक लाख पच्चीस हज़ार रुपये'.normalize('NFC'));
+  assert.equal(say('राम आराम से 😀 बैठा', [{ word: 'राम', say: 'रा म' }]), 'रा म आराम से बैठा');
+  assert.equal(say('पंचतंत्र', [{ word: 'पंचतंत्र', say: 'pan-cha' }]), 'पंचतंत्र', 'a Latin spelling would be garbled');
+  for (const [text, want] of [
+    ['सुबह 6:30 बजे, 1:30 बजे, 10:00 बजे', 'सुबह साढ़े छह बजे, डेढ़ बजे, दस बजे'],
+    ['7:15 बजे घंटी बजी, 7:20 बजे तक', 'सात बजकर पंद्रह मिनट पर घंटी बजी, सात बजकर बीस मिनट तक'],
+    ['6वीं और 5वीं कक्षा, 2रा दिन, 6 वीर', 'छठी और पाँचवीं कक्षा, दूसरा दिन, छह वीर'],
+    ['120 km/h, 15 करोड़ km, -20°C पर', 'एक सौ बीस किलोमीटर प्रति घंटा, पंद्रह करोड़ किलोमीटर, माइनस बीस डिग्री सेल्सियस पर'],
+    ['CM से 5G और 3D में', 'CM से फ़ाइव G और थ्री D में'],
+    ['₹500 करोड़, रु. 20, $3', 'पाँच सौ करोड़ रुपये, बीस रुपये, तीन डॉलर'],
+    ['1,40,00,00,000 लोग', 'एक सौ चालीस करोड़ लोग'],
+    ['डॉ. ए.पी.जे. कलाम, 261 ई.पू. में', 'डॉक्टर ए पी जे कलाम, दो सौ इकसठ ईसा पूर्व में'],
+    ['क्\u200dया 🇮🇳 👍🏽 है', 'क्या है'],
+  ]) assert.equal(say(text), want.normalize('NFC'));
+  assert.equal(spoken('Hello 5').lang, 'en'); assert.equal(spoken('வணக்கம்').lang, null);
+});
+
+test('lines are recorded once, scenes make room, and the track matches the scenes', async () => {
+  const { record } = await import('../src/voice.js');
+  const line = { text: 'एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह', voice: 'Asha · Hindi' };
+  const [a, b] = await Promise.all([record(line), record(line)]);
+  assert.equal(a.url, b.url); assert.ok(Math.abs(a.sec - 5) < 0.1);
+  assert.notEqual((await record({ ...line, voice: 'Mohan' })).url, a.url);
+  const spoke = await call('POST', '/api/speech', line);
+  assert.equal(spoke.body.url, a.url);
+  const file = await fetch(base + a.url); assert.equal(file.status, 200); assert.match(file.headers.get('content-type'), /audio\/(x-)?wav/);
+  assert.equal((await call('POST', '/api/speech', { text: ' ' })).status, 400);
+  assert.equal((await call('POST', '/api/speech', { text: 'வணக்கம்' })).status, 503);
+
+  const v = await byTitle('मीरा और जादुई पेड़');
+  const total = v.durationSec;
+  await M.Video.updateOne({ _id: v._id }, { 'scenes.0.narration': line.text, 'scenes.0.durationSec': 2, 'scenes.1.narration': 'यह पंक्ति नई है' });
+  assert.equal((await call('GET', `/api/videos/${v.id}/voice.wav`)).status, 409, 'not recorded yet');
+  await M.Job.updateMany({ status: { $in: ['running', 'waiting'] } }, { status: 'cancelled' });
+  await M.Video.updateOne({ _id: v._id }, { status: 'draft', stage: 2 });
+  await call('POST', `/api/videos/${v.id}/produce`, {});
+  await noHolds(); await run();
+  const out = await get(v.id);
+  assert.equal(out.scenes[0].durationSec, 6); assert.equal(out.durationSec, total + 3, 'other scene times stay in a new version');
+  const wav = await (await fetch(`${base}/api/videos/${v.id}/voice.wav`)).arrayBuffer();
+  assert.equal(wav.byteLength, 44 + 2 * 44100 * out.scenes.reduce((n, s) => n + s.durationSec, 0));
+});
+
+test('clean-up removes only recordings no scene uses', async () => {
+  const dir = process.env.AUDIO_DIR; const old = new Date(Date.now() - 48 * 3600_000);
+  const { plan } = await import('../src/voice.js');
+  const s = (await byTitle('मीरा और जादुई पेड़')).scenes[0];
+  const used = plan({ text: s.narration, voice: s.voice }, (await M.settings()).pronunciation).file;
+  fs.writeFileSync(path.join(dir, 'unused.wav'), 'x');
+  for (const f of fs.readdirSync(dir)) fs.utimesSync(path.join(dir, f), old, old);
+  await call('POST', '/api/system/cleanup');
+  assert.ok(fs.existsSync(path.join(dir, used))); assert.ok(!fs.existsSync(path.join(dir, 'unused.wav')));
+});
+
+test('clean-up can run twice at once', async () => {
+  const file = path.join(process.env.AUDIO_DIR, 'twice.wav');
+  fs.writeFileSync(file, 'x'); fs.utimesSync(file, 1, 1);
+  const both = await Promise.all([1, 2].map(() => call('POST', '/api/system/cleanup')));
+  assert.deepEqual(both.map((x) => x.status), [200, 200]);
+});
+
+test('a scene with nothing to say stays silent, and a job without its video frees the lane', async () => {
+  await M.Job.updateMany({ status: { $in: ['running', 'waiting'] } }, { status: 'cancelled' });
+  const lost = await M.Job.create({ video: new mongoose.Types.ObjectId(), kind: 'produce', priority: 99 });
+  await noHolds(); await run();
+  assert.equal((await M.Job.findById(lost._id)).status, 'cancelled');
+  const { body } = await call('POST', '/api/videos', { channel: (await M.Channel.findOne()).id, title: 'इमोजी', script: 'राम घर गया\n🎵🎵' });
+  await call('POST', `/api/videos/${body._id}/produce`, {}); await run();
+  const done = await get(body._id);
+  assert.equal(done.status, 'review'); assert.equal(done.scenes[0].durationSec, 2, 'silence is taken out of a first version');
+  assert.equal((await fetch(`${base}/api/videos/${body._id}/voice.wav`)).status, 200);
+});
+
+test('stopping keeps finished work, and a video without a job is released', async () => {
+  const { body } = await call('POST', '/api/videos', { channel: (await M.Channel.findOne()).id, title: 'रुको', script: 'क\nख' });
+  await call('POST', `/api/videos/${body._id}/produce`, {});
+  await tick(1000, noon); await stopMakers();
+  assert.equal((await get(body._id)).job.status, 'running', 'still wanted after a restart');
+  await run();
+  assert.equal((await get(body._id)).status, 'review');
+  await M.Video.collection.updateOne({ _id: new mongoose.Types.ObjectId(body._id) }, { $set: { status: 'working', updatedAt: new Date(0) } });
+  await tick(1000, noon);
+  assert.equal((await get(body._id)).status, 'draft');
+});
+
+/** Run with the real queue and child process. */
+async function withEngine(fn) {
+  delete process.env.VOICE_ENGINE;
+  const { console: { error }, fetch: get, setTimeout: later } = globalThis;
+  const logged = []; console.error = (...a) => logged.push(a.join(' '));
+  try { await fn(logged); } finally { console.error = error; globalThis.fetch = get; globalThis.setTimeout = later; process.env.VOICE_ENGINE = 'silent'; }
+}
+
+test('a slow voice download goes on, a stalled one stops and can be tried again', () => withEngine(async (logged) => {
+  const { ensureVoices, voiceStatus } = await import('../src/voice.js');
+  const later = globalThis.setTimeout;
+  globalThis.setTimeout = (f, ms, ...a) => later(f, ms >= 60_000 ? 300 : ms, ...a); // a minute, or more, passes quickly
+  const send = (chunks, close) => { globalThis.fetch = async (_, { signal }) => new Response(new ReadableStream({
+    async start(c) {
+      signal.addEventListener('abort', () => c.error(signal.reason));
+      for (let i = 0; i < chunks; i++) { c.enqueue(new Uint8Array(10)); await new Promise((ok) => later(ok, 100)); }
+      if (close) c.close();
+    },
+  })); };
+  send(6, true);
+  await assert.rejects(ensureVoices(), /could not be downloaded/); assert.match(logged.at(-1), /checksum/, 'all of the slow file arrived');
+  send(1, false);
+  await assert.rejects(ensureVoices(), /could not be downloaded/); assert.match(logged.at(-1), /stalled/);
+  assert.equal(voiceStatus().state, 'error');
+}));
+
+test('the voice engine survives a crash, ignores Node’s own messages and pauses on hold', () => withEngine(async (logged) => {
+  const { record, stopVoices } = await import('../src/voice.js');
+  // Empty model files of the right size, and a stand-in for the speech library inside the child process.
+  fs.mkdirSync(process.env.VOICE_MODEL_DIR, { recursive: true });
+  for (const [f, n] of Object.entries({ 'duration_predictor.int8.onnx': 3700147, 'text_encoder.int8.onnx': 36416150, 'vector_estimator.int8.onnx': 78400833, 'vocoder.int8.onnx': 25991073, 'tts.json': 8253, 'unicode_indexer.bin': 262144, 'voice.bin': 517168 })) {
+    fs.writeFileSync(path.join(process.env.VOICE_MODEL_DIR, f), ''); fs.truncateSync(path.join(process.env.VOICE_MODEL_DIR, f), n);
+  }
+  const fake = path.join(tmp, 'sherpa.cjs');
+  fs.writeFileSync(fake, `const M = require('module'); const load = M._load;
+class OfflineTts { generate({ text }) {
+  if (text.includes('CRASH')) process.exit(7);
+  if (text.includes('BAD')) throw new Error('');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+  return { sampleRate: 44100, samples: new Float32Array(44100).fill(0.1) };
+} }
+M._load = function (id, ...a) { return id === 'sherpa-onnx-node' ? { OfflineTts, GenerationConfig: class {} } : load.call(this, id, ...a); };`);
+  const env = { NODE_OPTIONS: process.env.NODE_OPTIONS, WATCH_REPORT_DEPENDENCIES: process.env.WATCH_REPORT_DEPENDENCIES };
+  Object.assign(process.env, { NODE_OPTIONS: `--require ${fake}`, WATCH_REPORT_DEPENDENCIES: '1' }); // the second is what npm run dev sets
+  try {
+    const [one, crash, bad, two] = await Promise.allSettled(['one', 'CRASH', 'BAD', 'two'].map((text) => record({ text })));
+    assert.equal(one.value.sec, 1); assert.equal(two.value.sec, 1, 'the next line gets a new engine');
+    assert.ok(fs.existsSync(path.join(process.env.AUDIO_DIR, path.basename(one.value.url))));
+    assert.match(crash.reason.message, /stopped unexpectedly/); assert.match(bad.reason.message, /could not be spoken/);
+    assert.equal(logged.filter((l) => /exit code 7/.test(l)).length, 1);
+
+    const { body } = await call('POST', '/api/videos', { channel: (await M.Channel.findOne()).id, title: 'रुकना', script: 'क\nख\nग\nघ\nच' });
+    await call('POST', `/api/videos/${body._id}/produce`, {});
+    await sample();
+    await M.Settings.updateOne({}, { 'protection.minDiskGb': 10000 });
+    await M.Job.updateOne({ video: body._id }, { status: 'running' }); // it was running when the disk filled up
+    await tick(1000, noon);
+    await new Promise((ok) => setTimeout(ok, 700));
+    assert.equal((await M.Job.findOne({ video: body._id })).pct, 0, 'nothing is recorded on hold');
+    await noHolds(); await run();
+    assert.equal((await get(body._id)).status, 'review', 'and it goes on afterwards');
+  } finally {
+    stopVoices();
+    for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+}));

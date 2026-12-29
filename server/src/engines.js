@@ -1,0 +1,15 @@
+/** Small text helpers shared by the writer, the voices and the routes. */
+export const VOICES = ['Asha', 'Mohan', 'Neel'];
+
+export const words = (s = '') => s.trim().split(/\s+/).filter(Boolean).length;
+
+/** Split a pasted script into scenes, one per paragraph (or per line when there are no blank lines). */
+export function splitScript(script) {
+  const blocks = script.trim().split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+  const parts = blocks.length > 1 ? blocks : script.split('\n').map((s) => s.trim()).filter(Boolean);
+  return parts.slice(0, 60).map((text, i) => ({
+    title: `दृश्य ${i + 1}`, narration: text.replace(/\s*\n\s*/g, ' ').slice(0, 4000), speaker: 'Narrator', voice: 'Asha', durationSec: Math.max(3, Math.round(words(text) / 2.2)),
+  }));
+}
+
+export const next = (list, value) => list[(list.indexOf(value) + 1) % list.length];

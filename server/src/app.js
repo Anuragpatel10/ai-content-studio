@@ -1,0 +1,50 @@
+import express from 'express';
+import path from 'node:path';
+import fs from 'node:fs';
+import { HttpError, ROOT, UPLOADS } from './lib.js';
+import { AUDIO } from './voice.js';
+import videos from './routes/videos.js';
+import library from './routes/library.js';
+import plan from './routes/plan.js';
+import grow from './routes/grow.js';
+import channels from './routes/channels.js';
+import studio from './routes/studio.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    // The studio has no login, so other websites must not be able to send it changes.
+    const { origin, host } = req.headers;
+    if (origin && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && URL.parse(origin)?.host !== host) {
+      return next(new HttpError(403, 'Requests from other sites are not allowed'));
+    }
+    next();
+  });
+  app.use(express.json({ limit: '1mb' }));
+  app.use('/uploads', express.static(UPLOADS, { fallthrough: false }));
+  // File names depend on the content, so a recording never changes.
+  app.use('/audio', express.static(AUDIO, { fallthrough: false, immutable: true, maxAge: '30d' }));
+  app.use('/api/videos', videos);
+  app.use('/api', library, channels, plan, grow, studio);
+  app.use('/api', (req, res, next) => next(new HttpError(404, 'Not found')));
+
+  const dist = path.join(ROOT, '..', 'client', 'dist');
+  if (fs.existsSync(dist)) {
+    app.use(express.static(dist));
+    app.get('/*path', (req, res) => res.sendFile(path.join(dist, 'index.html')));
+  }
+
+  app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+    let { status = err.statusCode ?? 500, message } = err;
+    if (err.name === 'ValidationError') { status = 400; message = Object.values(err.errors)[0]?.message ?? message; }
+    else if (err.name === 'CastError') { status = 400; message = `Invalid ${err.path}`; }
+    else if (err.name === 'MulterError') { status = 400; message = err.code === 'LIMIT_FILE_SIZE' ? 'That file is larger than 20 MB' : err.message; }
+    else if (err.code === 11000) { status = 409; message = 'That already exists'; }
+    // 502 and 503 carry a message written for the user (Claude or the voices are unavailable).
+    if (status >= 500 && !(err instanceof HttpError)) { console.error(err); message = 'Something went wrong on the server'; }
+    res.status(status).json({ error: message });
+  });
+  return app;
+}

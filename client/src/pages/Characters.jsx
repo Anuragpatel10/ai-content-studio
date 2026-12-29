@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { Play } from 'lucide-react';
+import { api, say, useAct, useGet, when } from '../api.js';
+import { Area, Art, Btn, Confirm, Empty, Field, Input, Load, Page, Select, Text, toast, useForm } from '../ui.jsx';
+
+const VOICES = ['Asha · Hindi', 'Mohan · Hindi', 'Neel · Hindi'];
+
+function Voices() {
+  const { data: list = [] } = useGet('/voices');
+  const [act, busy] = useAct();
+  const [ok, setOk] = useState(false);
+  const [rec, setRec] = useState(null);
+  const [sec, setSec] = useState(0);
+  const [gone, setGone] = useState(null);
+  const file = useRef(null);
+  const recRef = useRef(null);
+  useEffect(() => () => { const r = recRef.current; if (r) { r.onstop = null; r.stream.getTracks().forEach((t) => t.stop()); } }, []);
+  useEffect(() => {
+    if (!rec) return undefined;
+    const t0 = Date.now();
+    const id = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); setSec(s); if (s >= 30) rec.stop(); }, 250);
+    return () => clearInterval(id);
+  }, [rec]);
+  const send = (blob, name) => { const form = new FormData(); form.append('name', name); form.append('consent', String(ok)); form.append('file', blob, name); return act('/voices', { form }, 'Voice sample saved'); };
+  const start = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const r = new MediaRecorder(stream);
+      const chunks = [];
+      const t0 = Date.now();
+      r.ondataavailable = (e) => chunks.push(e.data);
+      r.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        recRef.current = null; setRec(null); setSec(0);
+        if (Date.now() - t0 < 9500) return toast('Record at least 10 seconds', true);
+        return send(new Blob(chunks, { type: r.mimeType.split(';')[0].replace('video/', 'audio/') }), `Recording ${new Date().toLocaleString('en-GB')}`);
+      };
+      r.start(); recRef.current = r; setRec(r);
+    } catch { toast('Allow microphone access to record', true); }
+  };
+  return (
+    <section className="card stack tight">
+      <h2>Your voices</h2>
+      <Text title="Add a voice sample" sub="Record or upload 10–30 seconds of clear speech. Samples are only saved for now. The studio cannot copy a voice yet." />
+      <label className="row" style={{ cursor: 'pointer' }}><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} /><Text title="Confirm permission" sub="Only use a voice you own or have permission to use." /></label>
+      <div className="row">
+        {rec ? <Btn kind="danger" onClick={() => rec.stop()}>Stop · {sec} s</Btn> : <Btn disabled={!ok || busy} onClick={start}>Record</Btn>}
+        <Btn disabled={!ok || busy || !!rec} onClick={() => file.current.click()}>Upload sample</Btn>
+        <input ref={file} type="file" hidden accept="audio/*" aria-label="Voice sample file" onChange={(e) => { const f = e.target.files[0]; if (f) send(f, f.name); e.target.value = ''; }} />
+      </div>
+      {list.length > 0 && <div className="list last">{list.map((v) => <div className="row wrap" key={v._id}><Text title={v.name} sub={`Added ${when(v.createdAt).toLowerCase()}`} /><audio controls src={v.url} style={{ height: 36, maxWidth: '100%' }} /><Btn kind="danger" onClick={() => setGone(v)}>Remove</Btn></div>)}</div>}
+      {gone && <Confirm title="Remove this voice?" text={`“${gone.name}” and its recording will be deleted. This cannot be undone.`} yes="Remove voice" busy={busy} onClose={() => setGone(null)} onYes={async () => { await act(`/voices/${gone._id}`, { method: 'DELETE' }, 'Voice removed'); setGone(null); }} />}
+    </section>
+  );
+}
+
+export function Characters() {
+  const [loading, setLoading] = useState(null);
+  const hear = async (c) => { setLoading(c._id); try { await say(`नमस्ते, मैं ${c.name} हूँ। चलो, एक नई कहानी शुरू करते हैं!`, c.voice); } catch (e) { toast(e.message, true); } setLoading(null); };
+  const q = useGet('/characters');
+  return (
+    <Page crumb="Characters" eyebrow="Make / Cast and voices" title="Characters" sub="Build a cast and keep every voice consistent." action={<Btn to="/characters/new">New character</Btn>}>
+      <div className="stack">
+        <Load q={q}>{(list) => (!list.length ? <Empty title="No characters yet" sub="Describe people or animals who return in your stories. Claude uses the look and the voice whenever a script includes them."><Btn kind="primary" to="/characters/new">New character</Btn></Empty> : <div className="grid">{list.map((c) => (
+          <section className="card stack" style={{ gap: 11 }} key={c._id}>
+            <Art art={c.art} label={c.name} ratio="337/214" alt={c.name} />
+            <div className="row"><Text title={c.name} sub={c.tagline} /><Btn kind="link" to={`/characters/${c._id}`}>Edit</Btn></div>
+            <div className="row"><Play size={16} color="var(--teal)" style={{ marginRight: 2 }} /><Text title={c.voice} sub="Voice sample" /><Btn aria-label={`Play ${c.name}’s voice`} disabled={!!loading} onClick={() => hear(c)}>{loading === c._id ? 'Loading…' : 'Play'}</Btn></div>
+          </section>
+        ))}</div>)}</Load>
+        <Voices />
+      </div>
+    </Page>
+  );
+}
+
+function Editor({ c }) {
+  const { v, set, dirty, reset } = useForm(c);
+  const [act, busy] = useAct();
+  const [ask, setAsk] = useState(false);
+  const [up, setUp] = useState(false);
+  const file = useRef(null);
+  const go = useNavigate();
+  const isNew = !c._id;
+  const save = async (e) => { e.preventDefault(); const { name, look, voice, art, tagline } = v; if (await act(isNew ? '/characters' : `/characters/${c._id}`, { method: isNew ? 'POST' : 'PATCH', body: { name, look, voice, art, tagline } }, 'Character saved')) { reset(); go('/characters'); } };
+  const upload = async (f) => { if (!f) return; setUp(true); try { const form = new FormData(); form.append('file', f); set('art')((await api('/uploads', { method: 'POST', form })).url); } catch (e) { toast(e.message, true); } setUp(false); };
+  return (
+    <Page crumb={`Characters / ${isNew ? 'New character' : c.name}`} eyebrow="Make / Cast and voices" title={isNew ? 'New character' : c.name} sub="Describe the look, add a picture, and pick a voice." action={<Btn to="/characters">Back</Btn>}>
+      <div className="stack">
+        <div className="split">
+          <form className="card stack" style={{ gap: 12 }} onSubmit={save}>
+            <Field label="Name"><Input value={v.name} onChange={set('name')} required maxLength={60} placeholder="Meera" /></Field>
+            <Field label="In a few words"><Input value={v.tagline ?? ''} onChange={set('tagline')} maxLength={120} placeholder="Curious village explorer" /></Field>
+            <Field label="Describe the look"><Area value={v.look} onChange={set('look')} maxLength={600} placeholder="An eight-year-old adventurer in a yellow kurta with two braids." /></Field>
+            <Field label="Voice"><Select value={v.voice} onChange={set('voice')} options={VOICES} /></Field>
+            <div className="row"><Btn disabled={up} onClick={() => file.current.click()}>{up ? 'Uploading…' : 'Upload picture'}</Btn>{v.art && <Btn kind="link" onClick={() => set('art')('')}>Remove picture</Btn>}<input ref={file} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="Portrait file" onChange={(e) => { upload(e.target.files[0]); e.target.value = ''; }} /></div>
+            <div className="row"><Btn kind="primary" type="submit" disabled={busy || !v.name.trim() || (!isNew && !dirty)}>Save character</Btn>{!isNew && <Btn kind="danger" onClick={() => setAsk(true)}>Remove</Btn>}</div>
+          </form>
+          <section className="card stack tight"><Art art={v.art} label={v.name} ratio="529/283" alt="Portrait preview" /><Text title="Portrait preview" sub={v.art ? 'Your picture' : 'No picture yet. It is only for you; scripts use the description.'} /></section>
+        </div>
+        <Voices />
+      </div>
+      {ask && <Confirm title="Remove this character?" text={`${c.name} will be deleted. Videos that already use this character stay the same.`} yes="Remove character" busy={busy} onClose={() => setAsk(false)} onYes={async () => { if (await act(`/characters/${c._id}`, { method: 'DELETE' }, 'Character removed')) go('/characters'); }} />}
+    </Page>
+  );
+}
+
+export function CharacterEditor() {
+  const { id } = useParams();
+  const q = useGet(id === 'new' ? null : `/characters/${id}`);
+  if (id === 'new') return <Editor key="new" c={{ name: '', look: '', tagline: '', voice: VOICES[0], art: '' }} />;
+  return <Load q={q}>{(c) => <Editor key={c._id} c={c} />}</Load>;
+}
