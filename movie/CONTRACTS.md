@@ -29,3 +29,29 @@ Run: `blender -b --factory-startup --python-exit-code 1 --python X.py -- request
 - `POST /:id/start|pause|resume|cancel`; `POST /:id/tasks/:taskId/retry` body `{force?}` (force = redo a completed or approved result; the server answers 409 with a reason when force is needed); `POST /:id/tasks/:taskId/cancel`
 - `POST /:id/approvals/:approvalId` body `{approve:bool, note?}`; `PATCH /:id` body `{auto?,title?}`
 - `GET /:id/movie` → Movie JSON (404 until the timeline exists)
+
+## Universal studio (branch `reyansh-ai-studio`)
+
+Types are in `src/media.ts`.
+
+### Motion engine (`movie/motion/`, `src/render.ts`, `src/edit.ts`)
+- `renderScene`, `renderStills`, `encode`, `missingFrames`, `sceneFrames`, `frameCount` take a `Movie` or a `MotionFilm` (`engine: 'motion'`). Frames, resume, fingerprints and MP4 work the same for both.
+- `checkMotionScene({ film, sceneId, projectDir, signal })` loads and draws the scene at 3 moments and returns `{ problems: string[] }`: text that does not fit, layers outside the frame, missing files, low contrast.
+- `exportEdit({ film, edit, framesDir, audio, projectDir, out, signal, onProgress })` makes a new MP4 from the finished frames and sound. It never changes them.
+
+### Video providers (`src/providers/video.ts`)
+- `VideoProvider { id, name, label, procedural, local, capabilities: { textToVideo, imageToVideo, seconds: [min, max], sizes }, needs: string, usesGpu(), status(), estimate(r): { usd, credits }, generate(r, hooks): Promise<{ file, sec, meta }> }`
+- `VideoRequest { prompt, image?: path, seconds, width, height, fps, seed, to: path }`; `hooks` as in `image.ts`.
+- `videoProvider(limits): Promise<VideoProvider | null>` returns the one to use now, never a paid one when its limit is 0; null means the agent makes a labelled still instead.
+- `src/providers/registry.ts`: `providerList(): Promise<ProviderInfo[]>` for every category; `ProviderInfo { category, id, name, capabilities: string[], ready, note, needs, cost, paid, local, verified: 'run' | 'fake-server' | 'never' }`.
+
+### HTTP additions (all under `/api/movies`)
+- `POST /` also takes `mode` (a `Mode` or `"auto"`, default auto), `autonomy`, `limits` (partial `Limits`).
+- Project summary adds `mode, modeReason, autonomy, limits, repairs: { used, max }, usage: { usd, credits, calls, minutes }`.
+- `GET /modes` → `{ modes: [{ id, name, description, engine, ready, note }] }`. `POST /route { prompt }` → `{ mode, reason, by: 'claude' | 'rules' }`.
+- `GET /specialists` → `{ departments: [{ name, specialists: [{ id, name, description, status: 'implemented' | 'partial' | 'planned', note, runs: [{ agentId, action }] }] }] }`.
+- `GET /providers` → `{ providers: ProviderInfo[] }`.
+- `GET /:id` adds `repairs: [{ at, check, problem, taskId, title, result: 'working' | 'fixed' | 'not-fixed' | 'gave-up' }]`.
+- `GET /library` → `{ items: [{ _id, kind: 'character' | 'environment', name, version, source: { title }, url, preview, label, procedural, createdAt }] }`; `POST /library { projectId, id }` (cast or place id); `DELETE /library/:id`. `POST /` takes `library: string[]`: items to reuse.
+- `GET /memory?projectId=` → `{ items: [{ _id, scope: 'project' | 'library', kind, key, value, uses, createdAt }] }`; `DELETE /memory/:id`.
+- `GET /:id/edit` → `{ film: { fps, width, height, scenes: [{ sceneId, title, duration, first, count }], subtitles }, edit: Edit, version: number, exports: [{ version, url, sec, createdAt }] }`; `PUT /:id/edit` with an `Edit` saves a new version; `POST /:id/edit/export` → 202, then a task `export` shows progress. Frames for scrubbing: `/movie-files/<slug>/renders/frames/f000000.png`.
