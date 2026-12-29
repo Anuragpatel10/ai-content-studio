@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, Rotate3d } from 'lucide-react';
 import { mmss, useGet } from '../../api.js';
 import { Banner, Btn, Empty, Select } from '../../ui.jsx';
-import { latest, nice } from './shared.jsx';
+import { is3d, latest, modeName, nice } from './shared.jsx';
 import { Glb } from './Assets.jsx';
 
 // The same engine that renders the film, so the preview matches the video. Loaded only when this tab opens.
@@ -77,7 +77,15 @@ function Stage({ movie, base }) {
   );
 }
 
-export default function Preview({ d, p }) {
+export default function Preview(props) {
+  const { p } = props;
+  return is3d(p) ? <Preview3d {...props} /> : (
+    <Empty title="Scene preview is for 3D films only" sub={`${p.mode ? `This is a different kind of film (${modeName(p.mode)}), so it has no 3D scenes to walk through.` : 'The studio has not chosen the kind of film yet.'} Watch the finished video, or look at single frames in the editor.`}>
+      <Btn to={`/movies/${p._id}/video`}>Open the video</Btn><Btn to={`/movies/${p._id}/edit`}>Open the editor</Btn>
+    </Empty>
+  );
+}
+function Preview3d({ d, p }) {
   const made = latest(d.artifacts).find((a) => a.kind === 'movie');
   const q = useGet(made && `/movies/${p._id}/movie?v=${made.version}`, { staleTime: Infinity });
   const actors = latest(d.artifacts).filter((a) => ['animation', 'model'].includes(a.kind) && /\.glb$/i.test(a.file)).sort((a, b) => a.kind.localeCompare(b.kind));

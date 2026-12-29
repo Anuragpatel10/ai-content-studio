@@ -1,10 +1,37 @@
 import { useEffect, useState } from 'react';
+import { Tabs } from '../../ui.jsx';
 import { Box, Clapperboard, FileText, Film, Images, LayoutPanelTop, Mountain, PersonStanding, ShieldCheck, UserRound } from 'lucide-react';
 
 export const STAGES = [
   ['script', 'Script', FileText], ['storyboard', 'Storyboard', LayoutPanelTop], ['characters', 'Characters', UserRound], ['images', 'Images', Images], ['models', '3D models', Box],
   ['animation', 'Animation', PersonStanding], ['scene', 'Scene', Mountain], ['rendering', 'Rendering', Film], ['qa', 'QA', ShieldCheck], ['final', 'Final video', Clapperboard],
 ];
+/** Films from before the modes existed are 3D. null: the studio still has to choose. */
+export const is3d = (p) => p.mode === undefined || p.mode === 'animation-3d';
+const ONLY_3D = ['characters', 'models', 'animation'];
+const PLAIN = { scene: 'Scenes', images: 'Pictures and clips' };
+/** The stages this film really has. A stage that belongs to 3D, or that the production went past without using, is not "waiting". */
+export function stagesFor(p) {
+  if (is3d(p)) return STAGES;
+  const at = (k) => p.stages?.[k] ?? 'pending';
+  const last = STAGES.findLastIndex(([k]) => at(k) !== 'pending');
+  return STAGES.filter(([k], i) => at(k) !== 'pending' || (i > last && !ONLY_3D.includes(k))).map(([k, l, I]) => [k, PLAIN[k] ?? l, I]);
+}
+
+export const MODES = { 'animation-3d': '3D animation', explainer: 'Explainer', advert: 'Advert', 'animation-2d': '2D animation', realistic: 'Realistic video' };
+export const modeName = (m) => (m ? MODES[m] ?? nice(m) : 'Mode not chosen yet');
+export const AUTONOMY = {
+  supervised: ['Supervised', 'Stops twice: you approve the script and the final video.'],
+  manual: ['Manual', 'Stops at every checkpoint and waits for you.'],
+  autonomous: ['Autonomous', 'Never stops for approval. You see the finished film.'],
+};
+
+/** The pages of the AI studio. */
+export const Section = () => <Tabs items={[['/movies', 'Films'], ['/movies/library', 'Library'], ['/movies/team', 'Studio team'], ['/movies/agents', 'Agents at work'], ['/movies/providers', 'Providers'], ['/movies/memory', 'Memory']]} />;
+export const Pill = ({ tone = 'wait', children }) => <span className="badge" style={{ '--t': `var(--${tone})` }}>{children}</span>;
+/** Text from the server that may be a sentence, a number, a list or an object. */
+export const words = (v) => (v == null || v === '' ? '' : Array.isArray(v) ? v.map(words).join(', ') : typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${nice(k)}: ${words(x)}`).join(', ') : String(v));
+
 const STATE = {
   draft: ['Draft', 'wait'], pending: ['Waiting', 'wait'], queued: ['Queued', 'wait'], running: ['Working', 'work'], working: ['Working', 'work'], paused: ['Paused', 'warn'],
   waiting: ['Needs approval', 'warn'], waiting_for_approval: ['Needs approval', 'warn'], completed: ['Done', 'ok'], done: ['Done', 'ok'], approved: ['Approved', 'ok'],
@@ -29,9 +56,11 @@ export const Origin = ({ a }) => (
   <span className="origin">{a.procedural && <span className="badge" style={{ '--t': 'var(--warn)' }}>Procedural</span>}<span className="muted sm">{a.label || a.provider}</span></span>
 );
 
-export const StageStrip = ({ stages }) => (
-  <ol className="stage-strip" aria-label="Stages">{STAGES.map(([k, label]) => <li key={k} data-s={stages?.[k] ?? 'pending'} title={`${label}: ${stateName(stages?.[k] ?? 'pending')}`}><span className="sr">{label}: {stateName(stages?.[k] ?? 'pending')}</span></li>)}</ol>
-);
+export const StageStrip = ({ p }) => {
+  const list = stagesFor(p);
+  const at = (k) => stateName(p.stages?.[k] ?? 'pending');
+  return <ol className="stage-strip" style={{ '--n': list.length }} aria-label="Stages">{list.map(([k, label]) => <li key={k} data-s={p.stages?.[k] ?? 'pending'} title={`${label}: ${at(k)}`}><span className="sr">{label}: {at(k)}</span></li>)}</ol>;
+};
 
 /** Newest version of each artifact, in the order given. */
 export function latest(artifacts) {

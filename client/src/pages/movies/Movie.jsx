@@ -1,51 +1,68 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate, useParams } from 'react-router';
-import { Pause, Play, Square } from 'lucide-react';
-import { useAct, useGet } from '../../api.js';
-import { Banner, Btn, Confirm, Load, Page, Tabs } from '../../ui.jsx';
-import { State, cost, live, span } from './shared.jsx';
+import { Pause, Play, RotateCcw, Square } from 'lucide-react';
+import { api, useAct, useGet } from '../../api.js';
+import { Banner, Btn, Confirm, Load, Page, Tabs, toast } from '../../ui.jsx';
+import { AUTONOMY, State, cost, live, modeName, span } from './shared.jsx';
 import Overview from './Overview.jsx';
 import Tasks from './Tasks.jsx';
 import Assets from './Assets.jsx';
 import Preview from './Preview.jsx';
 import VideoTab from './VideoTab.jsx';
+import Edit from './Edit.jsx';
 import Log from './Log.jsx';
 
-const TABS = { overview: ['Overview', Overview], tasks: ['Tasks', Tasks], assets: ['Assets', Assets], preview: ['Scene preview', Preview], video: ['Video', VideoTab], log: ['Log', Log] };
+const TABS = { overview: ['Overview', Overview], tasks: ['Tasks', Tasks], assets: ['Assets', Assets], preview: ['Scene preview', Preview], video: ['Video', VideoTab], edit: ['Editor', Edit], log: ['Log', Log] };
 
-function Controls({ p }) {
-  const [act, busy] = useAct();
+function Controls({ d, p }) {
+  const [act, working] = useAct();
+  const client = useQueryClient();
+  const [pending, setPending] = useState(false);
+  const busy = working || pending;
   const go = useNavigate();
   const [ask, setAsk] = useState(null);
   const post = (what, done) => act(`/movies/${p._id}/${what}`, undefined, done);
+  // The server resumes only paused work. After a failure, the tasks that stopped it have to run again.
+  const stopped = d.tasks.filter((t) => t.status === 'failed');
+  const again = stopped.length ? stopped : d.tasks.filter((t) => t.status === 'cancelled');
+  const retry = async () => {
+    setPending(true);
+    try { for (const t of again) await api(`/movies/${p._id}/tasks/${t.taskId}/retry`, { method: 'POST', body: {} }); toast('Trying again'); } catch (e) { toast(e.message, true); }
+    await client.invalidateQueries();
+    setPending(false);
+  };
   const cancel = async () => { if (await post('cancel', 'Production cancelled')) setAsk(null); };
-  const remove = async () => { if (await act(`/movies/${p._id}`, { method: 'DELETE' }, 'Movie removed')) go('/movies'); };
+  // Leave first: this page would ask for the removed film once more.
+  const remove = async () => { setPending(true); try { await api(`/movies/${p._id}`, { method: 'DELETE' }); toast('Film removed'); go('/movies'); client.invalidateQueries({ queryKey: ['/movies'] }); } catch (e) { toast(e.message, true); setPending(false); } };
   return (
     <>
       {p.status === 'draft' && <Btn kind="primary" disabled={busy} onClick={() => post('start', 'Production started')}><Play size={15} />Start production</Btn>}
-      {['paused', 'failed', 'cancelled'].includes(p.status) && <Btn kind="primary" disabled={busy} onClick={() => post('resume', 'Production resumed')}><Play size={15} />Resume</Btn>}
+      {p.status === 'paused' && <Btn kind="primary" disabled={busy} onClick={() => post('resume', 'Production resumed')}><Play size={15} />Resume</Btn>}
+      {p.status === 'cancelled' && <Btn kind="primary" disabled={busy} onClick={() => post('start', 'Production started again')}><Play size={15} />Start again</Btn>}
+      {p.status === 'failed' && again.length > 0 && <Btn kind="primary" disabled={busy} onClick={retry}><RotateCcw size={15} />{again.length === 1 ? 'Retry the failed task' : `Retry ${again.length} tasks`}</Btn>}
       {['running', 'waiting_for_approval'].includes(p.status) && <Btn disabled={busy} onClick={() => post('pause', 'Paused. Tasks already running will finish.')}><Pause size={15} />Pause</Btn>}
       {live(p.status) && <Btn kind="danger" disabled={busy} onClick={() => setAsk('cancel')}><Square size={14} />Cancel</Btn>}
       {!live(p.status) && <Btn kind="danger" disabled={busy} onClick={() => setAsk('remove')}>Remove</Btn>}
-      {ask === 'cancel' && <Confirm title="Cancel this production?" text="Running tasks stop now. Finished work is kept, and you can resume later." yes="Cancel production" busy={busy} onYes={cancel} onClose={() => setAsk(null)} />}
-      {ask === 'remove' && <Confirm title="Remove this movie?" text="It disappears from the studio. Its files stay in the projects folder on this computer." yes="Remove movie" busy={busy} onYes={remove} onClose={() => setAsk(null)} />}
+      {ask === 'cancel' && <Confirm title="Cancel this production?" text="Running tasks stop now. Finished work is kept, and you can start again later." yes="Cancel production" busy={busy} onYes={cancel} onClose={() => setAsk(null)} />}
+      {ask === 'remove' && <Confirm title="Remove this film?" text="It disappears from the studio. Its files stay in the projects folder on this computer." yes="Remove film" busy={busy} onYes={remove} onClose={() => setAsk(null)} />}
     </>
   );
 }
 
 export default function Movie() {
   const { id, tab } = useParams();
-  const q = useGet(`/movies/${id}`, { refetchInterval: (x) => (live(x.state.data?.project.status) ? 2000 : 8000) });
+  const q = useGet(`/movies/${id}`, { refetchInterval: (x) => { const v = x.state.data; return v && (live(v.project.status) || v.tasks.some((t) => ['queued', 'running'].includes(t.status))) ? 2000 : 8000; } });
   if (!(tab in TABS)) return <Navigate to={`/movies/${id}/overview`} replace />;
   const [label, Tab] = TABS[tab];
   return (
     <Load q={q}>{(d) => {
       const p = d.project;
-      const waiting = d.approvals.filter((a) => a.status === 'pending').length;
+      const waiting = (d.approvals ?? []).filter((a) => a.status === 'pending').length;
       return (
-        <Page crumb={`3D movies / ${label}`} eyebrow="Make / 3D movies" title={p.title || 'Untitled'} action={<div className="row wrap"><Controls p={p} /></div>}>
-          <p className="row wrap movie-meta"><State s={p.status} /><span className="muted sm mono">{Math.round(p.progress)}% · {span(p.elapsedMs)} · {cost(p.cost)}</span></p>
-          {p.error && <div style={{ marginBottom: 17 }}><Banner tone="bad" title="Production stopped" sub={p.error}>{tab !== 'tasks' && <Btn to={`/movies/${id}/tasks`}>See failed tasks</Btn>}</Banner></div>}
+        <Page crumb={`AI studio / ${label}`} eyebrow="Make / AI studio" title={p.title || 'Untitled'} action={<div className="row wrap"><Controls d={d} p={p} /></div>}>
+          <p className="row wrap movie-meta"><State s={p.status} />{p.mode !== undefined && <span className="sm">{modeName(p.mode)}</span>}{AUTONOMY[p.autonomy] && <span className="sm muted">{AUTONOMY[p.autonomy][0]}</span>}<span className="muted sm mono">{Math.round(p.progress)}% · {span(p.elapsedMs)} · {cost(p.cost)}</span></p>
+          {p.error && <div style={{ marginBottom: 17 }}><Banner tone={p.status === 'paused' ? 'warn' : 'bad'} title={p.status === 'paused' ? 'Production paused' : 'Production stopped'} sub={p.error}>{p.status === 'paused' ? tab !== 'overview' && <Btn to={`/movies/${id}/overview`}>See limits</Btn> : tab !== 'tasks' && <Btn to={`/movies/${id}/tasks`}>See failed tasks</Btn>}</Banner></div>}
           <Tabs items={Object.entries(TABS).map(([k, [l]]) => [`/movies/${id}/${k}`, k === 'overview' && waiting ? `${l} (${waiting})` : l, k === tab])} />
           <Tab key={id} d={d} p={p} />
         </Page>
