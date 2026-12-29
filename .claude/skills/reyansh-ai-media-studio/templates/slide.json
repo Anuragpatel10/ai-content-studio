@@ -1,0 +1,5 @@
+{
+  "template": "diagram", "heading": "How rain is made", "text": "The same water goes round and round",
+  "items": [{ "label": "Sun warms the sea", "icon": "sun", "value": 0 }, { "label": "Vapour rises", "icon": "arrow-up", "value": 0 }, { "label": "Clouds form", "icon": "cloud", "value": 0 }, { "label": "Rain falls", "icon": "rain", "value": 0 }],
+  "form": "cycle", "unit": "", "visual": "", "effect": "none"
+}

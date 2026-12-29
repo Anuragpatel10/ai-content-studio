@@ -1,0 +1,7 @@
+{
+  "clips": [
+    { "sceneId": "s2", "from": 0, "to": 4, "gain": 1, "transition": { "type": "cut", "duration": 0 } },
+    { "sceneId": "s1", "from": 0.5, "to": 3, "gain": 1, "transition": { "type": "fade", "duration": 0.4 } }
+  ],
+  "subtitles": { "show": true, "cues": null }, "music": { "gain": 0.6 }, "shape": "9:16", "note": "Short version"
+}

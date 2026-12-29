@@ -1,0 +1,10 @@
+{
+  "title": "How rain is made", "language": "English", "logline": "The water cycle in twenty seconds",
+  "palette": { "background": "#0b1f33", "surface": "#16365a", "text": "#ffffff", "accent": "#ffb703", "second": "#8ecae6" },
+  "facts": [{ "claim": "Most evaporation happens over the oceans", "source": "general knowledge, unchecked" }],
+  "scenes": [
+    { "id": "s1", "title": "Hook", "duration": 5, "narration": "Where does rain come from?", "slide": { "template": "title", "heading": "Where does rain come from?", "text": "", "items": [{ "label": "", "icon": "rain", "value": 0 }], "form": "none", "unit": "", "visual": "", "effect": "rain" } },
+    { "id": "s2", "title": "The cycle", "duration": 9, "narration": "The sun warms the sea. Vapour rises, cools into clouds, and falls as rain.", "slide": { "template": "diagram", "heading": "The water cycle", "text": "", "items": [{ "label": "Sun", "icon": "sun", "value": 0 }, { "label": "Vapour", "icon": "arrow-up", "value": 0 }, { "label": "Cloud", "icon": "cloud", "value": 0 }, { "label": "Rain", "icon": "rain", "value": 0 }], "form": "cycle", "unit": "", "visual": "", "effect": "none" } },
+    { "id": "s3", "title": "End", "duration": 4, "narration": "And then it starts again.", "slide": { "template": "outro", "heading": "And it starts again", "text": "", "items": [], "form": "none", "unit": "", "visual": "", "effect": "none" } }
+  ]
+}

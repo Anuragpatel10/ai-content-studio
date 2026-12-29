@@ -60,10 +60,10 @@ Files are kept in `server/.data/renders`, newest version only. There is no music
 
 The code is in `server/src/worker.js` and `render.js`.
 
-## 3D movies
+## AI studio
 
-**3D movies** turns a short brief into a 3D animated MP4: agents write the script, design and animate the characters, film the scenes in Three.js and render them.
-It needs Blender and a headless Chromium. See [movie/README.md](movie/README.md).
+**AI studio** turns one sentence into a finished MP4: a 3D film, an explainer with animated diagrams, an advertisement, a 2D illustrated story or AI video clips. Agents write, draw, build, animate, record, render, check and repair. You choose how often it asks you, and what it may spend (nothing, unless you allow it).
+It needs a headless Chromium, and Blender for 3D. See [movie/README.md](movie/README.md).
 
 ## YouTube
 
@@ -74,7 +74,7 @@ It needs Blender and a headless Chromium. See [movie/README.md](movie/README.md)
 
 ## Not built
 
-Uploading to YouTube, voice cloning, music and sound effects. Films are saved as silent WebM files recorded in the browser.
+Uploading to YouTube and voice cloning. Under **Films** (not AI studio), music and sound effects are missing too: those films are silent WebM files recorded in the browser.
 
 ## Security
 

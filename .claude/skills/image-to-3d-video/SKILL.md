@@ -5,7 +5,7 @@ description: Makes finished 3D animated films (MP4) with this repository's movie
 
 # Image to 3D video
 
-The studio lives in `movie/`. Sixteen runtime agents take a prompt to an MP4. Drive that system; do not rebuild its steps by hand.
+The studio lives in `movie/`. Runtime agents take a prompt to an MP4. This skill covers 3D films (`animation-3d`); explainers, adverts, clips, limits, the library and the editor are in `reyansh-ai-media-studio`. Drive that system; do not rebuild its steps by hand.
 The result must be real 3D animation. Never deliver a slideshow of pictures in its place.
 
 ```
@@ -59,7 +59,7 @@ Read only what the task needs.
 | File | About |
 |---|---|
 | [production-pipeline](references/production-pipeline.md) | the task graph, checkpoints, folders, redoing work |
-| [agent-architecture](references/agent-architecture.md) | the 16 agents, messages, retries, queues; adding an action |
+| [agent-architecture](references/agent-architecture.md) | the agents, messages, retries, queues; adding an action |
 | [image-generation](references/image-generation.md) | ComfyUI, workflows, Claude drawings |
 | [character-consistency](references/character-consistency.md) | keeping one identity from drawing to film |
 | [image-to-3d](references/image-to-3d.md) | Hunyuan3D, TRELLIS, Tripo, the model kit, limits |

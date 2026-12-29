@@ -24,3 +24,34 @@ Branch `reyansh-ai-studio`. This extends the movie studio in `movie/`; nothing e
 ## Contract
 
 `src/contracts.ts` and `src/media.ts` are shared. Only the main agent changes them, `src/db.ts`, `src/orchestrator.ts`, `src/routes.ts` and `src/agents/index.ts`.
+
+## State
+
+Words used: **tested** = built, tested and used for a real film or page here. **Built, not tried** = tested only against a stand-in. **Partial**, **planned** as they say.
+
+| Part of the brief | State | What is there, what is missing |
+|---|---|---|
+| Skill with 23 references, templates, scripts | tested | `.claude/skills/reyansh-ai-media-studio` |
+| Specialists as capabilities | tested | 52 roles; the Studio team page shows which are partial (15) or planned (7) |
+| Orchestration, queue, recovery, events, dead letters | tested | with and without RabbitMQ |
+| Autonomy levels, limits, bounded repair | tested | the repair loop ran in tests; no real film has needed one yet |
+| Media router | tested | Claude, with rules as fallback |
+| 3D films | tested | models from the built-in kit |
+| Explainers and advertisements | tested | product shots were drawings, not AI video |
+| 2D stories | partial | pictures move as a whole; no jointed characters. No film of this kind has been made |
+| Realistic AI video | needs a model or a key | adapters for Wan 2.2 in ComfyUI, Runway and Gemini: built, not tried |
+| Image to 3D | needs a model or a key | Hunyuan3D, TRELLIS, Tripo: built, not tried |
+| Video to 3D | planned | |
+| Character and place library | tested | reuse in a new film |
+| Effects | tested in the motion engine | 3D films have water, particles and fog |
+| Voices, music, effects, subtitles | tested | |
+| Lip-sync, dubbing, voice cloning, AI music | planned | cloning needs the speaker's consent first |
+| Editor | partial | cut, reorder, fades, volumes, subtitles, 3 shapes, versions, undo. No free tracks, keyframes or grading |
+| Quality checks | tested | measured by code; no model judges the pictures |
+| Memory | tested | per film; between films only numbers about tools |
+| GPU sharing | tested | with a test probe; no heavy model has run |
+| Dashboard | tested | films, new production, library, team, agents, providers, memory; per film: tasks and graph, assets, preview, video, editor, log |
+| Publishing, analytics of AI films | planned | needs a YouTube sign-in and your permission for each upload |
+| Accounts, organisations, roles | planned | needs a decision about hosting |
+| S3 storage, OpenTelemetry, WebSockets | planned | files on disk, JSON logs, and polling are used |
+| NestJS | decided against | see above |

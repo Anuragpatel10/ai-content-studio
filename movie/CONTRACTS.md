@@ -27,7 +27,7 @@ Run: `blender -b --factory-startup --python-exit-code 1 --python X.py -- request
   Artifact `{_id,kind:"script|storyboard|character|environment|image|model|animation|scene|movie|audio|subtitles|video|report",name,version,file,url,approved,provider,procedural,label,meta,createdAt,taskId}` (`label` is the honest one-line origin, always show it)
 - `GET /:id/logs?after=` → `{logs:[{_id,at,level,agentId,taskId,message}]}`
 - `POST /:id/start|pause|resume|cancel`; `POST /:id/tasks/:taskId/retry` body `{force?}` (force = redo a completed or approved result; the server answers 409 with a reason when force is needed); `POST /:id/tasks/:taskId/cancel`
-- `POST /:id/approvals/:approvalId` body `{approve:bool, note?}`; `PATCH /:id` body `{auto?,title?}`
+- `POST /:id/approvals/:approvalId` body `{approve:bool, note?}`; `PATCH /:id` body `{auto?,title?,autonomy?,limits?}`
 - `GET /:id/movie` → Movie JSON (404 until the timeline exists)
 
 ## Universal studio (branch `reyansh-ai-studio`)
@@ -42,7 +42,7 @@ Types are in `src/media.ts`.
 ### Video providers (`src/providers/video.ts`)
 - `VideoProvider { id, name, label, procedural, local, capabilities: { textToVideo, imageToVideo, seconds: [min, max], sizes }, needs: string, usesGpu(), status(), estimate(r): { usd, credits }, generate(r, hooks): Promise<{ file, sec, meta }> }`
 - `VideoRequest { prompt, image?: path, seconds, width, height, fps, seed, to: path }`; `hooks` as in `image.ts`.
-- `videoProvider(limits): Promise<VideoProvider | null>` returns the one to use now, never a paid one when its limit is 0; null means the agent makes a labelled still instead.
+- `videoProvider(limits): Promise<VideoProvider | null>` returns the one to use now, never a paid one unless it is named in the settings and its limit allows it. Null means the agent makes a labelled still instead. A named provider that cannot be used throws; it is never replaced silently. Providers report their own cost through `hooks.cost`.
 - `src/providers/registry.ts`: `providerList(): Promise<ProviderInfo[]>` for every category; `ProviderInfo { category, id, name, capabilities: string[], ready, note, needs, cost, paid, local, verified: 'run' | 'fake-server' | 'never' }`.
 
 ### HTTP additions (all under `/api/movies`)
@@ -54,4 +54,4 @@ Types are in `src/media.ts`.
 - `GET /:id` adds `repairs: [{ at, check, problem, taskId, title, result: 'working' | 'fixed' | 'not-fixed' | 'gave-up' }]`.
 - `GET /library` → `{ items: [{ _id, kind: 'character' | 'environment', name, version, source: { title }, url, preview, label, procedural, createdAt }] }`; `POST /library { projectId, id }` (cast or place id); `DELETE /library/:id`. `POST /` takes `library: string[]`: items to reuse.
 - `GET /memory?projectId=` → `{ items: [{ _id, scope: 'project' | 'library', kind, key, value, uses, createdAt }] }`; `DELETE /memory/:id`.
-- `GET /:id/edit` → `{ film: { fps, width, height, scenes: [{ sceneId, title, duration, first, count }], subtitles }, edit: Edit, version: number, exports: [{ version, url, sec, createdAt }] }`; `PUT /:id/edit` with an `Edit` saves a new version; `POST /:id/edit/export` → 202, then a task `export` shows progress. Frames for scrubbing: `/movie-files/<slug>/renders/frames/f000000.png`.
+- `GET /:id/edit` → `{ film: { fps, width, height, scenes: [{ sceneId, title, duration, first, count }], subtitles }, edit: Edit, version: number, exports: [{ version, url, sec, notes, createdAt }] }`; `PUT /:id/edit` with an `Edit` saves a new version; `POST /:id/edit/export` → 202, then a task `export` shows progress. Replaced subtitle cues use the time of the original film. `notes` says what could not be done exactly. Frames for scrubbing: `/movie-files/<slug>/renders/frames/f000000.png`.

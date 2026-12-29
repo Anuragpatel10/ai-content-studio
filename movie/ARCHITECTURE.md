@@ -14,7 +14,7 @@ React dashboard ── /api/movies ──► routes.ts ──► Orchestrator �
 |---|---|
 | `movie/src/contracts.ts` | Shared schemas (zod): script, designs, shots, scenes, movie, task message. Used in Node and in the browser |
 | `movie/src/orchestrator.ts` | Productions, tasks, approvals, retries, recovery |
-| `movie/src/agents/` | The 16 agents |
+| `movie/src/agents/` | The 21 agents; `src/specialists.ts` maps the 52 roles of the team to them |
 | `movie/src/providers/` | Claude, images, image-to-3D, voices |
 | `movie/src/queue.ts`, `gpu.ts` | Queues, GPU lock |
 | `movie/src/cinematography.ts` | Camera positions from shot type, movement and subject |

@@ -2,7 +2,7 @@
 
 Settings go in `server/.env`; the server, the CLI and extra workers all read it. Restart after a change. **3D movies > Agents** shows what is ready.
 
-**Tested only against fake servers that follow the real protocols: ComfyUI, Hunyuan3D, TRELLIS and Tripo.** None of them has been run for real with this studio yet.
+**Tested only against fake servers that follow the real protocols: ComfyUI (pictures and video), Hunyuan3D, TRELLIS, Tripo, Runway and Gemini.** None of them has been run for real with this studio yet.
 
 ## Which provider is used
 
@@ -11,9 +11,10 @@ Settings go in `server/.env`; the server, the CLI and extra workers all read it.
 | `MOVIE_IMAGE_PROVIDER` | ComfyUI if it runs, then Claude, then the colour card | `comfyui`, `claude`, `card` |
 | `MOVIE_MODEL3D_PROVIDER` | Hunyuan3D if it runs, then TRELLIS, then the kit | `hunyuan3d`, `trellis`, `tripo`, `procedural` |
 | `MOVIE_VOICE_PROVIDER` | (default `studio`) | `studio`, `command`, `none` |
+| `MOVIE_VIDEO_PROVIDER` | ComfyUI if it has the video model, else none | `comfyui`, `runway`, `gemini`, `none` |
 | `MOVIE_LLM` | (default `claude`) | `claude`, `off` |
 
-A provider you name is never replaced by another one; if it is not ready, the task fails and says why. `auto` never picks Tripo, because it costs money.
+A provider you name is never replaced by another one; if it is not ready, the task fails and says why. `auto` never picks Tripo, Runway or Gemini, because they cost money.
 
 Only characters go through image-to-3D. Sets and props are always built in Blender. An image-to-3D model refuses colour cards as input.
 
@@ -73,6 +74,45 @@ TRIPO_API_KEY=
 
 Uses the [v3 API](https://developers.tripo3d.com/en/docs/generation-image-to-model/standard) with several views. Your pictures are uploaded to Tripo, and every model costs credits, also when you redo one. The credits are added to the film. `TRIPO_MODEL` (default `v3.5-20261108`) and `TRIPO_URL` can be changed.
 
+## Video clips
+
+Without a video provider, the film uses a labelled still picture instead. Every clip is decoded completely before it is accepted. A clip keeps the size and frame rate of its model.
+
+### In ComfyUI (free)
+
+Uses [Wan 2.2 5B](https://docs.comfy.org/tutorials/video/wan/wan2_2), from text or from a first picture: up to 5 seconds, 1280 x 704, 24 frames a second. Its guide says it should fit in 8 GB of video memory, because ComfyUI moves parts to normal memory. It has not been tried on this computer. The files are about 17 GB together, so a computer with little normal memory may be too slow or run out. Update ComfyUI, then download:
+
+| File | Folder in `ComfyUI/models` |
+|---|---|
+| [`wan2.2_ti2v_5B_fp16.safetensors`](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors) | `diffusion_models` |
+| [`wan2.2_vae.safetensors`](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/blob/main/split_files/vae/wan2.2_vae.safetensors) | `vae` |
+| [`umt5_xxl_fp8_e4m3fn_scaled.safetensors`](https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/blob/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors) | `text_encoders` |
+
+| Setting | Default |
+|---|---|
+| `COMFYUI_VIDEO_MODEL`, `COMFYUI_VIDEO_TEXT_ENCODER`, `COMFYUI_VIDEO_VAE` | the files above |
+| `COMFYUI_VIDEO_STEPS` | 20 |
+| `COMFYUI_VIDEO_VRAM_GB` | 6 (free memory to wait for) |
+
+`COMFYUI_URL`, `COMFYUI_REMOTE` and `COMFYUI_POLL_MS` are shared with pictures. If a node or file is missing, the provider's note names it. Your own `video-text.json` and `video-image.json` in `COMFYUI_WORKFLOWS` replace the built-in ones. Placeholders: `{{model}} {{text_encoder}} {{vae}} {{prompt}} {{image}} {{width}} {{height}} {{length}} {{steps}} {{seed}}`.
+
+### Runway and Gemini (paid clouds)
+
+Three things are needed: the name in `MOVIE_VIDEO_PROVIDER`, the key, and a limit on the film that allows the clip. The limits start at 0, so nothing is spent until you raise them. If one of the three is missing, the task fails and says which. Your descriptions and pictures are sent to the company.
+
+| | Runway | Gemini |
+|---|---|---|
+| Name and key | `runway`, `RUNWAYML_API_SECRET` | `gemini`, `GEMINI_API_KEY` (a project with billing) |
+| Model | `gen4.5`, 2 to 10 seconds | `gemini-omni-1.2-flash`, 3 to 15 seconds, with sound and an invisible SynthID mark |
+| Price, read on 2026-12-29 | 12 credits a second; Runway sells a credit for $0.01 ([prices](https://docs.dev.runwayml.com/guides/pricing)) | about $0.07 a second at 720p ([prices](https://ai.google.dev/gemini-api/docs/pricing)) |
+| Limit that counts | credits | USD |
+
+`RUNWAY_MODEL` and `GEMINI_VIDEO_MODEL` can be changed, but a model whose price is not in `src/providers/video.ts` is refused. When a price changes, update it there. If Runway quotes more than expected, the clip is cancelled.
+
+If you cancel a clip, its full price is counted, because both companies may still charge it. A paid clip that is lost or damaged after it was made is not made again by itself. Google keeps the request and the clip for some time, by [its own rules](https://ai.google.dev/gemini-api/docs/interactions-overview).
+
+`RUNWAY_URL`, `GEMINI_URL` and `MOVIE_VIDEO_POLL_MS` (5000) rarely need a change.
+
 ## Voices
 
 - `studio`: Supertonic 3 on this computer, Hindi and English. Downloads 145 MB on first use. The narrator is Asha; characters get Neel, Mohan and Asha in turn.
@@ -103,4 +143,6 @@ Effects, ambience and music are made by code. There is no provider for them.
 
 - Images: implement `ImageProvider` in `src/providers/image.ts` and add it to `IMAGE_PROVIDERS`.
 - 3D: implement `ImageTo3DProvider` in `src/providers/model3d.ts` and add it to `MODEL_PROVIDERS`.
+- Video: implement `VideoProvider` in `src/providers/video.ts` and add it to `VIDEO_PROVIDERS`. `estimate()` must throw when the price is not known.
+- Add its facts to `src/providers/registry.ts`. Write `verified: 'run'` only after it has made something real.
 - Say truthfully in `usesGpu()` and `capabilities` or `multiView` what it does, and write the `label` people will read.
