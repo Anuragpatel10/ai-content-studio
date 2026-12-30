@@ -71,6 +71,7 @@ Speaking answers at once with status 202 and a job. Ask for the job until `open`
 | `GET /jobs/:id/audio?line=&scene=` | WAV |
 | `GET /jobs/:id/peaks?line=&scene=` | Numbers for drawing the sound |
 | `GET /jobs/:id/download?format=mp3&rate=48000&channels=1` | MP3 or WAV, 24, 44.1 or 48 kHz |
+| `GET /jobs/:id/subtitles?line=` | SRT file for the finished recording, or for one line. Exact when Word timing is installed, otherwise by length |
 | `DELETE /jobs/:id` | Deletes it with its files. A video keeps the recordings it uses |
 
 Music and effects: `GET /sounds`, `POST /sounds` (form with `file`, `name`, `kind`), `DELETE /sounds/:id`, `GET /sounds/:id/audio`.

@@ -51,6 +51,8 @@ test('scenes grow only when the voices do not fit, and lines never overlap', () 
   const same = fitVoices(film, [l('scene-1', 6.5)]); assert.ok(Math.abs(same.longer) < 0.01); assert.ok(same.scenes[0].duration >= 7.1);
   const more = fitVoices(film, [l('scene-1', 12), l('scene-2', 9), l('scene-2', 3)]); assert.ok(more.longer > 1); more.scenes.forEach((s) => SceneConfig.parse(s));
   more.placed.forEach((p, i) => { if (i) assert.ok(p.at >= more.placed[i - 1].at + more.placed[i - 1].sec); }); assert.equal(subtitlesOf(more.placed)[0].text, 'एक दो तीन');
+  const said = [['एक', 0.2, 0.5], ['दो', 0.5, 0.9], ['तीन', 0.9, 1.4]].map(([text, from, to]) => ({ text, from, to })) as { text: string; from: number; to: number }[];
+  assert.deepEqual(subtitlesOf([{ ...l('scene-1', 3), at: 10, words: said }]), [{ start: 10.1, end: 11.8, text: 'एक दो तीन' }]); assert.deepEqual(subtitlesOf([{ ...l('scene-1', 3), at: 10, words: said.slice(1) }]), [{ start: 10, end: 13.15, text: 'एक दो तीन' }], 'times for other words are not used');
 });
 test('frames add up over scenes of uneven length', () => { const m = { fps: 24 as const, scenes: [{ duration: 3.33 }, { duration: 2.01 }, { duration: 1.17 }] as any }; const f = sceneFrames(m); assert.equal(f.reduce((a, x) => a + x.count, 0), frameCount(m)); assert.equal(f[1].first, f[0].count); });
 test('a scene file with a gap, an unknown actor or a wrong length is refused', () => {

@@ -6,6 +6,7 @@ import type { Cue, EnvironmentDesign, Script } from '../contracts.ts';
 import { inspectGlb } from '../glb.ts';
 import { checkScene, onStage } from '../render.ts';
 import { inside, refOf } from '../storage.ts';
+import { cues } from '../../../server/src/engines/speech/timing.js';
 import { action, MIN, Ref } from './base.ts';
 import type { Agent } from './base.ts';
 import { heightsOf } from './story.ts';
@@ -79,7 +80,7 @@ export const sceneBuilder: Agent = {
   },
 };
 
-export interface Line { sceneId: string; index: number; speaker: string; text: string; file: string | null; sec: number }
+export interface Line { sceneId: string; index: number; speaker: string; text: string; file: string | null; sec: number; /** When each word is spoken, when that is known. */ words?: { text: string; from: number; to: number }[] }
 export interface Placed extends Line { at: number }
 const LEAD = 0.35; const GAP = 0.25;
 /** Give each scene the time its voices need. Time is moved between scenes first; the film only gets longer when that is not enough. */
@@ -123,6 +124,8 @@ export function splitLine(text: string, max = 44): string[] {
 export function subtitlesOf(placed: Placed[], max = 44): Cue[] {
   return placed.flatMap((l) => {
     const parts = splitLine(l.text, max);
+    const spoken = l.words && cues(parts, { by: 'sound', words: l.words }, l.sec);
+    if (spoken) return spoken.map((c) => ({ start: r3(l.at + c.from), end: r3(l.at + c.to), text: c.text }));
     const sum = parts.reduce((a, p) => a + [...p].length, 0) || 1; let t = l.at;
     return parts.map((text) => { const start = t; t += ([...text].length / sum) * l.sec; return { start: r3(start), end: r3(t + (text === parts.at(-1) ? 0.15 : 0)), text }; });
   });

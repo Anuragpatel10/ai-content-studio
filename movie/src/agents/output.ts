@@ -10,6 +10,7 @@ import type { CharacterDesign, Movie, Script } from '../contracts.ts';
 import { RenderJob } from '../db.ts';
 import { onScreen } from '../cinematography.ts';
 import type { MotionFilm, MotionScript } from '../media.ts';
+import { timing } from '../../../server/src/engines/speech/timing.js';
 import { ffmpeg, probe } from '../ffmpeg.ts';
 import { inspectGlb } from '../glb.ts';
 import { voiceProvider } from '../providers/voice.ts';
@@ -23,7 +24,7 @@ import type { Line, Placed } from './staging.ts';
 import { used } from '../trace.ts';
 
 const Nothing = z.object({}).passthrough();
-const LineOut = z.object({ sceneId: z.string(), index: z.number(), speaker: z.string(), text: z.string(), file: z.string().nullable(), sec: z.number() });
+const LineOut = z.object({ sceneId: z.string(), index: z.number(), speaker: z.string(), text: z.string(), file: z.string().nullable(), sec: z.number(), words: z.array(z.object({ text: z.string(), from: z.number(), to: z.number() })).optional() });
 /** The voices of the brief. Without one the narrator is Asha, and characters get the other voices in turn. */
 export const castVoices = (s: Pick<Script, 'cast'>, b: Brief | null = null) => Object.fromEntries([['narrator', b?.narrator ?? 'Asha'], ...s.cast.map((c, i) => [c.id, b?.characters.find((x) => x.id === c.id)?.voice ?? ['Neel', 'Mohan', 'Asha'][i % 3]])]) as Record<string, string>;
 
@@ -37,7 +38,7 @@ export const audio: Agent = {
       async run(_, ctx) {
         const from = ctx.dep<{ script: Script | MotionScript }>('script').script;
         const script: Pick<Script, 'cast'> & { scenes: { id: string; lines: { speaker: string; text: string }[] }[] } = 'cast' in from ? from : { cast: [], scenes: from.scenes.map((x) => ({ id: x.id, lines: [{ speaker: 'narrator', text: x.narration }] })) };
-        const p = voiceProvider(ctx.project.voice); const strangers = new Set<string>(); const cast = await castBrief(ctx.project); const who = castVoices(script, cast); const lines: Line[] = [];
+        const p = voiceProvider(ctx.project.voice); const strangers = new Set<string>(); const cast = await castBrief(ctx.project); const who = castVoices(script, cast); const lines: Line[] = []; let found = 0;
         const all = script.scenes.flatMap((s) => s.lines.filter((l) => l.text.trim()).map((l, index) => ({ ...l, sceneId: s.id, index })));
         if (p.id === 'none') ctx.log('Voices are turned off: the film gets subtitles only.', 'warn');
         for (const [i, l] of all.entries()) {
@@ -49,9 +50,11 @@ export const audio: Agent = {
           const by = await p.speak({ text: l.text, voice: who[l.speaker], speaker, character: cast?.characters.find((c) => c.id === l.speaker)?.record, to, signal: ctx.signal });
           if (by && !by.known && !strangers.has(speaker)) { strangers.add(speaker); ctx.log(`${speaker} has no voice in the AI Voice Studio yet, so the narrator speaks these lines`, 'warn'); }
           const { sec } = await readWav(to);
+          const timed = await timing(to, l.text, { rules: by?.rules ?? [], signal: ctx.signal }); if (timed.by === 'sound') found++;
           const a = await ctx.save({ kind: 'audio', name: `${l.sceneId}-line-${l.index + 1}`, folder: 'audio', ext: 'wav', from: to, provider: p.id, label: p.label, meta: { role: 'voice', speaker: l.speaker, voice: by?.voice ?? who[l.speaker], text: l.text, sec } });
-          lines.push({ sceneId: l.sceneId, index: l.index, speaker: l.speaker, text: l.text, file: a.file, sec });
+          lines.push({ sceneId: l.sceneId, index: l.index, speaker: l.speaker, text: l.text, file: a.file, sec, ...(timed.by === 'sound' ? { words: timed.words } : {}) });
         }
+        if (found) ctx.log(`Found when each word is spoken in ${found} of ${all.length} lines, for the subtitles`);
         return { lines, provider: p.id };
       },
     }),

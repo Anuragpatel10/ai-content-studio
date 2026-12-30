@@ -74,6 +74,7 @@ function Engines({ s }) {
   const j = s.job;
   const w = s.writer;
   const vo = s.voice;
+  const t = s.timing;
   const r = s.renderer ?? {};
   const [act, busy] = useAct();
   const a = s.artist;
@@ -91,6 +92,9 @@ function Engines({ s }) {
         {row('Voice', { ready: 'Asha, Mohan, Neel · Hindi and English · Supertonic 3', missing: `Downloads once, on first use · ${vo.mb} MB`, downloading: `Downloading · ${vo.pct}%`, error: vo.error }[vo.state] ?? 'Silent recordings for tests', 'Voice',
           { ready: 'ready', downloading: 'working', error: 'failed' }[vo.state] ?? 'review', { missing: 'Not downloaded', error: 'Failed', downloading: 'Downloading', demo: 'Silent' }[vo.state],
           ['missing', 'error'].includes(vo.state) && <Btn disabled={busy} onClick={() => act('/system/voices', {})}>{vo.state === 'error' ? 'Try again' : 'Download now'}</Btn>)}
+        {t && row('Word timing', { ready: 'Captions and subtitles follow the voice, word by word', missing: `Optional, ${t.mb} MB. Without it, captions share the time by their length`, downloading: `Downloading · ${t.pct}%`, error: t.error }[t.state] ?? 'Not used with silent recordings', '',
+          { ready: 'ready', downloading: 'working', error: 'failed' }[t.state] ?? 'review', { missing: 'Not downloaded', error: 'Failed', downloading: 'Downloading', demo: 'Off' }[t.state],
+          ['missing', 'error'].includes(t.state) && <Btn disabled={busy} onClick={() => act('/system/timing', {})}>{t.state === 'error' ? 'Try again' : 'Download'}</Btn>)}
         {row('Captions', 'Your narration, drawn on the video', '', r.state === 'ready' ? 'ready' : 'review', r.state === 'ready' ? undefined : 'Not available')}
         {row('Video file', r.state === 'ready' ? `${r.name} · MP4` : 'Run "npm install" in the project folder', 'Render', r.state === 'ready' ? 'ready' : 'review', r.state === 'ready' ? undefined : 'Not installed')}
       </div>

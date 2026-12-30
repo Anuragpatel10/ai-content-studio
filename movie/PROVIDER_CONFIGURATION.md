@@ -129,6 +129,8 @@ If you cancel a clip, its full price is counted, because both companies may stil
   ```
 - `none`: subtitles only.
 
+With **System > Engines > Word timing** installed, each recorded line also keeps when its words are spoken (`words` in the output of `record-voices`), and subtitles use it. Old films and lines without it share the time by length. `TIMING_MODEL_DIR` and `TIMING_DIR` move the model and its saved answers.
+
 Effects, ambience and music are made by code. There is no provider for them.
 
 ## Other settings

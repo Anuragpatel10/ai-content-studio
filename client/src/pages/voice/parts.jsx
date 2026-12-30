@@ -72,7 +72,7 @@ export function Download({ job, q = '' }) {
   const href = `/api${VS}/jobs/${job._id}/download?${new URLSearchParams(f)}${q.replace('?', '&')}`;
   return <><Btn onClick={() => setOpen(true)}>Download</Btn>{open && <Modal title="Download the sound" onClose={() => setOpen(false)}>
     <div className="grid" style={{ '--n': 3 }}><Field label="Format"><Select value={f.format} onChange={set('format')} options={[['mp3', 'MP3, small'], ['wav', 'WAV, best quality']]} /></Field><Field label="Sample rate"><Select value={f.rate} onChange={set('rate')} options={[[48000, '48 kHz, for video'], [44100, '44.1 kHz'], [24000, '24 kHz']]} /></Field><Field label="Channels"><Select value={f.channels} onChange={set('channels')} options={[[1, 'Mono'], [2, 'Stereo']]} /></Field></div>
-    <div className="row"><a className="btn primary" href={href} onClick={() => setOpen(false)}>Download</a></div>
+    <div className="row wrap"><a className="btn primary" href={href} onClick={() => setOpen(false)}>Download</a><a className="btn" href={`/api${VS}/jobs/${job._id}/subtitles${q}`} onClick={() => setOpen(false)}>Subtitles (SRT)</a></div>
   </Modal>}</>;
 }
 

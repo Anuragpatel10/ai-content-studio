@@ -42,7 +42,7 @@ The roadmap asks for these, and the code has them: a task graph in MongoDB with 
 
 | Id | Task | Status | Needs |
 |---|---|---|---|
-| P2-1 | Audio intelligence: timing, sounds and mouth shapes from a recording, for all three parts | ⬜ | – |
+| P2-1 | Audio intelligence: timing, sounds and mouth shapes from a recording, for all three parts. Needs the optional 48 MB model under System > Engines; the mouth shapes are for P2-2 and nothing shows them yet | ✅ | – |
 | P2-2 | Lip-sync and faces in 3D films | ⬜ | P2-1 |
 | P2-3 | Image-to-3D with a real model, and quality limits for it | 🔑 | P0-5, P0-6 |
 | P2-4 | Consistency score for characters in pictures and clips | ⬜ | P1-2 |

@@ -12,6 +12,8 @@ process.env.AUDIO_DIR = path.join(tmp, 'audio');
 // Backups copy these: never the real ones.
 for (const [k, d] of Object.entries({ MOVIE_PROJECTS_DIR: 'projects', MOVIE_LIBRARY_DIR: 'library', VOICE_STUDIO_DIR: 'studio', VOICE_SAMPLES_DIR: 'samples' })) process.env[k] = path.join(tmp, d);
 process.env.VOICE_MODELS_DIR = path.join(tmp, 'speech'); // no speech model, also where the real one is installed
+process.env.TIMING_MODEL_DIR = path.join(tmp, 'timing-model'); // empty: captions share the time by their length
+process.env.TIMING_DIR = path.join(tmp, 'timing');
 process.env.VOICE_ENGINE = 'silent';
 process.env.RENDERS_DIR = path.join(tmp, 'renders');
 process.env.RENDER_SIZE = '144'; // tiny, but really encoded

@@ -9,7 +9,7 @@ import { usual } from '../../../server/src/features/voice-studio/service.js';
 import { config } from '../config.ts';
 import { FatalError } from '../errors.ts';
 
-export interface VoiceProvider { id: string; name: string; label: string; status(): Promise<{ ready: boolean; note: string }>; speak(r: { text: string; voice: string; /** The name in the script. */ speaker: string; /** Its record under Characters. */ character?: string | null; to: string; signal: AbortSignal }): Promise<void | { /** The name of the voice that spoke. */ voice: string; /** False when the narrator speaks for a character without a voice of its own. */ known: boolean }> }
+export interface VoiceProvider { id: string; name: string; label: string; status(): Promise<{ ready: boolean; note: string }>; speak(r: { text: string; voice: string; /** The name in the script. */ speaker: string; /** Its record under Characters. */ character?: string | null; to: string; signal: AbortSignal }): Promise<void | { /** The name of the voice that spoke. */ voice: string; /** False when the narrator speaks for a character without a voice of its own. */ known: boolean; /** Pronunciations that were used. */ rules?: { word: string; say: string }[] }> }
 /** What a film can choose. Null means the one from the settings file. */
 export const FILM_VOICES = ['studio', 'ai-voice'] as const;
 export type FilmVoice = (typeof FILM_VOICES)[number];

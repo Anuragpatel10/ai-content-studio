@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { ROOT, UPLOADS } from '../core/lib.js';
-import { lineOf, recorded, track } from './voice.js';
+import { cues, timing } from './speech/timing.js';
+import { AUDIO, lineOf, recorded, track } from './voice.js';
 
 const require = createRequire(import.meta.url);
 const FFMPEG = process.env.FFMPEG_BIN || require('ffmpeg-static');
@@ -37,10 +38,12 @@ function ffmpeg(args, { cwd, signal, onSec }) {
 /** Delete a finished file that is no longer wanted. */
 export const removeRender = (file) => fsp.unlink(path.join(RENDERS, path.basename(file))).catch(() => {});
 
-/** Cut narration into short captions and give each its share of the spoken time. */
-export function captions(text, sec, max) {
+/** Captions without signs that the font cannot draw or that have a meaning in a caption file. */
+export const plain = (text) => text.replace(/[{}\\\p{Extended_Pictographic}\uFE0F]/gu, '');
+/** Cut narration into short captions. Each gets the time in which its words are spoken, or its share of the time when that is not known. */
+export function captions(text, sec, max, timed) {
   const parts = [];
-  for (const phrase of text.replace(/[{}\\\p{Extended_Pictographic}\uFE0F]/gu, '').split(/(?<=[।?!.,;:—])\s+|\n+/)) {
+  for (const phrase of plain(text).split(/(?<=[।?!.,;:—])\s+|\n+/)) {
     const len = [...phrase].length;
     const even = len / Math.ceil(len / max); // lines of similar length, so no word is left alone
     let line = '';
@@ -52,6 +55,8 @@ export function captions(text, sec, max) {
   // Join neighbours that fit together, so single words do not flash by.
   const out = [];
   for (const p of parts) { if (out.length && [...out.at(-1)].length + [...p].length + 1 <= max) out[out.length - 1] += ` ${p}`; else out.push(p); }
+  const spoken = cues(out, timed, sec);
+  if (spoken) return spoken;
   const total = out.reduce((a, p) => a + [...p].length, 0) || 1;
   let at = 0;
   return out.map((t) => { const from = at; at += ([...t].length / total) * sec; return { text: t, from, to: at }; });
@@ -110,7 +115,8 @@ export async function render(video, words, { name, signal, pause, onProgress }) 
       const voice = await recorded(lineOf(s), words);
       const chain = [`scale=${w * 2}:${h * 2}:force_original_aspect_ratio=increase`, `crop=${w * 2}:${h * 2}`, 'setsar=1', move(i, frames, dim)];
       if (video.setup?.captions !== 'Off' && s.narration.trim()) {
-        const list = captions(s.narration, Math.min(s.durationSec, voice?.sec ?? s.durationSec), vertical ? 28 : 56);
+        const timed = voice && await timing(path.join(AUDIO, path.basename(voice.url)), plain(s.narration), { rules: words, signal });
+        const list = captions(s.narration, Math.min(s.durationSec, voice?.sec ?? s.durationSec), vertical ? 28 : 56, timed);
         await fsp.writeFile(path.join(dir, `${i}.ass`), ass(list, dim, vertical));
         chain.push(`ass=${i}.ass:fontsdir=.`);
       }

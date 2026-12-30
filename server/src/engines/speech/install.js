@@ -25,7 +25,7 @@ const TOTAL = FILES.reduce((a, [, n]) => a + n, 0);
 const states = new Map(); // model id -> { running, step, pct, error, stop }
 export function installState(id) { const s = states.get(id); return s ? { running: s.running, step: s.step, pct: s.pct, error: s.error } : { running: false }; }
 
-function run(bin, args, { signal, env }) {
+export function runTool(bin, args, { signal, env }) {
   return new Promise((ok, no) => {
     const c = spawn(bin, args, { signal, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = '';
     const keep = (d) => { out = (out + d).slice(-3000); };
@@ -35,7 +35,7 @@ function run(bin, args, { signal, env }) {
 }
 
 /** Download into `to`. It continues a part that is already there, and gives up when nothing arrives for a minute. */
-async function download(url, to, { size, sha, signal, onBytes }) {
+export async function fetchFile(url, to, { size, sha, signal, onBytes }) {
   const part = `${to}.part`; await fsp.mkdir(path.dirname(to), { recursive: true });
   for (let n = 1; ; n++) {
     const have = (await fsp.stat(part).catch(() => null))?.size ?? 0;
@@ -72,26 +72,26 @@ async function voxcpm(say, signal) {
     const uv = path.join(TOOLS, 'bin', 'uv');
     if (!fs.existsSync(uv)) {
       say('Getting the Python installer', 1);
-      const wheel = path.join(TOOLS, 'uv.whl'); await download(UV.url, wheel, { sha: UV.sha, signal });
-      await run('python3', ['-I', '-c', 'import sys,zipfile,os\nz=zipfile.ZipFile(sys.argv[1]);n=next(x for x in z.namelist() if x.endswith("/scripts/uv"))\nos.makedirs(os.path.dirname(sys.argv[2]),exist_ok=True)\nopen(sys.argv[2],"wb").write(z.read(n));os.chmod(sys.argv[2],0o755)', wheel, uv], { signal });
+      const wheel = path.join(TOOLS, 'uv.whl'); await fetchFile(UV.url, wheel, { sha: UV.sha, signal });
+      await runTool('python3', ['-I', '-c', 'import sys,zipfile,os\nz=zipfile.ZipFile(sys.argv[1]);n=next(x for x in z.namelist() if x.endswith("/scripts/uv"))\nos.makedirs(os.path.dirname(sys.argv[2]),exist_ok=True)\nopen(sys.argv[2],"wb").write(z.read(n));os.chmod(sys.argv[2],0o755)', wheel, uv], { signal });
       await fsp.rm(wheel, { force: true });
     }
     say('Installing Python', 2);
-    if (!fs.existsSync(PYTHON())) await run(uv, ['venv', '--python', '3.12', '--managed-python', '--clear', path.join(TOOLS, 'env')], { signal, env });
+    if (!fs.existsSync(PYTHON())) await runTool(uv, ['venv', '--python', '3.12', '--managed-python', '--clear', path.join(TOOLS, 'env')], { signal, env });
     say('Installing PyTorch and the speech library, about 3 GB. There is no exact progress for this step', 3);
     // Every package, also the indirect ones, is in the list, so nothing else is looked up.
     for (let n = 1; ; n++) {
-      try { await run(uv, ['pip', 'install', '--python', PYTHON(), '--no-deps', '--index-strategy', 'unsafe-best-match', '--extra-index-url', 'https://download.pytorch.org/whl/cu128', '-r', list], { signal, env }); break; } catch (e) { if (signal.aborted || n >= 5) throw e; }
+      try { await runTool(uv, ['pip', 'install', '--python', PYTHON(), '--no-deps', '--index-strategy', 'unsafe-best-match', '--extra-index-url', 'https://download.pytorch.org/whl/cu128', '-r', list], { signal, env }); break; } catch (e) { if (signal.aborted || n >= 5) throw e; }
     }
     say('Checking the speech library', 24);
-    await run(PYTHON(), ['-I', '-c', 'import torch, voxcpm.model.voxcpm2'], { signal, env });
+    await runTool(PYTHON(), ['-I', '-c', 'import torch, voxcpm.model.voxcpm2'], { signal, env });
     await fsp.writeFile(mark, want);
   }
   let done = 0;
   for (const [name, size, sha] of FILES) {
     const to = path.join(MODEL_DIR, name);
     if ((await fsp.stat(to).catch(() => null))?.size !== size) {
-      await download(`${REPO}/${name}`, to, { size, sha, signal, onBytes: (got) => say(`Downloading the model: ${((done + got) / 1e9).toFixed(1)} of ${(TOTAL / 1e9).toFixed(1)} GB`, 25 + Math.floor(((done + got) / TOTAL) * 74)) });
+      await fetchFile(`${REPO}/${name}`, to, { size, sha, signal, onBytes: (got) => say(`Downloading the model: ${((done + got) / 1e9).toFixed(1)} of ${(TOTAL / 1e9).toFixed(1)} GB`, 25 + Math.floor(((done + got) / TOTAL) * 74)) });
     }
     done += size;
   }

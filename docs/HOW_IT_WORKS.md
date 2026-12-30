@@ -212,9 +212,24 @@ A scene can also use a recording from the AI Voice Studio. It is used only while
 ### Renderer: `render.js`
 
 1. Each scene becomes a clip: the picture with one of four slow moves.
-2. Captions are drawn in Noto Sans Devanagari.
+2. Captions are drawn in Noto Sans Devanagari. Their times come from `speech/timing.js`.
 3. The clips are joined, and the voice track is brought to −15 LUFS.
 4. The result is H.264 at 30 frames a second with AAC sound. The short side is 1080 pixels, or 720 with `RENDER_SIZE`.
+
+### Word timing: `speech/timing.js`
+
+It finds when each word of a recording is spoken, with its sounds and the shape of the mouth. The words are known, so nothing is guessed from the sound alone.
+
+1. The text becomes spoken words, as for the voices: "20" is "बीस". `speech/sounds.js` turns Hindi letters into sounds; English comes from the model's dictionary.
+2. A small model (`english_mfa` 3.1.0 of the Montreal Forced Aligner, through sherpa-onnx) finds these sounds in the recording. It runs on the processor in a process of its own, `speech/timing-engine.js`. Nothing leaves the computer.
+3. The answer is checked. When too many sounds are squeezed, or speech is left without words, it is thrown away.
+4. Times go back to the words as they are written, and are kept in `server/.data/timing`. That folder can be deleted.
+
+The model is optional (48 MB, **System > Engines > Word timing**) and is never downloaded without a click. Without it, or when the check fails, captions share the time by their length, as before. Videos use the times for captions, films for subtitles, and the AI Voice Studio for its subtitle file. Videos and films that are already finished do not change.
+
+Measured on 69 words in eight Hindi and English sentences, joined from single words so that the right times were known: a word start was wrong by 20 ms in the middle case and 350 ms at worst. By length it was 89 ms and 331 ms. On real recordings only the plausibility was checked. The check accepted the right text for all 39 film recordings and the wrong text for 6 of 39, so it is a safety net and no proof.
+
+The model is by the Montreal Forced Aligner project, under the [CC BY 4.0 licence](https://creativecommons.org/licenses/by/4.0/). It was trained on English; Hindi sounds use the nearest ones it knows.
 
 ### YouTube: `youtube.js`
 
@@ -634,6 +649,7 @@ The seven skipped tests need a running RabbitMQ (`RABBITMQ_TEST_URL`). Tests use
 |---|---|
 | How scripts are written | [server/src/engines/writer.js](../server/src/engines/writer.js) |
 | How scene pictures are drawn | [server/src/engines/pictures.js](../server/src/engines/pictures.js) |
+| When words are spoken, sounds and mouth shapes | [server/src/engines/speech/timing.js](../server/src/engines/speech/timing.js), [sounds.js](../server/src/engines/speech/sounds.js) |
 | Captions, camera moves, video quality | [server/src/engines/render.js](../server/src/engines/render.js) |
 | Order and limits of background work | [server/src/worker.js](../server/src/worker.js) |
 | How Hindi numbers and words are read | [server/src/engines/hindi.js](../server/src/engines/hindi.js) |

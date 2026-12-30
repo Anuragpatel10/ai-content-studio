@@ -54,6 +54,6 @@ export async function speakForFilm({ speaker, character, text, to, signal }) {
   try { await save(to, wav(await decode(raw, { filters: lineFilters({ ...line, speed: speedOf(line) }, made.sec), signal }))); } finally { await fs.rm(raw, { force: true }); }
   // The studio's own process gives the memory back too. This is for films that are made in a worker of their own.
   clearTimeout(timer); timer = setTimeout(() => { const u = a.getResourceUsage(); if (u.running && !u.busy && Date.now() - u.usedAt >= IDLE) a.unloadModel().catch(() => {}); }, IDLE + 500); timer.unref();
-  return { voice: from.name, sec: made.sec, known: !unknown.length };
+  return { voice: from.name, sec: made.sec, known: !unknown.length, rules: s.pronunciation.map((x) => ({ word: String(x.word ?? ''), say: String(x.say ?? '') })) };
 }
 export const stopFilmVoices = async () => { clearTimeout(timer); if (adapter(MODEL).getResourceUsage().running) await adapter(MODEL).unloadModel(); };

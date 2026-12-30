@@ -90,6 +90,9 @@ test('a text becomes a WAV and an MP3, and the same work is not done twice', asy
   const wav = Buffer.from(await (await fetch(`${base}/jobs/${j._id}/audio`)).arrayBuffer()); assert.equal(wav.toString('latin1', 0, 4), 'RIFF'); assert.equal(wav.readUInt32LE(24), 48000);
   const mp3 = await fetch(`${base}/jobs/${j._id}/download?format=mp3`); assert.match(mp3.headers.get('content-type'), /mpeg/); assert.ok((await mp3.arrayBuffer()).byteLength > 1000);
   assert.equal((await call('GET', `/jobs/${j._id}/peaks`)).body.length, 300);
+  const sub = await fetch(`${base}/jobs/${j._id}/subtitles`); assert.equal(sub.status, 200); assert.match(sub.headers.get('content-disposition'), /\.srt/);
+  const cues = await sub.text(); assert.match(cues, /^1\n00:00:00,\d{3} --> 00:00:0\d,\d{3}\nनमस्ते दोस्तों,/); assert.match(cues, /25 दिसंबर/, 'as it is written, not as it is spoken');
+  assert.equal((await fetch(`${base}/jobs/${j._id}/subtitles?line=${'0'.repeat(24)}`)).status, 404);
   const n = spoken().length; await call('POST', '/speech', { text: 'नमस्ते दोस्तों, आज 25 दिसंबर है।', emotion: 'happy', intensity: 80, speed: 0.9 }); await work(); assert.equal(spoken().length, n, 'only the speed changed, so the model is not asked');
   assert.equal((await call('GET', '/jobs')).body.length, 2);
 });

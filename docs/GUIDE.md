@@ -71,6 +71,7 @@ npm start
 Then open <http://localhost:4000>.
 
 - The voices (145 MB) download once, the first time they are needed.
+- Optional: **System > Engines > Word timing** (48 MB) lets captions and subtitles follow the voice word by word. Without it they share the time by their length.
 - AI studio also needs a headless Chromium, and Blender for 3D films. See [movie/INSTALLATION.md](../movie/INSTALLATION.md).
 - **System > Engines** shows what is ready for **Videos**. **AI studio > Providers** shows the same for AI studio.
 
@@ -352,6 +353,7 @@ The choice also applies to AI studio. Where this guide says Claude writes or dra
 | A usage limit is reached | Wait, or switch the AI under **System > AI** |
 | "Claude Code is not installed" | Install it, or set `CLAUDE_BIN` in `server/.env` |
 | The voices do not download | Check the internet connection, then **System > Engines > Try again** |
+| Captions come too early or too late | Download **Word timing** under **System > Engines**, then produce the video again |
 | "Videos are paused" | **System** gives the reason: heat, disk space or battery |
 | "There was not enough video memory" | Close games and other programs that use the graphics card, then press **Continue** |
 | A video does not start | Open it: the page gives the reason when work is paused. Otherwise another video is being made first |
@@ -475,7 +477,8 @@ Daily ideas start only in the exact minute you set. If the app is off then, that
 | `server/uploads` | Pictures and voice samples | Yes |
 | `server/.data/audio` | Recorded lines | Yes |
 | `server/.data/renders` | Finished videos, newest version only | Yes |
-| `server/.data/voices` | The voice model; it downloads again if missing | No |
+| `server/.data/voices` | The voice model and the word timing model; they download again if missing (word timing with a click) | No |
+| `server/.data/timing` | When words are spoken; worked out again if missing | No |
 | `server/.data/voice-studio` | AI Voice Studio: voices, lines and finished recordings | Yes |
 | `server/.data/voice-models`, `.tools/voice` | Its speech model and Python; they can be installed again | No |
 | `server/backups` | The backups: one database file and one list of files each, and the contents in `files/` | |
@@ -566,6 +569,7 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 | How scripts are written | `SYSTEM` and `SCRIPT` in `server/src/engines/writer.js` |
 | How pictures are drawn | `SYSTEM` in `server/src/engines/pictures.js` |
 | Captions and camera moves | `server/src/engines/render.js` |
+| When words are spoken | `server/src/engines/speech/timing.js` |
 | Feelings and speaking styles | `server/src/engines/speech/delivery.js` |
 | Festival dates | `server/src/core/festivals.js`. Add new dates every year |
 | Stored fields | `server/src/core/models.js` |

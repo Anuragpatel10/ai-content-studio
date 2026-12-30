@@ -3,6 +3,7 @@ import { Channel, Job, Plan, Video, settings } from '../../core/models.js';
 import { holdReason, metrics } from '../../core/system.js';
 import { rendererStatus } from '../../engines/render.js';
 import { writerStatus } from '../../engines/ai.js';
+import { installTiming, timingStatus } from '../../engines/speech/timing.js';
 import { ensureVoices, voiceStatus } from '../../engines/voice.js';
 import { currentHold, describe } from '../../worker.js';
 import { orphans } from './backup.js';
@@ -39,11 +40,17 @@ export async function getSummary() {
 export async function getSystem() {
   const [s, waiting, job, files, writer, artist] = await Promise.all([settings(), Job.countDocuments({ kind: 'produce', status: 'waiting' }), Job.findOne({ kind: 'produce', status: 'running' }).populate('video', 'title art'), orphans(), writerStatus('writing'), writerStatus('pictures')]);
   return {
-    ...metrics(), writer, artist, voice: voiceStatus(), renderer: rendererStatus(), protection: s.protection, backup: s.backup, hold: holdReason(s.protection),
+    ...metrics(), writer, artist, voice: voiceStatus(), timing: timingStatus(), renderer: rendererStatus(), protection: s.protection, backup: s.backup, hold: holdReason(s.protection),
     job: job?.video ? { ...describe(job), video: job.video } : null,
     waiting,
     cleanup: { files: files.length, bytes: files.reduce((a, f) => a + f.bytes, 0) },
   };
+}
+
+/** Start the download of the model that finds each word in a recording. Only when somebody asks for it. */
+export function downloadTiming() {
+  installTiming();
+  return timingStatus();
 }
 
 /** Start the one-time voice download; the System page shows its progress. */

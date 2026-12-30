@@ -206,6 +206,18 @@ export async function soundOf(id, { line, scene } = {}) {
   return { file, name: name.replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '').trim().slice(0, 80) || 'voice' };
 }
 export const drawing = async (id, o) => peaks(await decode((await soundOf(id, o)).file, { rate: 8000 }), 300);
+/** Subtitles for a finished recording. Signs for the model, such as [sigh], are not shown. */
+export async function subtitles(id, o = {}) {
+  const { name } = await soundOf(id, o); const job = await VoiceJob.findById(id).lean(); const rules = (await settings()).pronunciation;
+  const [{ captions, plain }, { srt, timing }] = await Promise.all([import('../../engines/render.js'), import('../../engines/speech/timing.js')]);
+  const lines = job.lines.filter((l) => l.status === 'done' && l.file && (o.line ? String(l._id) === o.line : Number.isFinite(l.at))); const list = [];
+  for (const l of lines) {
+    const text = plain(l.text.replace(/\[[^\]\n]*\]/g, ' ')).trim(); const from = o.line ? 0 : l.at;
+    const timed = await timing(inside('takes', l.file), text, { rules });
+    list.push(...captions(text, l.sec, 42, timed).map((c) => ({ text: c.text, from: from + c.from, to: from + c.to })));
+  }
+  return { name: `${name}.srt`, text: srt(list) };
+}
 /** A copy in another format, in a temporary file that the caller deletes. */
 export async function download(id, o, { format, rate, channels }) {
   const { file, name } = await soundOf(id, o);

@@ -58,6 +58,10 @@ r.post('/jobs/:id/lines/:line/again', async (req, res) => res.status(202).json(a
 const which = (req) => ({ line: typeof req.query.line === 'string' ? req.query.line : undefined, scene: typeof req.query.scene === 'string' ? req.query.scene : undefined });
 r.get('/jobs/:id/audio', async (req, res) => play(res, (await jobs.soundOf(req.params.id, which(req))).file));
 r.get('/jobs/:id/peaks', async (req, res) => res.json(await jobs.drawing(req.params.id, which(req))));
+r.get('/jobs/:id/subtitles', async (req, res) => {
+  const line = which(req).line; const f = await jobs.subtitles(req.params.id, line ? { line } : {});
+  res.attachment(f.name).type('application/x-subrip; charset=utf-8').send(f.text);
+});
 r.get('/jobs/:id/download', async (req, res) => {
   const f = await jobs.download(req.params.id, which(req), req.query);
   res.download(f.file, f.name, { dotfiles: 'allow' }, () => f.done());
