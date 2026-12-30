@@ -69,7 +69,7 @@ Then open <http://localhost:4000>.
 - You do not have to install a database. The app downloads and runs its own.
 - The voices (145 MB) download once, the first time they are needed.
 - AI studio also needs a headless Chromium, and Blender for 3D films. See [movie/INSTALLATION.md](../movie/INSTALLATION.md).
-- **System > Engines** shows what is ready for **Videos**. **AI studio > Agents at work** shows the same for AI studio.
+- **System > Engines** shows what is ready for **Videos**. **AI studio > Providers** shows the same for AI studio.
 
 Keep the computer on and the app running while it works. If it stops, start it again: unfinished jobs continue.
 
@@ -211,7 +211,9 @@ With money and credits at 0, no paid service can run.
 
 **Library** keeps 3D characters and places, so that they look the same in every film. Choose one or more, then **Make a film with these**. Select a picture to turn the model around, read its description and see which films used it. Saving the same character again keeps the earlier version too.
 
-The other AI studio pages are **Studio team** and **Agents at work** (who does what), **Providers** (tools and their cost) and **Memory** (what the studio remembers; you can delete any of it).
+**Studio team** shows who is working now, what each agent does in the order of a film, and what the studio can and cannot do yet.
+
+The other AI studio pages are **Providers** (tools and their cost) and **Memory** (what the studio remembers; you can delete any of it).
 
 ## Planning
 

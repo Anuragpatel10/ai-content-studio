@@ -27,7 +27,7 @@ export const AUTONOMY = {
 };
 
 /** The pages of the AI studio. */
-export const Section = () => <Tabs items={[['/movies', 'Films'], ['/movies/library', 'Library'], ['/movies/team', 'Studio team'], ['/movies/agents', 'Agents at work'], ['/movies/providers', 'Providers'], ['/movies/memory', 'Memory']]} />;
+export const Section = () => <Tabs items={[['/movies', 'Films'], ['/movies/library', 'Library'], ['/movies/team', 'Studio team'], ['/movies/providers', 'Providers'], ['/movies/memory', 'Memory']]} />;
 export const Pill = ({ tone = 'wait', children }) => <span className="badge" style={{ '--t': `var(--${tone})` }}>{children}</span>;
 /** Text from the server that may be a sentence, a number, a list or an object. */
 export const words = (v) => (v == null || v === '' ? '' : Array.isArray(v) ? v.map(words).join(', ') : typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${nice(k)}: ${words(x)}`).join(', ') : String(v));

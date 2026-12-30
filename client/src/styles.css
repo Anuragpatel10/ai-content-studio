@@ -384,13 +384,12 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .asset video { width: 100%; max-height: 62dvh; border-radius: 9px; background: #000; }
 .zoom { max-width: 100%; max-height: 74dvh; margin: 0 auto; border-radius: 8px; }
 .origin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.asset details, .agent details { font-size: 12px; } summary { cursor: pointer; color: var(--muted); }
+.asset details { font-size: 12px; } summary { cursor: pointer; color: var(--muted); }
 .dots { list-style: disc; padding-left: 18px; margin: 7px 0; color: var(--muted); }
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; }
 .facts dt { color: var(--muted); } .facts dd { margin: 0; overflow-wrap: anywhere; }
 .swatches i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line); vertical-align: -2px; margin-right: 5px; }
 .script .line { margin-top: 5px; font-size: 14px; } .script .line b { color: var(--sec); margin-right: 5px; }
-.lane-name { width: 92px; }
 .json { margin: 6px 0 0; padding: 10px; max-height: 340px; overflow: auto; border-radius: 8px; border: 1px solid var(--line); background: var(--field); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .glb { display: grid; gap: 8px; }
 .glb-view { position: relative; height: min(420px, 56dvh); border: 1px solid var(--line); border-radius: 9px; background: radial-gradient(circle at 50% 35%, var(--btn), var(--field)); overflow: hidden; touch-action: none; }
@@ -432,7 +431,6 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 /* AI studio */
 .stage-strip { grid-template-columns: repeat(var(--n, 10), minmax(0, 1fr)); }
 .movie-mode { color: var(--sec); font-weight: 600; margin-top: -5px; }
-.person { display: grid; grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr); gap: 4px 14px; align-items: start; }
 .pills { gap: 6px; }
 .mem-key { overflow-wrap: anywhere; min-width: 0; }
 .film-pick { max-width: min(100%, 320px); }
@@ -474,6 +472,10 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .lib-pic { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--field); } .lib-pic:hover { border-color: var(--muted); } .lib-pic .art { border-radius: 0; } .lib-pic[data-kind='character'] img { object-fit: contain; }
 .lib-pic > span { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; background: #0b1020cc; color: #fff; font-size: 12px; }
 .lib-item.on { border-color: var(--sec); } .lib-item .btn.on { border-color: var(--sec); color: var(--sec); } .lib-item details { font-size: 12px; } .lib-item details li { padding: 4px 0; }
+.tm-list { border: 1px solid var(--line); border-radius: 9px; margin-top: 7px; overflow: hidden; } .tm-list > li + li { border-top: 1px solid var(--line); }
+.tm-row > summary { display: flex; align-items: center; gap: 12px; padding: 10px 12px; color: var(--text); list-style: none; } .tm-row > summary::-webkit-details-marker { display: none; } .tm-row > summary:hover { background: var(--hover); }
+.tm-row small { display: block; color: var(--muted); font-size: 12px; } .tm-row[open] > summary > svg { rotate: 180deg; } .tm-row svg { color: var(--muted); flex: none; } .tm-in { padding: 2px 12px 14px; }
+.tm-lane { width: 190px; flex: none; }
 /* editor */
 .edit-stage { max-height: none; }
 .tl { display: grid; grid-template-columns: 66px minmax(0, 1fr); }
@@ -503,7 +505,7 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .cue-out { grid-column: span 2; align-self: center; }
 @media (max-width: 820px) {
   .fm-voice { grid-template-columns: minmax(0, 1fr) auto; } .fm-voice > :first-child { grid-column: 1 / -1; } .tasks .t-group { padding: 0; } .tasks .t-group button { min-height: 46px; }
-  .person { grid-template-columns: minmax(0, 1fr) auto; } .person > :last-child { grid-column: 1 / -1; }
+  .tm-n { display: none; } .tm-lane { width: 120px; }
   .choices.three { grid-template-columns: minmax(0, 1fr); }
   .grid.limits > :last-child { grid-column: 1 / -1; }
   .tl { grid-template-columns: minmax(0, 1fr); } .tl-names { display: none; }

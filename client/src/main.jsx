@@ -15,7 +15,6 @@ import NewVideo from './pages/NewVideo.jsx';
 import Workspace from './pages/Workspace.jsx';
 import { Preview, Producing, Uploaded, Writing } from './pages/VideoStates.jsx';
 import Movies from './pages/movies/Movies.jsx';
-import Agents from './pages/movies/Agents.jsx';
 import Movie from './pages/movies/Movie.jsx';
 import NewProduction from './pages/movies/NewProduction.jsx';
 import Library from './pages/movies/Library.jsx';
@@ -49,7 +48,7 @@ const router = createBrowserRouter([{
     p('/videos/:id', <Navigate to="script" replace relative="path" />),
     p('/videos/:id/preview', <Preview />), p('/videos/:id/producing', <Producing />), p('/videos/:id/writing', <Writing />), p('/videos/:id/uploaded', <Uploaded />),
     p('/videos/:id/:tab', <Workspace />),
-    p('/movies', <Movies />), p('/movies/new', <NewProduction />), p('/movies/agents', <Agents />), p('/movies/library', <Library />),
+    p('/movies', <Movies />), p('/movies/new', <NewProduction />), p('/movies/agents', <Navigate to="/movies/team" replace />), p('/movies/library', <Library />),
     p('/movies/team', <Team />), p('/movies/providers', <Providers />), p('/movies/memory', <Memory />), p('/movies/:id', <Navigate to="overview" replace relative="path" />), p('/movies/:id/:tab', <Movie />),
     p('/series', <Series />), p('/characters', <Characters />), p('/characters/:id', <CharacterEditor />),
     p('/ideas', <Ideas />), p('/ideas/:tab', <Ideas />), p('/launch-plan', <LaunchPlan />), p('/overnight', <Overnight />),
