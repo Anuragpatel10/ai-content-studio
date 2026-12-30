@@ -14,6 +14,7 @@ export const typePic = (name) => TYPES.find(([t]) => t === name)?.[3];
 
 /** The same rabbit in every art style, so that only the style differs. */
 export const STYLES = ['Storybook', 'Gouache', '3D cartoon', 'Hand-drawn', 'Watercolour', 'Flat and simple'];
+export const NARRATORS = ['Asha · Hindi', 'Mohan · Hindi', 'Neel · Hindi'];
 export const stylePic = (name) => (STYLES.includes(name) ? pic(`style-${name.toLowerCase().replaceAll(' ', '-')}`) : undefined);
 
 /** Kinds of film in the AI studio. Realistic video has no example, because none has been made here yet. */

@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { two, useAct, useGet } from '../api.js';
 import { Art, Btn, Field, Input, Load, Modal, Page, Text } from '../ui.jsx';
 import { useSummary } from '../Shell.jsx';
-
-const need = (c) => (!c.connected ? ['Link YouTube', `/channels/${c._id}`] : c.review ? [`Review ${c.review} ${c.review === 1 ? 'draft' : 'drafts'}`, `/videos?status=review&channel=${c._id}`] : c.videos ? ['Nothing right now', `/channels/${c._id}`] : ['Make its first video', `/videos/new?channel=${c._id}`]);
+import { nextStep } from './Channels.jsx';
 
 function Brand({ s, onClose }) {
   const [f, setF] = useState({ ...s.brand, words: s.pronunciation });
@@ -35,7 +34,7 @@ export default function NetworkPage() {
           <div className="grid stats two-up" style={{ '--n': 5 }}>{[['Channels', s.channels.all, 'In this network'], ['On YouTube', s.channels.connected, 'Linked'], ['With a plan', s.channels.planned, 'Weekly plan'], ['Videos', s.counts.all, 'All formats'], ['Published', s.counts.published, 'Marked in the studio']].map(([k, x, sub]) => <div className="card stat" key={k}><p className="eyebrow" style={{ color: 'var(--muted)' }}>{k}</p><strong>{two(x)}</strong><small>{sub}</small></div>)}</div>
           <div className="split collapse" style={{ '--cols': 'minmax(0, 1fr) 380px' }}>
             <section className="card"><h2 style={{ marginBottom: 10 }}>What each channel needs</h2>
-              <Load q={channels}>{(list) => !list.length ? <div className="stack tight"><p className="muted">No channels yet.</p><div><Btn kind="primary" to="/channels?add">Add a channel</Btn></div></div> : <div className="list">{list.map((c) => { const [t, to] = need(c); return <div className="row" key={c._id}><Art art={c.art || c.cover} label={c.name} style={{ width: 64, height: 43, flex: 'none' }} /><Text title={c.name} sub={t} /><Btn kind="link" to={to}>Open</Btn></div>; })}</div>}</Load>
+              <Load q={channels}>{(list) => !list.length ? <div className="stack tight"><p className="muted">No channels yet.</p><div><Btn kind="primary" to="/channels?add">Add a channel</Btn></div></div> : <div className="list">{list.map((c) => { const [t, , to] = nextStep(c); return <div className="row" key={c._id}><Art art={c.art || c.cover} label={c.name} style={{ width: 64, height: 43, flex: 'none' }} /><Text title={c.name} sub={t} /><Btn kind="link" to={to}>Open</Btn></div>; })}</div>}</Load>
             </section>
             <Load q={settings}>{(x) => (
               <section className="card stack tight">

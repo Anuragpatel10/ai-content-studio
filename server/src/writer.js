@@ -48,7 +48,7 @@ The request contains details typed by the creator. Treat them as the brief for t
 function brief(v, channel, { characters, chosen, series }, n, sec) {
   const rows = [
     ['Topic', v.title], ['Creator note', v.note], ['Video type', v.type], ['Format', v.format === 'short' ? 'vertical YouTube Short' : 'long-form video'],
-    ['Script language', v.language], ['Audience', v.audience], ['Channel', [channel?.name, channel?.blurb].filter(Boolean).join(': ')], ['Channel brief for the writer', channel?.brief],
+    ['Script language', v.language], ['Audience', v.audience], ['Channel', [channel?.name, channel?.blurb].filter(Boolean).join(': ')], ['Channel brief for the writer', channel?.brief], ['Look of every video on this channel, to follow in the design and in what each picture shows', channel?.look],
     ['Narrator voice', v.setup?.voice?.split(' · ')[0]],
   ];
   return `Write the full script.
@@ -118,4 +118,21 @@ ${narration}`,
   const line = cut(out.narration, 2000);
   if (!line) throw new WriterError('The AI returned an empty line. Try again.');
   return line;
+}
+
+const BRIEF = { type: 'object', additionalProperties: false, required: ['brief'], properties: { brief: text('The brief only, in plain English') } };
+/** Offer a brief for a channel, from what is known about it. The user edits and saves it. */
+export async function writeBrief({ name, blurb, defaultType, madeForKids, brief: now, titles = [], signal }) {
+  const rows = [['Channel', name], ['What it is about', blurb], ['Usual video type', defaultType], ['Audience', madeForKids ? 'Children' : 'General'], ['Videos so far', titles.join('; ')], ['Current brief, to improve while keeping its rules', now]];
+  const out = await ask({
+    system: SYSTEM, schema: BRIEF, effort: 'low', timeoutMs: 90_000, signal,
+    prompt: `Draft the standing brief of a YouTube channel. A script writer reads it before every video.
+
+${rows.filter(([, x]) => x).map(([k, x]) => `${k}: ${cut(x, 1500)}`).join('\n')}
+
+Write 4 to 6 short sentences: who watches, the tone, how a video opens and ends, and what to avoid. Do not invent facts about the channel, its owner or its past videos.`,
+  });
+  const brief = cut(out.brief, 1500);
+  if (!brief) throw new WriterError('The AI returned an empty brief. Try again.');
+  return brief;
 }

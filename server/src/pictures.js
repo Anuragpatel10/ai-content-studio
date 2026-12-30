@@ -29,12 +29,12 @@ export function clean(svg) {
   return body;
 }
 
-export async function drawScene({ video, scene, characters = [], signal }) {
+export async function drawScene({ video, scene, characters = [], look, signal }) {
   const [w, h] = canvas(video.format);
   const known = characters.filter((c) => c.look && inScene(c, scene));
   const rows = [
     ['Scene', scene.shows || scene.title], ['What is said here', scene.narration.slice(0, 600)], ['Characters', scene.cast], ['Place', scene.place], ['Shot', scene.camera],
-    ['Look of the whole video, the same in every scene', video.design], ['Style', video.setup?.style], ['Audience', video.audience],
+    ['Look of the channel', look], ['Look of the whole video, the same in every scene', video.design], ['Style', video.setup?.style], ['Audience', video.audience],
   ];
   return paint({
     w, signal,

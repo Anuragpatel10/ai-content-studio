@@ -1,4 +1,4 @@
-import { Character, Job, Settings, Video, settings } from './models.js';
+import { Channel, Character, Job, Settings, Video, settings } from './models.js';
 import { AI_NOTE, VoiceError, isDemo as silentVoices, plan, record } from './voice.js';
 import { WriterError } from './ai.js';
 import { coverOf } from './engines.js';
@@ -146,12 +146,13 @@ async function make(job, signal) {
     const todo = video.scenes.filter((s) => !s.art?.startsWith('/uploads/'));
     if (todo.length) {
       const characters = await Character.find().lean();
+      const look = (await Channel.findById(video.channel).select('look').lean())?.look;
       const t0 = Date.now(); let done = 0; const queue = [...todo.entries()];
       const draw = async () => {
         for (let next = queue.shift(); next; next = queue.shift()) {
           await go();
           const [, scene] = next;
-          const art = await drawScene({ video, scene, characters, signal });
+          const art = await drawScene({ video, scene, characters, look, signal });
           signal.throwIfAborted();
           await Video.updateOne({ _id: video._id, scenes: { $elemMatch: { _id: scene._id, art: { $in: ['', null] } } } }, { 'scenes.$.art': art });
           done++;

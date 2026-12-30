@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { NARRATORS, STYLES } from './engines.js';
 
 const { Schema, model } = mongoose;
 const ref = (name) => ({ type: Schema.Types.ObjectId, ref: name });
@@ -17,10 +18,13 @@ export const Channel = model('Channel', new Schema({
   lastSync: Date,
   youtube: { id: String, title: String, url: String, error: String },
   madeForKids: { type: Boolean, default: false },
-  brief: String,
+  brief: { type: String, maxlength: 3000 },
+  /** Given to every new video, which can still change them. */
   defaultType: { type: String, default: 'Short story' },
-  look: String,
-  sound: String,
+  defaultStyle: { type: String, enum: STYLES, default: STYLES[0] },
+  defaultVoice: { type: String, enum: NARRATORS, default: NARRATORS[0] },
+  /** What every picture on this channel has in common. The writer and the illustrator follow it. */
+  look: { type: String, maxlength: 500 },
   defaultVisibility: { type: String, enum: VISIBILITY, default: 'private' },
   order: { type: Number, default: 0 },
 }, opts));

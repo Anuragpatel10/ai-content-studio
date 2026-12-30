@@ -1,11 +1,11 @@
 import { Check } from 'lucide-react';
-import { STYLES, TYPE_NAMES, stylePic, typePic } from '../../looks.js';
+import { NARRATORS, STYLES, TYPE_NAMES, stylePic, typePic } from '../../looks.js';
 import { Art } from '../../ui.jsx';
 
 const ROWS = [
   ['type', 'Video type', TYPE_NAMES, 'Used by the script writer'],
   ['style', 'Art style', STYLES, 'Used for new pictures. Pictures you already have stay as they are.'],
-  ['voice', 'Narrator', ['Asha · Hindi', 'Mohan · Hindi', 'Neel · Hindi'], 'Changes every narrator scene'],
+  ['voice', 'Narrator', NARRATORS, 'Changes every narrator scene'],
   ['captions', 'Captions', ['On', 'Off'], 'The narration, shown on the video'],
   ['format', 'Format', [['long', 'Landscape · 16:9'], ['short', 'Short · 9:16']], 'Pictures are cropped to fit'],
 ];

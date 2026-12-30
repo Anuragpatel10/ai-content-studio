@@ -169,6 +169,11 @@ select option { background: var(--card); color: var(--text); }
 .vcard h3 { font-size: 16px; margin: 7px 0 10px; line-height: 1.6; }
 .vcard .meta { font-size: 11px; color: var(--muted); }
 
+.facts { display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 5px 10px; margin: 0; font-size: 13px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+a.stat:hover { border-color: color-mix(in srgb, var(--link) 55%, var(--line)); }
+
 /* pickers */
 .grid.looks { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .pick { text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 8px; display: block; width: 100%; align-self: start; }

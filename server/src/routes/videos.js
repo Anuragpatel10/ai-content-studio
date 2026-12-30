@@ -16,7 +16,7 @@ import { changeSlot, freeSlot, plannedFor } from '../planner.js';
 import { rewriteLine, sceneCount, targetSec } from '../writer.js';
 
 const r = Router();
-const CH = 'name handle art connected youtube madeForKids';
+const CH = 'name handle art connected youtube madeForKids look';
 const busy = (v) => ['writing', 'working'].includes(v.status);
 const str = (v) => (typeof v === 'string' ? v : undefined);
 
@@ -59,11 +59,12 @@ r.post('/', async (req, res) => {
   const characters = await pickCast(req.body.characters);
   const type = str(req.body.type) || ch.defaultType;
   const format = req.body.format === 'short' ? 'short' : 'long';
-  const scenes = str(script)?.trim() ? splitScript(script) : [];
+  const setup = { style: ch.defaultStyle, voice: ch.defaultVoice };
+  const scenes = str(script)?.trim() ? splitScript(script).map((s) => ({ ...s, voice: setup.voice.split(' · ')[0] })) : [];
   const target = Math.min(3600, Math.max(5, Number(req.body.durationSec) || (format === 'short' ? 45 : 450)));
   const name = title.trim();
   const video = await Video.create({
-    title: name, channel: ch._id, characters, type, format, scenes, note: str(req.body.note),
+    title: name, channel: ch._id, characters, type, format, setup, scenes, note: str(req.body.note),
     durationSec: scenes.length ? scenes.reduce((a, s) => a + s.durationSec, 0) : target,
     status: scenes.length ? 'draft' : 'writing', stage: scenes.length ? 2 : 0,
     audience: ch.madeForKids ? 'Made for kids' : 'Not made for kids', visibility: ch.defaultVisibility === 'date' ? 'private' : ch.defaultVisibility,
@@ -248,7 +249,7 @@ r.post('/:id/scenes/:scene/picture', async (req, res) => {
   const stop = new AbortController();
   res.on('close', () => stop.abort());
   try {
-    return res.json({ art: await drawScene({ video, scene, characters: await Character.find().lean(), signal: stop.signal }) });
+    return res.json({ art: await drawScene({ video, scene, characters: await Character.find().lean(), look: video.channel?.look, signal: stop.signal }) });
   } catch (e) {
     if (stop.signal.aborted) return undefined;
     throw e instanceof WriterError ? new HttpError(502, e.message) : e;

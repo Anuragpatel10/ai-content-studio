@@ -1,5 +1,8 @@
 /** Small text helpers shared by the writer, the voices and the routes. */
 export const VOICES = ['Asha', 'Mohan', 'Neel'];
+/** As a video's setup stores them. */
+export const NARRATORS = VOICES.map((v) => `${v} · Hindi`);
+export const STYLES = ['Storybook', 'Gouache', '3D cartoon', 'Hand-drawn', 'Watercolour', 'Flat and simple'];
 
 /** The picture that stands for a video everywhere: the chosen thumbnail, else the first scene that has a picture. */
 export const coverOf = (v) => v.thumbnails?.find((t) => t.art)?.art || v.scenes?.find((s) => s.art)?.art || v.art || '';

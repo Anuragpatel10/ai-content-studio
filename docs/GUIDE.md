@@ -75,7 +75,7 @@ Keep the computer on and the app running while it works. If it stops, start it a
 
 ## Make your first video
 
-1. **Add a channel** under **Channels**. Give it a name, say whether it is made for kids, and write a short brief. Claude reads the brief every time it writes for this channel.
+1. **Add a channel** under **Channels**. Give it a name, say whether it is made for kids, and write a short brief. The AI reads the brief every time it writes for this channel.
 2. **Choose New video.** Pick the channel, type a topic, and choose a video type, format and length. You can also paste your own script; leave a blank line between scenes.
 3. **Wait for the script.** Claude writes the scenes, and also suggests a description, tags and other titles. A pasted script skips this step.
 4. **Read it.** Correct the lines and check the facts. Claude can be wrong.
@@ -235,6 +235,11 @@ It is only a plan: it does not make or publish anything.
 - A video that is still being made when the hours end is finished first.
 
 ## Channels and numbers
+
+**Channels** shows what each channel has, what comes out next and the one thing it needs most. Open a channel to change:
+
+- **What the AI knows:** what the channel is about, the brief and the look. The AI reads them for scripts and pictures, and the first two for ideas. **Draft it with AI** writes a brief for you to check; nothing is kept until you choose **Save**.
+- **Every new video starts with:** the video type, art style, narrator, audience and visibility. Videos you already have do not change.
 
 Link a channel with its handle, such as `@yourchannel`, or its address. The app then reads YouTube's public list of its latest 15 videos and their views. It checks every six hours while it is running, so views per day appear from the second day.
 

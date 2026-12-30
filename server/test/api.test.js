@@ -26,6 +26,7 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () =>
   if (input.includes('CRASH')) return console.log('oops');
   if (input.includes('LIMIT')) return say({ is_error: true, api_error_status: 429, result: 'Usage limit reached' }, 1);
   if (input.startsWith('Draw one picture')) return input.includes('NOPIC') ? say({ is_error: false, structured_output: { svg: '<svg><image href="file:///etc/passwd"/></svg>' } }) : say({ is_error: false, structured_output: { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080"><rect width="1920" height="1080" fill="#c63"/><circle cx="900" cy="500" r="300" fill="#123"/></svg>' } });
+  if (input.startsWith('Draft the standing brief')) return say({ is_error: false, structured_output: { brief: input.includes('EMPTY') ? '' : 'Warm and gentle.' } });
   if (input.startsWith('Rewrite')) return say({ is_error: false, structured_output: { narration: 'नई पंक्ति' } });
   const n = Number(input.match(/Length: (\\d+) scenes/)[1]); const w = Number(input.match(/about (\\d+) spoken/)[1]);
   const scenes = Array.from({ length: n }, (_, i) => ({ title: 'दृश्य ' + i, narration: Array(Math.round(w / n)).fill('शब्द').join(' '), speaker: 'Narrator', voice: i ? 'Asha' : 'Nobody', shows: 'x', cast: '', place: '', sound: '', camera: '' }));
@@ -281,6 +282,30 @@ test('cancel, derive, join, delete', async () => {
   assert.equal((await call('DELETE', `/api/videos/${lion.id}`)).status, 200);
   assert.ok(!(await M.Series.findOne({ name: 'Panchatantra stories' })).episodes.some((e) => e.equals(lion._id)));
   assert.equal(await M.Plan.countDocuments({ 'items.video': lion._id }), 0);
+});
+
+test('a channel shows its work, and its defaults reach every new video', async () => {
+  const last = () => JSON.parse(fs.readFileSync(path.join(tmp, 'last.json'), 'utf8')).input;
+  const c = (await call('POST', '/api/channels', { name: 'Defaults', blurb: 'Animal tales' })).body;
+  assert.equal((await call('PATCH', `/api/channels/${c._id}`, { defaultVoice: 'Nobody' })).status, 400);
+  assert.equal((await call('PATCH', `/api/channels/${c._id}`, { defaultStyle: 'Gouache', defaultVoice: 'Neel · Hindi', look: 'Round shapes, teal and cream' })).status, 200);
+  const v = (await call('POST', '/api/videos', { channel: c._id, title: 'Tale', script: 'एक\nदो' })).body;
+  assert.deepEqual([v.setup.style, v.setup.voice, v.setup.captions, v.scenes[0].voice], ['Gouache', 'Neel · Hindi', 'On', 'Neel']);
+  const { art } = (await call('POST', `/api/videos/${v._id}/scenes/${v.scenes[0]._id}/picture`)).body;
+  fs.rmSync(path.join(tmp, art)); // the clean-up test counts unused pictures
+  assert.match(last(), /Look of the channel: Round shapes, teal and cream/);
+
+  await M.Plan.create({ channel: c._id, time: '19:00', items: [{ date: '2020-01-01', kind: 'long', video: v._id }, { date: '2999-01-02', kind: 'long', video: v._id }, { date: '2999-01-01', kind: 'short' }] });
+  const seen = (await call('GET', `/api/channels/${c._id}`)).body;
+  assert.deepEqual([seen.videos, seen.published, seen.series, seen.public], [1, 0, 0, null]);
+  assert.deepEqual(seen.next, { date: '2999-01-02', time: '19:00', title: 'Tale', video: v._id });
+  assert.equal(seen.recent[0].title, 'Tale'); assert.equal(seen.recent[0].scenes, undefined);
+
+  assert.equal((await call('POST', `/api/channels/${c._id}/brief`, { blurb: 'Unsaved words' })).body.brief, 'Warm and gentle.');
+  assert.match(last(), /What it is about: Unsaved words/); assert.match(last(), /Videos so far: Tale/);
+  assert.equal((await call('POST', `/api/channels/${c._id}/brief`, { blurb: 'EMPTY' })).status, 502);
+  assert.equal((await M.Channel.findById(c._id)).brief, undefined, 'a draft is not saved');
+  await M.Plan.deleteMany({ channel: c._id }); await M.Video.deleteMany({ channel: c._id }); await M.Channel.deleteOne({ _id: c._id });
 });
 
 test('launch plan: four weeks of slots that can be filled, moved and emptied', async () => {

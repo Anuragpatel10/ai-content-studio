@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { Channel, Idea, Plan, Series, Video, ViewCount, YtVideo } from '../models.js';
-import { HttpError, must, pick } from '../lib.js';
+import { HttpError, dayKey, must, pick } from '../lib.js';
+import { WriterError } from '../ai.js';
+import { writeBrief } from '../writer.js';
 import { YouTubeError, resolveChannel, syncChannel } from '../youtube.js';
 
 const r = Router();
-const FIELDS = ['name', 'handle', 'blurb', 'art', 'brief', 'defaultType', 'look', 'sound', 'defaultVisibility', 'madeForKids'];
+const FIELDS = ['name', 'handle', 'blurb', 'art', 'brief', 'defaultType', 'defaultStyle', 'defaultVoice', 'look', 'defaultVisibility', 'madeForKids'];
 const load = async (id) => must(await Channel.findById(id), 'Channel');
 function fields(body) {
   const f = pick(body, FIELDS);
@@ -13,24 +15,56 @@ function fields(body) {
   return f;
 }
 
-/** Channels with the number of studio videos in each. */
-r.get('/channels', async (req, res) => {
-  const [channels, counts, covers] = await Promise.all([
-    Channel.find().sort('order createdAt').lean(),
-    Video.aggregate([{ $group: { _id: '$channel', videos: { $sum: 1 }, published: { $sum: { $cond: [{ $eq: ['$status', 'published'] }, 1, 0] } }, review: { $sum: { $cond: [{ $eq: ['$status', 'review'] }, 1, 0] } } } }]),
-    Video.aggregate([{ $match: { art: { $nin: ['', null] } } }, { $sort: { touchedAt: -1 } }, { $group: { _id: '$channel', art: { $first: '$art' } } }]),
+const COUNTS = ['videos', 'published', 'review', 'ready', 'failed', 'busy'];
+const tally = (...status) => ({ $sum: { $cond: [{ $in: ['$status', status] }, 1, 0] } });
+/** Channels with what the studio has for each: video counts, the newest picture and the next planned video. */
+async function overview(channels) {
+  const own = { channel: { $in: channels.map((c) => c._id) } };
+  const [counts, covers, plans] = await Promise.all([
+    Video.aggregate([{ $match: own }, { $group: { _id: '$channel', videos: { $sum: 1 }, published: tally('published'), review: tally('review'), ready: tally('ready'), failed: tally('failed'), busy: tally('writing', 'working') } }]),
+    Video.aggregate([{ $match: { ...own, art: { $nin: ['', null] } } }, { $sort: { touchedAt: -1 } }, { $group: { _id: '$channel', art: { $first: '$art' } } }]),
+    Plan.find(own).populate('items.video', 'title status').lean(),
   ]);
-  const by = new Map(counts.map((c) => [String(c._id), c]));
-  const cover = new Map(covers.map((c) => [String(c._id), c.art]));
-  // `cover` is the newest video's picture, shown while the channel has no picture of its own.
-  res.json(channels.map((c) => ({ ...c, cover: cover.get(String(c._id)) ?? '', videos: 0, published: 0, review: 0, ...pick(by.get(String(c._id)) ?? {}, ['videos', 'published', 'review']) })));
-});
+  const of = (list, c, key = '_id') => list.find((x) => String(x[key]) === String(c._id));
+  return channels.map((c) => {
+    const plan = of(plans, c, 'channel');
+    const next = plan?.items.filter((i) => i.date >= dayKey() && i.video && i.video.status !== 'published').sort((a, b) => a.date.localeCompare(b.date))[0];
+    return {
+      ...c, ...Object.fromEntries(COUNTS.map((k) => [k, of(counts, c)?.[k] ?? 0])),
+      cover: of(covers, c)?.art ?? '', // shown while the channel has no picture of its own
+      next: next ? { date: next.date, time: plan.time, title: next.video.title, video: next.video._id } : null,
+    };
+  });
+}
+r.get('/channels', async (req, res) => res.json(await overview(await Channel.find().sort('order createdAt').lean())));
 r.post('/channels', async (req, res) => {
   const body = fields({ ...req.body, name: req.body?.name ?? '' });
   const last = await Channel.findOne().sort('-order').select('order');
   res.status(201).json(await Channel.create({ ...body, order: last ? last.order + 1 : 0 }));
 });
-r.get('/channels/:id', async (req, res) => res.json(await load(req.params.id)));
+r.get('/channels/:id', async (req, res) => {
+  const c = (await load(req.params.id)).toObject();
+  const own = { channel: c._id };
+  const [[seen], recent, series, public_] = await Promise.all([
+    overview([c]),
+    Video.find(own).sort('-touchedAt').limit(4).select('title art status format durationSec touchedAt'),
+    Series.countDocuments(own),
+    YtVideo.aggregate([{ $match: own }, { $group: { _id: null, videos: { $sum: 1 }, views: { $sum: '$views' } } }]),
+  ]);
+  res.json({ ...seen, recent, series, public: c.connected ? pick(public_[0] ?? { videos: 0, views: 0 }, ['videos', 'views']) : null });
+});
+/** Draft a brief with the AI from what is on screen, saved or not. Nothing is stored. */
+r.post('/channels/:id/brief', async (req, res) => {
+  const c = await load(req.params.id);
+  const stop = new AbortController();
+  res.on('close', () => stop.abort()); // the page was closed: do not keep the AI running
+  const titles = (await Video.find({ channel: c._id }).sort('-touchedAt').limit(10).select('title')).map((v) => v.title);
+  try {
+    res.json({ brief: await writeBrief({ ...c.toObject(), ...pick(req.body, ['name', 'blurb', 'brief', 'defaultType', 'madeForKids']), titles, signal: stop.signal }) });
+  } catch (e) {
+    if (!stop.signal.aborted) throw e instanceof WriterError ? new HttpError(502, e.message) : e;
+  }
+});
 r.patch('/channels/:id', async (req, res) => res.json(await (await load(req.params.id)).set(fields(req.body)).save()));
 r.delete('/channels/:id', async (req, res) => {
   const c = await load(req.params.id);
