@@ -17,6 +17,8 @@ const LABEL = { narration: 'Narration', art: 'Picture', voice: 'Voice', take: 'V
 
 /** What the finished file is made from. Other changes to a scene (its title, the picture description) leave the file as it is. */
 const IN_FILE = ['narration', 'voice', 'take', 'art', 'durationSec'];
+/** What the story check reads. */
+const STORY = ['narration', 'speaker', 'shows', 'cast', 'place'];
 /** Describe the first scene difference in plain words, or null when nothing changed. */
 function sceneChange(before, after, keys, moved) {
   if (before.length !== after.length) return after.length > before.length ? 'Scenes were added' : 'Scenes were removed';
@@ -125,6 +127,7 @@ export async function changeVideo(id, body = {}) {
     const moved = was.join() !== is.join() && [...was].sort().join() === [...is].sort().join();
     stale = sceneChange(before, after, IN_FILE, moved);
     note = stale ?? sceneChange(before, after, SCENE_KEYS);
+    if (video.continuity && (was.join() !== is.join() || sceneChange(before, after, STORY))) video.continuity.old = true;
     if (note) {
       video.durationSec = Math.max(1, video.durationSec + sum(after) - sum(before));
       video.scenes = after;

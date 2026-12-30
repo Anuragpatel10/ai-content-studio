@@ -152,6 +152,11 @@ const adder = (checks: Check[]): Add => (name, bad, good, severity = 'critical',
 const Review = z.object({ ok: z.boolean(), checks: z.array(Check), summary: z.string(), ref: Ref });
 /** Critical problems without a known cause stop the film; everything with a cause is repaired first. */
 const problemsOf = (o: z.output<typeof Review>): Problem[] => o.checks.filter((c) => !c.ok).flatMap((c): Problem[] => (c.fix?.length ? c.fix.map((f) => ({ check: c.name, problem: c.detail, critical: c.severity === 'critical', key: f.key, note: f.note })) : [{ check: c.name, problem: c.detail, critical: c.severity === 'critical', key: null, note: '' }]));
+/** What the story check said about the script. Films whose script no AI wrote have nothing to say here. */
+function story(checks: Check[], s: Script | MotionScript) {
+  const c = s.continuity; if (!c) return; const at = (ids: string[]) => ids.map((id) => s.scenes.findIndex((x) => x.id === id) + 1).filter(Boolean).join(', ');
+  checks.push({ name: 'Story', ok: !c.left.length, severity: c.left.length ? 'warning' : 'info', detail: !c.checked ? 'The scenes were not compared with each other, because the AI did not answer.' : c.left.length ? c.left.map((x) => `Scenes ${at(x.scenes)}: ${x.problem}`).join(' | ').slice(0, 900) : `The scenes do not contradict each other${c.corrected ? `. ${c.corrected} corrected in the script` : ''}` });
+}
 async function report(ctx: Context, checks: Check[]) {
   const wrong = checks.filter((c) => !c.ok); const ok = !wrong.some((c) => c.severity === 'critical');
   const asks = (await briefOf(ctx.project))?.checks ?? [];
@@ -215,7 +220,7 @@ export const qualityAssurance: Agent = {
         await checkFile(ctx, movie, placed, add, [{ key: 'storyboard', note: 'Part of the film was black or stood still. Keep something moving in every shot.' }]);
         const made = [...reports.keys()].length; const kit = [...ctx.deps<any>('animate.')].filter((x) => /Procedural/i.test(x.ref.label)).length;
         checks.push({ name: 'Origin of the models', ok: true, severity: 'info', detail: `${kit} of ${script.cast.length} characters are procedural, not AI-generated. Sets and props are procedural. ${made} model files in use.` });
-        return report(ctx, checks);
+        story(checks, script); return report(ctx, checks);
       },
     }),
     'review-motion': action({
@@ -235,7 +240,7 @@ export const qualityAssurance: Agent = {
         const looked = script.facts.filter((f) => f.check); const wrong = wrongOnes(script.facts); const open = script.facts.filter((f) => f.check?.state === 'unproven');
         if (looked.length) checks.push({ name: 'Facts', ok: !wrong.length, severity: wrong.length ? 'warning' : 'info', detail: `${factText(looked)}.${wrong.length ? ` Wrong according to a source: ${wrong.map((f) => f.claim).join(' | ').slice(0, 500)}.` : ''}${open.length ? ` Check before you publish: ${open.map((f) => f.claim).join(' | ').slice(0, 700)}` : ''}` });
         else if (script.facts.length) checks.push({ name: 'Facts to check', ok: true, severity: 'info', detail: `${script.facts.length} claims were not looked up. Check them before you publish: ${script.facts.map((f) => f.claim).join(' | ').slice(0, 900)}` });
-        return report(ctx, checks);
+        story(checks, script); return report(ctx, checks);
       },
     }),
   },

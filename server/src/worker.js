@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Channel, Character, Job, Settings, Video, settings } from './core/models.js';
 import { AI_NOTE, VoiceError, isDemo as silentVoices, lineOf, plan, record } from './engines/voice.js';
 import { WriterError } from './engines/ai.js';
@@ -39,7 +40,7 @@ export async function enqueue(video, kind, { overnight = false, note, scenes } =
   return Job.create({
     video: video._id, kind, overnight, note, scenes: scenes ?? Math.max(1, video.scenes?.length || 8),
     // Only an estimate for the progress bar: writing ends when the writer answers.
-    ...(kind === 'script' && { durationMs: 25_000 + targetSec(video) * 100 }),
+    ...(kind === 'script' && { durationMs: 40_000 + targetSec(video) * 100 }),
   });
 }
 
@@ -56,6 +57,8 @@ async function write(job, signal) {
     const script = await writeScript(video, { previous: before?.scenes.map((s) => s.narration).join('\n'), channel: video.channel, ...(await castFor(video)), series: await seriesBrief(video._id), signal });
     const now = await Video.findById(job.video);
     if (!now || !(await Job.exists({ _id: job._id, status: 'running' }))) return; // cancelled or deleted meanwhile
+    const scenes = script.scenes.map((s) => ({ ...s, _id: new mongoose.Types.ObjectId() }));
+    const { breaks, corrected } = script; const story = !breaks ? ' The story could not be checked.' : `${corrected ? ` ${count(corrected, 'contradiction')} corrected.` : ''}${breaks.length ? ` ${count(breaks.length, 'contradiction')} left to look at.` : ''}`;
     // Fill in only the placeholders made with the video, never details the user typed.
     const details = {};
     const { title } = video;
@@ -63,9 +66,9 @@ async function write(job, signal) {
     if (script.social && now.social.reels === `${title} ✨`) details.social = script.social;
     if (script.tags && now.tags.length === 1 && now.tags[0] === video.channel?.name) details.tags = [...new Set([...now.tags, ...script.tags])];
     await Video.updateOne({ _id: now._id, status: 'writing' }, {
-      $set: { ...details, scenes: script.scenes, altTitles: script.altTitles, design: script.design, status: 'draft', stage: 2, durationSec: script.scenes.reduce((a, s) => a + s.durationSec, 0), touchedAt: new Date() },
+      $set: { ...details, scenes, ...(breaks && { continuity: { at: new Date(), old: false, found: breaks.map((b) => ({ scenes: b.scenes.map((i) => scenes[i]._id), earlier: b.earlier, problem: b.problem })) } }), altTitles: script.altTitles, design: script.design, status: 'draft', stage: 2, durationSec: script.scenes.reduce((a, s) => a + s.durationSec, 0), touchedAt: new Date() },
       $unset: { error: 1 },
-      $push: log('Script written', `${script.scenes.length} scenes drafted by ${script.by ?? 'AI'}.`),
+      $push: log('Script written', `${script.scenes.length} scenes drafted by ${script.by ?? 'AI'}.${story}`),
     });
     await claim('done');
   } catch (e) {

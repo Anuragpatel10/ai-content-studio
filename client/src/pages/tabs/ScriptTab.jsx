@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Hash, ListChecks, Play, UserRound, Volume2 } from 'lucide-react';
-import { api, mmss, say, two, useGet } from '../../api.js';
+import { ArrowDown, ArrowUp, Hash, Link2, ListChecks, Play, UserRound, Volume2 } from 'lucide-react';
+import { api, mmss, say, two, useAct, useGet } from '../../api.js';
 import { NARRATORS } from '../../looks.js';
 import { Area, Art, Btn, Field, Input, Select, Text, toast } from '../../ui.jsx';
 import Player from '../../Player.jsx';
@@ -47,6 +47,7 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
   const [player, setPlayer] = useState(null);
   const [whole, setWhole] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [act, checking] = useAct();
   const file = useRef(null);
   const saved = useGet('/characters').data;
   const known = new Set((saved ?? []).flatMap((c) => [c.name, ...(c.aka ?? '').split(',')]).map((x) => x.trim().toLowerCase()));
@@ -90,10 +91,13 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
     ...(d.format === 'short' && total > MAX_SHORT ? [[null, `This Short is ${mmss(total)} long. YouTube allows up to 3 minutes. Remove a scene, or choose Landscape under Setup.`]] : []),
     ...silent.map(([i]) => [i, 'Nothing is said here. The scene stays silent.']), ...bare.map(([i]) => [i, 'Say what the picture shows, so the AI can draw it.']),
   ];
+  // A scene that was removed since is left out. Without any scene of it, the finding is gone too.
+  const left = (v.continuity?.found ?? []).map((x) => [x.scenes.map((id) => d.scenes.findIndex((y) => y._id === id)).filter((i) => i >= 0), x]).filter(([at]) => at.length).map(([at, x]) => [at.at(-1), `${at.length > 1 ? `With scene ${at.slice(0, -1).map((i) => two(i + 1)).join(', ')}: ` : ''}${x.earlier ? 'Earlier episode: ' : ''}${x.problem}`]);
   const checks = [
     ['Before you produce', ListChecks, issues.length ? `${n(issues.length, 'thing')} to look at` : 'Nothing is missing', issues],
     ['Numbers to check', Hash, claims.length ? `In ${n(claims.length, 'scene')}` : 'No numbers in the script', claims.map(([i, m]) => [i, `Check ${m.map((x) => x.replace(/[.,]+$/, '')).join(', ')} against a source. AI can be wrong.`])],
     ['Characters and places', UserRound, `${n(cast.length, 'character')}, ${n(places.length, 'place')}`, [...(cast.length ? [] : [[null, 'No character is named.']]), [null, `Places: ${places.join(', ') || 'none named'}`]]],
+    ['Story', Link2, !v.continuity ? 'Not checked' : v.continuity.old ? 'Changed since the check' : left.length ? n(left.length, 'contradiction') : 'No contradictions', left],
   ];
   const addScene = () => {
     const at = scene + 1;
@@ -107,12 +111,13 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
   return (
     <>
       <div className="stack tight">
-        <div className="grid close collapse">
+        <div className="grid close collapse" style={{ '--n': 4 }}>
           {checks.map(([t, I, sub], i) => <button type="button" key={t} className="card check" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}><I size={16} /><Text title={t} sub={sub} /></button>)}
         </div>
         {open !== null && (
           <section className="card stack tight" aria-label={checks[open][0]}>
-            {checks[open][3].length ? checks[open][3].map(([i, t]) => <div className="row between" key={`${i}${t}`}><p>{i !== null && <b>Scene {two(i + 1)} · </b>}{t}</p>{i !== null && <Btn kind="link" onClick={() => show(i)}>Open scene</Btn>}</div>) : <p className="muted">Nothing to fix.</p>}
+            {checks[open][3].length ? checks[open][3].map(([i, t]) => <div className="row between" key={`${i}${t}`}><p>{i !== null && <b>Scene {two(i + 1)} · </b>}{t}</p>{i !== null && <Btn kind="link" onClick={() => show(i)}>Open scene</Btn>}</div>) : <p className="muted">{open === 3 && !v.continuity ? 'This script was not checked for contradictions.' : 'Nothing to fix.'}</p>}
+            {open === 3 && <div className="row wrap"><Btn disabled={checking || locked || dirty} title={dirty ? 'Save your changes first' : undefined} onClick={() => act(`/videos/${v._id}/continuity`, {}, 'Story checked')}>{checking ? 'Reading the story…' : v.continuity ? 'Check again' : 'Check the story'}</Btn><span className="muted sm">The AI compares the scenes{v.series ? ' and the earlier episodes' : ''}. It changes nothing.</span></div>}
             {open === 2 && cast.map((name) => <div className="row between" key={name}><p>{name}</p>{known.has(name.toLowerCase()) ? <span className="muted sm">Saved</span> : saved && <Btn kind="link" aria-label={`Save ${name} as a character`} to={asCharacter(name, d, v.design)}>Save as character</Btn>}</div>)}
           </section>
         )}

@@ -76,6 +76,8 @@ const videoSchema = new Schema({
     voice: { type: Number, default: 100, min: 0, max: 100 },
   },
   scenes: { type: [sceneSchema], validate: [(v) => v.length <= 60, 'A video can have up to 60 scenes'] },
+  /** Contradictions the story check left in the script. Missing: it was not checked. `old`: the script was changed since. */
+  continuity: { type: new Schema({ at: Date, old: Boolean, found: [{ _id: false, scenes: [Schema.Types.ObjectId], earlier: Boolean, problem: { type: String, maxlength: 400 } }] }, { _id: false }), default: undefined },
   /** How many of the seven stages (Script…Publish) are done. */
   stage: { type: Number, default: 0, min: 0, max: 7 },
   changed: { type: Boolean, default: false },

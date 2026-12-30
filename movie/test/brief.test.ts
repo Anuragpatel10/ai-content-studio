@@ -15,7 +15,7 @@ before(async () => {
   fs.writeFileSync(bin, `#!${process.execPath}
 const fs = require('fs'); const args = process.argv.slice(2); if (args[0] === 'auth') { console.log('{"loggedIn":true}'); process.exit(0); }
 const what = args[args.indexOf('--json-schema') + 1].includes('"narrator"') && args[args.indexOf('--json-schema') + 1].includes('"reuse"') ? 'brief' : 'script'; let s = '';
-process.stdin.on('data', (d) => { s += d; }).on('end', () => { fs.appendFileSync(${JSON.stringify(path.join(db.tmp, 'asked.txt'))}, what + ': ' + s + '\\n====\\n'); const f = ${JSON.stringify(db.tmp)} + '/' + what + '.json'; const list = JSON.parse(fs.readFileSync(f)); const x = list.shift(); fs.writeFileSync(f, JSON.stringify(list)); process.stdout.write(JSON.stringify(x ? { is_error: false, structured_output: x } : { is_error: true, result: 'nothing prepared' })); });
+process.stdin.on('data', (d) => { s += d; }).on('end', () => { if (s.startsWith('Check this script')) return console.log('{"is_error":false,"structured_output":{"breaks":[]}}'); fs.appendFileSync(${JSON.stringify(path.join(db.tmp, 'asked.txt'))}, what + ': ' + s + '\\n====\\n'); const f = ${JSON.stringify(db.tmp)} + '/' + what + '.json'; const list = JSON.parse(fs.readFileSync(f)); const x = list.shift(); fs.writeFileSync(f, JSON.stringify(list)); process.stdout.write(JSON.stringify(x ? { is_error: false, structured_output: x } : { is_error: true, result: 'nothing prepared' })); });
 `, { mode: 0o755 });
   [D, O, B, S, Q, A] = await Promise.all([import('../src/db.ts'), import('../src/orchestrator.ts'), import('../src/brief.ts'), import('../src/agents/story.ts'), import('../src/queue.ts'), import('../src/agents/index.ts')]);
 });

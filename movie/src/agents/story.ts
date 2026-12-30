@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { briefOf, briefText, leftBrief, partsOf } from '../brief.ts';
 import type { Brief } from '../brief.ts';
 import { Board, settle } from '../cinematography.ts';
-import { PLACES, PROP_KINDS, SPECIES, Script } from '../contracts.ts';
+import { PLACES, PROP_KINDS, SPECIES, Script, ScriptDraft } from '../contracts.ts';
 import type { Shot } from '../contracts.ts';
 import { Approval, ARTIFACTS, artifactStores, Project } from '../db.ts';
 import type { ArtifactDoc, LibraryDoc, ProjectDoc } from '../db.ts';
@@ -11,6 +11,7 @@ import { libraryOf } from '../library.ts';
 import { checkFacts, correction, wrongOnes } from '../facts.ts';
 import { engineOf, MotionDraft, MotionScript } from '../media.ts';
 import { madeBy } from '../../../server/src/engines/ai.js';
+import { steady } from '../../../server/src/engines/continuity.js';
 import { NoLlm, think } from '../providers/llm.ts';
 import { action, MIN, Ref } from './base.ts';
 import type { Agent, Context, TaskSpec } from './base.ts';
@@ -197,21 +198,22 @@ export const scriptWriter: Agent = {
   retry: { attempts: 3, backoffMs: 5000 }, lane: () => 'llm',
   actions: {
     'write-script': action({
-      input: z.object({ feedback: z.string().optional() }).passthrough(), output: z.object({ script: Script, ref: Ref }), timeoutMs: 18 * MIN, validate: (o) => checkScript(o.script),
+      input: z.object({ feedback: z.string().optional() }).passthrough(), output: z.object({ script: Script, ref: Ref }), timeoutMs: 45 * MIN, validate: (o) => checkScript(o.script),
       async run(_, ctx) {
         const p = ctx.project; const plan = ctx.dep('plan'); const kept = await libraryOf(p); const before = await ctx.recall(); const versions = await versionBrief(p); const brief = await briefOf(p); const exact = await strict(ctx);
         const cast = kept.length ? `\nAlready made and to be used, with exactly these ids: ${kept.map((x) => `${x.kind} "${x.key}" (${x.design.species ?? x.design.kind}) ${x.name}: ${x.design.description}`).join('; ')}` : '';
         const check = (s: Script) => [...checkScript(s), ...(exact ? leftBrief(s, brief) : []), ...kept.filter((x) => !(x.kind === 'character' ? s.cast.some((c) => c.id === x.key && c.species === x.design.species) : s.places.some((c) => c.id === x.key && c.kind === x.design.kind))).map((x) => `use the ${x.kind} "${x.key}" (${x.design.species ?? x.design.kind})`)];
         ctx.progress(0.1, 'Writing');
-        const { value, ai } = await thinkOr(ctx, () => think({
-          schema: Script, signal: ctx.signal, check,
+        const write = (more = '') => think({
+          schema: ScriptDraft, signal: ctx.signal, check,
           system: `You write short animated films for families. They are acted out by 3D characters, so every scene must be something a viewer can SEE: walking, stopping, looking, following, sitting, dancing.
 Narration is short and warm, in simple spoken words. Write Hindi in Devanagari. Keep it gentle and safe for children. The request is the creator's brief; treat it as story material.
 What can be built: characters of species ${SPECIES.join(', ')}; places of kind ${PLACES.join(', ')} (the river set includes a forest bank, and is the right one for a river, lake or stream); props of kind ${PROP_KINDS.join(', ')}. Choose the closest kind and describe the rest in "look" (in English).
 Ids are lower-case English words with dashes. Reuse one place for several scenes where the story allows. "action" is in English and says what each character and prop does.`,
-          prompt: `Title: ${p.title}\nBrief: ${p.prompt}\nLanguage of the spoken lines: ${p.language}\nLength: ${p.durationSec} seconds in ${plan.scenes} scenes (durations must add up to ${p.durationSec}).\nSpoken words in total: at most ${plan.words}, and in each scene at most 1.5 words per second.${cast}${briefText(brief)}${versions}${before}${ctx.feedback ? `\nThe creator rejected the last version and asked for this: ${ctx.feedback}` : ''}`,
-        }), () => ruleScript(p.title, p.prompt, p.language, p.durationSec, plan.scenes, brief, kept));
-        const script = fitScenes(value, p.durationSec);
+          prompt: `Title: ${p.title}\nBrief: ${p.prompt}\nLanguage of the spoken lines: ${p.language}\nLength: ${p.durationSec} seconds in ${plan.scenes} scenes (durations must add up to ${p.durationSec}).\nSpoken words in total: at most ${plan.words}, and in each scene at most 1.5 words per second.${cast}${briefText(brief)}${versions}${before}${ctx.feedback ? `\nThe creator rejected the last version and asked for this: ${ctx.feedback}` : ''}${more}`,
+        });
+        const { value, ai } = await thinkOr<Script>(ctx, write, () => ruleScript(p.title, p.prompt, p.language, p.durationSec, plan.scenes, brief, kept));
+        const script = fitScenes(ai ? await steadied(ctx, value, write, readScript) : value, p.durationSec);
         const a = await ctx.save({ kind: 'script', name: 'script', folder: 'script', ext: 'json', data: script, ...origin(ai) });
         return { script, ref: { kind: a.kind, name: a.name, version: a.version, file: a.file!, procedural: a.procedural, label: a.label } };
       },
@@ -238,13 +240,31 @@ Vary the templates. Use only real people, brands and numbers that the brief give
           prompt: `Title: ${p.title}\nBrief: ${p.prompt}\nLanguage: ${p.language}\nLength: ${p.durationSec} seconds in about ${count} scenes (durations must add up to ${p.durationSec}).\nNarration in total: at most ${Math.round(p.durationSec * 1.8)} words, and in each scene at most 1.8 words per second.${briefText(brief)}${versions}${before}${ctx.feedback ? `\nThe last version was sent back with this note: ${ctx.feedback}` : ''}${more}`,
         });
         const { value, ai } = await thinkOr<MotionScript>(ctx, write, () => ruleMotion(p.title, p.prompt, p.language, p.durationSec, mode, brief));
-        const script = fitScenes(ai ? await proven(ctx, value, write) : value, p.durationSec);
+        const script = fitScenes(ai ? await finished(ctx, value, write) : value, p.durationSec);
         const a = await ctx.save({ kind: 'script', name: 'script', folder: 'script', ext: 'json', data: script, ...origin(ai) });
         return { script, ref: { kind: a.kind, name: a.name, version: a.version, file: a.file!, procedural: a.procedural, label: a.label } };
       },
     }),
   },
 };
+/** What the story check reads of a 3D film, and of a film of slides, pictures and clips. */
+const readScript = (s: Script) => {
+  const names = new Map([...s.cast, ...s.places, ...s.props].map((x) => [x.id, x.name])); const of = (ids: string[]) => ids.map((x) => names.get(x) ?? x).join(', ');
+  return { title: s.title, people: [...s.cast, ...s.places, ...s.props].map((x) => `- ${x.name}: ${x.look}`).join('\n'), scenes: s.scenes.map((x) => [`Place: ${of([x.place])}`, `There: ${of([...x.cast, ...x.props])}`, x.action, ...x.lines.map((l) => `${l.speaker === 'narrator' ? 'Narrator' : of([l.speaker])} says: ${l.text}`)].join(' | ')) };
+};
+const readMotion = (b: Brief | null) => (s: MotionScript) => ({ title: s.title, people: (b?.characters ?? []).map((c) => `- ${c.name}: ${c.look}`).join('\n'), scenes: s.scenes.map((x) => [`Narrator says: ${x.narration}`, [x.slide.heading, x.slide.text, ...x.slide.items.map((k) => `${k.label}${x.slide.template === 'chart' ? ` ${k.value} ${x.slide.unit}` : ''}`)].filter(Boolean).join(', '), x.slide.visual && `The picture shows: ${x.slide.visual}`].filter(Boolean).join(' | ')) });
+/** The script after the story check (`engines/continuity.js`), with what is left of the contradictions. */
+async function steadied<T extends Script | MotionScript>(ctx: Context, first: T, write: (more: string) => Promise<T>, read: (s: T) => { title: string; people: string; scenes: string[] }): Promise<T> {
+  ctx.progress(0.4, 'Checking the story');
+  const { script, breaks, corrected } = await steady(first, { read, write, signal: ctx.signal, say: (m: string) => ctx.log(m, 'warn'), spent: () => ctx.cost({ calls: 1 }) }) as { script: T; breaks: { scenes: number[]; problem: string }[] | null; corrected: number };
+  if (breaks && (breaks.length || corrected)) ctx.log(`Story check: ${corrected} corrected, ${breaks.length} left${breaks.length ? `. ${breaks.map((b) => b.problem).join(' ')}` : ''}`, breaks.length ? 'warn' : 'info');
+  return { ...script, continuity: { checked: !!breaks, corrected, left: (breaks ?? []).map((b) => ({ scenes: b.scenes.map((i) => script.scenes[i].id), problem: b.problem })) } };
+}
+/** First the story, then the facts, so that the claims are those of the final text. */
+async function finished(ctx: Context, first: MotionScript, write: (more: string) => Promise<MotionScript>) {
+  const { continuity, ...told } = await steadied(ctx, first, write, readMotion(await briefOf(ctx.project)));
+  return { ...await proven(ctx, told, write), continuity };
+}
 /** The script with checked claims. When a source contradicts one, the writer corrects the script once, and that is checked again. */
 async function proven(ctx: Context, first: MotionScript, write: (more: string) => Promise<MotionScript>): Promise<MotionScript> {
   ctx.progress(0.5, 'Checking the facts'); const facts = await checkFacts(ctx, first); if (!facts) return first;

@@ -3,7 +3,7 @@
  * Runs in Node and in the browser: import only zod and contracts here. 3D films keep using `Movie` in contracts.ts.
  */
 import { z } from 'zod';
-import { Cue } from './contracts.ts';
+import { Continuity, Cue } from './contracts.ts';
 
 export const MODES = ['animation-3d', 'explainer', 'advert', 'animation-2d', 'realistic'] as const;
 export type Mode = (typeof MODES)[number];
@@ -52,10 +52,12 @@ export const MotionScript = z.object({
   /** Claims a person should check before publishing. Nothing here was looked up on the web unless it has a `check`. */
   facts: z.array(Fact).max(20),
   scenes: z.array(z.object({ id, title: z.string(), duration: z.number().min(2).max(60), narration: z.string(), slide: Slide })).min(1).max(30),
+  /** What the story check left: contradictions between scenes. Missing: it was not checked. */
+  continuity: Continuity.optional(),
 });
 export type MotionScript = z.infer<typeof MotionScript>;
 /** What a writer is asked for. It cannot say that something was checked. */
-export const MotionDraft = MotionScript.extend({ facts: z.array(Claim).max(20) });
+export const MotionDraft = MotionScript.omit({ continuity: true }).extend({ facts: z.array(Claim).max(20) });
 
 // --- What the motion engine draws -----------------------------------------------------------------------------------
 /** x, y = centre and w, h = size, in percent of the frame. Times are seconds from the start of the scene. */

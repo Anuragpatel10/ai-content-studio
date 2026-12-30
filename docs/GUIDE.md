@@ -135,6 +135,10 @@ Good to know:
 - **There is no music** in these videos. Add it in a video editor or in YouTube Studio.
 - **The description gets a line saying that the voice is AI-made.** The voice model's licence asks for this, so keep it.
 
+### Check the story
+
+The AI reads each script it wrote once more and corrects contradictions between scenes, such as clothes that change or a thing that is used before it is found. In a series it also compares the earlier episodes. What it could not correct is in the **Script** tab under **Story**. After you change or paste a script, choose **Check the story** or **Check again** there. It takes a little of your AI limits and changes nothing in the script. It can miss things, so read the script too.
+
 ### Characters and pronunciation
 
 A character has a name, a look and a voice, so that they look and sound alike in every video.

@@ -46,6 +46,8 @@ function ScriptView({ s }) {
           {x.narration && <p className="line"><b>Narrator</b> {x.narration}</p>}{x.slide && <p className="muted sm">{[nice(x.slide.template), x.slide.heading, x.slide.text].filter(Boolean).join(' · ')}</p>}
           {(x.lines ?? []).map((l, j) => <p key={j} className="line"><b>{l.speaker === 'narrator' ? 'Narrator' : names[l.speaker] ?? l.speaker}</b> {l.text}</p>)}</li>
       ))}</ol>
+      {s.continuity?.left.length > 0 && <div><h3>Scenes that contradict each other</h3><ul className="dots sm">{s.continuity.left.map((x) => <li key={x.problem}><b>Scenes {x.scenes.map((id) => s.scenes.findIndex((y) => y.id === id) + 1).filter(Boolean).join(', ')}:</b> {x.problem}</li>)}</ul></div>}
+      {s.continuity && !s.continuity.left.length && <p className="muted sm">{s.continuity.checked ? `Story check: no contradictions${s.continuity.corrected ? `. ${s.continuity.corrected} corrected` : ''}.` : 'The story was not checked, because the AI did not answer.'}</p>}
       <Facts list={s.facts ?? []} />
     </div>
   );

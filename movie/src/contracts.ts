@@ -49,6 +49,8 @@ export type Clip = (typeof CLIPS)[number];
 export const PLACES = ['forest', 'river', 'village', 'house', 'mountains', 'interior', 'meadow'] as const;
 export const PROP_KINDS = ['butterfly', 'bird', 'flower', 'lantern', 'treasure', 'tree', 'rock', 'mushroom', 'ball', 'star'] as const;
 
+export const Continuity = z.object({ checked: z.boolean(), corrected: z.number(), left: z.array(z.object({ scenes: z.array(z.string()), problem: z.string() })) });
+export type Continuity = z.infer<typeof Continuity>;
 export const Script = z.object({
   title: z.string(), language: z.string(), logline: z.string(),
   cast: z.array(z.object({ id, name: z.string(), species: z.enum(SPECIES), role: z.string(), look: z.string() })).min(1).max(6),
@@ -59,7 +61,11 @@ export const Script = z.object({
     cast: z.array(id), props: z.array(id),
     lines: z.array(z.object({ speaker: z.string().describe('"narrator" or a cast id'), text: z.string() })),
   })).min(1).max(40),
+  /** What the story check left: contradictions between scenes. Missing: it was not checked. */
+  continuity: Continuity.optional(),
 });
+/** What a writer is asked for. */
+export const ScriptDraft = Script.omit({ continuity: true });
 export type Script = z.infer<typeof Script>;
 
 export const CharacterDesign = z.object({

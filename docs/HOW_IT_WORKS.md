@@ -413,6 +413,13 @@ Music, effects and ambience are made by code ([sound.ts](../movie/src/sound.ts))
 
 Quality Assurance measures things: the length, codec and size, black or frozen pictures, sound level, voice timing, subtitles, models, whether characters stay in the picture, and where each part came from. Claims in the film's script are listed for you to check.
 
+**Story check** ([continuity.js](../server/src/engines/continuity.js)), before any picture is made. After a script is written, the AI reads it once more and lists contradictions: changed clothes, somebody in two places, a thing that is used before it is found, or words that do not fit the picture. The writer corrects them once, and the result is checked again.
+
+- It is the same for AI studio films and for **Videos**. An episode of a series is also compared with the earlier episodes.
+- What is left is shown with the script, and in the quality report of a film. It does not stop anything.
+- It adds one AI call to a script, or three with a correction. If it does not work, the script is kept and marked as not checked.
+- Scripts from the built-in rules and pasted scripts are not checked by themselves. For a video, choose **Script > Story > Check the story**.
+
 **Fact check** ([facts.ts](../movie/src/facts.ts)), off until you turn it on under **System > AI**. It is part of writing the script of every kind of film except 3D, so the script you approve already shows the result.
 
 - Claude gets one tool, the web search. It also adds claims that the writer did not list.
@@ -496,6 +503,7 @@ Everything is JSON under `http://127.0.0.1:4000/api`. An error is `{ "error": "m
 | `POST /:id/first` | Make this waiting video now. The running one waits and continues later |
 | `POST /:id/decide` | Approve or reject a video made at night |
 | `POST /:id/scenes/suggest`, `/:id/scenes/:scene/picture` | Rewrite a line, draw a picture |
+| `POST /:id/continuity` | Look for contradictions in the saved script |
 | `POST /:id/publish` | Save the YouTube link |
 | `GET /:id/voice.wav`, `/:id/video.mp4` | Download |
 

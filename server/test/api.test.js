@@ -24,6 +24,10 @@ const args = process.argv.slice(2);
 if (args[0] === 'auth') { console.log('{"loggedIn":true}'); process.exit(); }
 let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () => {
   const say = (o, code = 0) => { console.log(JSON.stringify(o)); process.exitCode = code; };
+  if (input.startsWith('Check this script')) { // answers in order from a file, else: nothing wrong
+    const fs = require('fs'); const dir = ${JSON.stringify(tmp)}; fs.appendFileSync(dir + '/story.txt', input + '\\n====\\n'); let list = []; try { list = JSON.parse(fs.readFileSync(dir + '/story.json', 'utf8')); } catch {}
+    const breaks = list.shift() ?? []; fs.writeFileSync(dir + '/story.json', JSON.stringify(list)); return say(breaks === 'fail' ? { is_error: true, result: 'Broken' } : { is_error: false, structured_output: { breaks } });
+  }
   require('fs').writeFileSync(${JSON.stringify(path.join(tmp, 'last.json'))}, JSON.stringify({ args, input }));
   if (input.includes('HANG')) return setTimeout(() => {}, 60000);
   if (input.includes('CRASH')) return console.log('oops');
@@ -571,6 +575,23 @@ test('character details: checked, followed by scripts and pictures, and kept by 
   fs.mkdirSync(process.env.UPLOADS_DIR, { recursive: true }); const old = new Date(Date.now() - 90 * 86400e3); for (const f of ['zoya.png', 'nobody.png']) { fs.writeFileSync(path.join(process.env.UPLOADS_DIR, f), 'x'); fs.utimesSync(path.join(process.env.UPLOADS_DIR, f), old, old); }
   const { orphans } = await import('../src/features/system/backup.js'); const names = JSON.stringify(await orphans()); assert.ok(names.includes('nobody.png')); assert.ok(!names.includes('zoya.png'), 'a reference picture is in use');
   assert.equal((await call('PATCH', `/api/characters/${c._id}`, { dna: {} })).body.dna, undefined, 'empty details are removed'); await call('DELETE', `/api/characters/${c._id}`);
+});
+
+test('the story check: corrected once, what is left is shown, and it never stops a script', async () => {
+  const kids = await M.Channel.findOne({ name: 'Kahani Kids' }); const answers = (...x) => fs.writeFileSync(path.join(tmp, 'story.json'), JSON.stringify(x)); const asked = () => fs.readFileSync(path.join(tmp, 'story.txt'), 'utf8').split('\n====\n').filter(Boolean); const last = () => JSON.parse(fs.readFileSync(path.join(tmp, 'last.json'), 'utf8')).input;
+  const make = async (title, more = {}) => { const { body } = await call('POST', '/api/videos', { channel: kids.id, title, format: 'short', durationSec: 45, ...more }); await tick(1000, noon); await writersDone(); return get(body._id); };
+  const wrong = { scenes: [3, 1, 99], earlier: true, problem: 'The scarf is red, then blue.', fix: 'Keep it red.' };
+  answers([wrong], []); let n = fs.existsSync(path.join(tmp, 'story.txt')) ? asked().length : 0; let v = await make('Story one'); assert.equal(v.status, 'draft'); assert.equal(asked().length, n + 2, 'checked, corrected, checked again'); assert.match(last(), /Scenes 1, 3: The scarf is red, then blue\. Possible fix: Keep it red\.[\s\S]*"narration"/); assert.deepEqual(v.continuity.found, []); assert.match(v.activity[0].detail, /1 contradiction corrected/);
+  answers([wrong], [wrong]); v = await make('Story two'); assert.deepEqual(v.continuity.found, [{ scenes: [v.scenes[0]._id, v.scenes[2]._id].map(String), earlier: false, problem: wrong.problem }], 'without a series nothing is from an earlier episode'); assert.match(v.activity[0].detail, /1 contradiction left/);
+  answers([wrong], [wrong, wrong]); v = await make('Story three'); assert.equal(v.continuity.found.length, 1, 'a correction that makes it worse is not used');
+  answers('fail'); v = await make('Story four'); assert.equal(v.status, 'draft'); assert.equal(v.continuity, undefined); assert.match(v.activity[0].detail, /could not be checked/);
+  // The user asks for it, for the saved script. In a series it reads the earlier episodes.
+  const check = (id) => call('POST', `/api/videos/${id}/continuity`); answers([wrong]); let r = await check(v._id); assert.equal(r.status, 200); assert.equal(r.body.continuity.found.length, 1); assert.deepEqual(r.body.scenes.map((s) => s.narration), v.scenes.map((s) => s.narration));
+  const edit = async (f) => (await call('PATCH', `/api/videos/${v._id}`, { scenes: (await get(v._id)).scenes.map(f) })).body.continuity.old; assert.equal(await edit((s) => ({ ...s, sound: 'wind' })), false, 'the sound is not part of the story'); assert.equal(await edit((s, i) => (i ? s : { ...s, narration: 'New words' })), true);
+  answers('fail'); assert.equal((await check(v._id)).status, 502); assert.equal((await get(v._id)).continuity.old, true); answers([]); assert.equal((await check(v._id)).body.continuity.old, false);
+  const { body: s } = await call('POST', '/api/series', { name: 'Checked', channel: kids.id }); await M.Series.updateOne({ _id: s._id }, { episodes: [v._id] }); answers([wrong], [wrong]); const e = await make('Second part', { series: s._id }); assert.match(asked().at(-1), /What is said in episode 1[\s\S]*New words/); assert.equal(e.continuity.found[0].earlier, true);
+  assert.equal((await check('64b000000000000000000000')).status, 404); await M.Video.updateOne({ _id: v._id }, { status: 'working' }); assert.equal((await check(v._id)).status, 409); await M.Video.updateOne({ _id: v._id }, { status: 'draft' });
+  const { body: empty } = await call('POST', '/api/videos', { channel: kids.id, title: 'Pasted', script: 'One.\n\nTwo.' }); assert.equal((await get(empty._id)).continuity, undefined); await call('DELETE', `/api/series/${s._id}`);
 });
 
 test('a regular character always speaks with its own voice', async () => {

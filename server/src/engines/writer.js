@@ -2,7 +2,8 @@
 import { WriterError, ask, madeBy } from './ai.js';
 import { VOICES, words } from '../core/catalog.js';
 import { lookText } from '../core/dna.js';
-import { speaks } from '../core/names.js';
+import { steady } from './continuity.js';
+import { inScene, speaks } from '../core/names.js';
 
 const WORDS_PER_SEC = 2.1;
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -58,7 +59,7 @@ ${rows.filter(([, x]) => x).map(([k, x]) => `${k}: ${x}`).join('\n')}
 
 Length: ${n} scenes and about ${Math.round(sec * WORDS_PER_SEC)} spoken words in total (${sec} seconds). Stay within 10% of that word count. Scenes can differ in length.
 
-${characters.length ? `${chosen ? 'These characters must all have a part in the story' : 'The studio\'s regular characters. Use one only if the topic names it or it clearly belongs'}. Keep their look and voice, and spell their names exactly like this in speaker and cast:\n${characters.map((c) => `- ${[c.name, c.tagline, lookText(c), c.dna?.manner && `Manner: ${c.dna.manner}`].filter(Boolean).join('; ')} (voice: ${c.voice?.split(' · ')[0]})`).join('\n')}` : ''}${series ? `\n\n${series}` : ''}${v.version > 1 ? `\n\nThis is version ${v.version} of the video. ${v.change ? `The creator wants this to be different: ${v.change}\nKeep what the creator did not ask to change.` : 'Tell it in a clearly different way: another opening, other words and other pictures.'}${previous ? `\nThe earlier script, as material:\n${previous.slice(0, 12000)}` : ''}` : ''}`;
+${characters.length ? `${chosen ? 'These characters must all have a part in the story' : 'The studio\'s regular characters. Use one only if the topic names it or it clearly belongs'}. Keep their look and voice, and spell their names exactly like this in speaker and cast:\n${characters.map((c) => `${person(c)} (voice: ${c.voice?.split(' · ')[0]})`).join('\n')}` : ''}${series ? `\n\n${series}` : ''}${v.version > 1 ? `\n\nThis is version ${v.version} of the video. ${v.change ? `The creator wants this to be different: ${v.change}\nKeep what the creator did not ask to change.` : 'Tell it in a clearly different way: another opening, other words and other pictures.'}${previous ? `\nThe earlier script, as material:\n${previous.slice(0, 12000)}` : ''}` : ''}`;
 }
 
 const cut = (s, n) => [...String(s ?? '').trim()].slice(0, n).join('');
@@ -80,12 +81,27 @@ export function timeScenes(scenes, target) {
   });
 }
 
-/** Write a whole script. `series` is the text about earlier episodes, if any. Returns the fields to store on the video. */
+const person = (c) => `- ${[c.name, c.tagline, lookText(c), c.dna?.manner && `Manner: ${c.dna.manner}`].filter(Boolean).join('; ')}`;
+/** What the story check reads: a script of the writer, or a saved video. */
+export const storyOf = ({ title, design, scenes }, { characters = [], series = '' } = {}) => {
+  const used = characters.filter((c) => scenes.some((s) => inScene(c, s)));
+  return {
+    title, earlier: series, people: [...used.map(person), design && `Look of the video: ${design}`].filter(Boolean).join('\n'),
+    scenes: scenes.map((s) => [`${s.speaker || 'Narrator'} says: ${s.narration}`, s.shows && `The picture shows: ${s.shows}`, s.cast && `In the picture: ${s.cast}`, s.place && `Place: ${s.place}`].filter(Boolean).join(' | ')),
+  };
+};
+/** Write a whole script and check its story. `series` is the text about earlier episodes, if any. Returns the fields to store on the video; `breaks` is what `steady` found. */
 export async function writeScript(video, { channel, characters = [], chosen = false, series = '', previous = '', signal } = {}) {
   const sec = targetSec(video);
   const n = sceneCount(video.format, sec);
-  const out = await ask({ system: SYSTEM, prompt: brief(video, channel, { characters, chosen, series, previous }, n, sec), schema: SCRIPT, effort: 'medium', timeoutMs: 15 * 60_000, signal });
-  const scenes = (Array.isArray(out.scenes) ? out.scenes : []).filter((s) => String(s?.narration ?? '').trim()).slice(0, 60).map((s) => ({
+  const spoken = (o) => (Array.isArray(o?.scenes) ? o.scenes : []).filter((s) => String(s?.narration ?? '').trim()).slice(0, 60);
+  const write = async (more = '') => {
+    const o = await ask({ system: SYSTEM, prompt: brief(video, channel, { characters, chosen, series, previous }, n, sec) + more, schema: SCRIPT, effort: 'medium', timeoutMs: 15 * 60_000, signal });
+    if (!spoken(o).length) throw new WriterError('The AI did not return a usable script. Try again or reword the topic.');
+    return o;
+  };
+  const { script: out, breaks, corrected } = await steady(await write(), { write, signal, read: (o) => storyOf({ title: video.title, design: o.design, scenes: spoken(o) }, { characters, series }), say: (m) => console.warn(`[writer] ${m}`) });
+  const scenes = spoken(out).map((s) => ({
     title: cut(s.title, 200), narration: cut(s.narration, 2000), speaker: cut(s.speaker, 60) || 'Narrator', voice: VOICES.includes(s.voice) ? s.voice : VOICES[0],
     art: '', shows: cut(s.shows, 500), cast: cut(s.cast, 150), place: cut(s.place, 100), sound: cut(s.sound, 150), camera: cut(s.camera, 150),
   }));
@@ -93,9 +109,8 @@ export async function writeScript(video, { channel, characters = [], chosen = fa
     const voice = characters.find((c) => speaks(c, s))?.voice?.split(' · ')[0];
     if (VOICES.includes(voice)) s.voice = voice;
   }
-  if (!scenes.length) throw new WriterError('The AI did not return a usable script. Try again or reword the topic.');
   return {
-    by: madeBy(out)?.name, scenes: timeScenes(scenes, sec), design: cut(out.design, 1500),
+    breaks, corrected, by: madeBy(out)?.name, scenes: timeScenes(scenes, sec), design: cut(out.design, 1500),
     altTitles: list(out.altTitles, 3, 100).filter((t) => t !== video.title).map((title) => ({ title })),
     description: cut(out.description, 2500), tags: list(out.tags, 10, 60), social: { reels: cut(out.reels, 500), whatsapp: cut(out.whatsapp, 500) },
   };
