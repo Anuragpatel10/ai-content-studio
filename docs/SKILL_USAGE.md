@@ -96,6 +96,17 @@ node .claude/skills/film-review/scripts/review.mjs projects/SLUG
 
 This prepares the pictures: three for each shot, on one or more sheets per scene, with a text beside them in `renders/review/`. It changes nothing else in the film. It works on 3D films, explainers and adverts, with or without a finished video. Claude cannot hear the film, so listen to voices and music yourself.
 
+# The film-test skill
+
+`.claude/skills/film-test/` makes the same four short 3D films after a change to the film engine and compares them with the last accepted pictures. Type `/film-test`, or run it yourself:
+
+```bash
+node .claude/skills/film-test/scripts/film-test.mjs run
+node .claude/skills/film-test/scripts/film-test.mjs accept
+```
+
+The first command reports new faults, known faults that are gone, and every shot that looks different, with pictures before and after. The second one makes the last run the good version. It needs Blender the first time, but no AI, database or voices, and it does not touch your films. It does not test what the AI writes.
+
 # The dashboard-test skill
 
 `.claude/skills/dashboard-test/` lets Claude Code try the dashboard in a real browser after a change. Type `/dashboard-test`, or run it yourself:

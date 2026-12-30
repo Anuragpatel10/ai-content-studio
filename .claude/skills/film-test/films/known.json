@@ -1,0 +1,10 @@
+{
+  "ball": {
+    "scene-2-shot-1: ball jumps to another place": "P2-10",
+    "scene-3-shot-1: ball is not in the hands of mouse": "P2-11",
+    "scene-4-shot-1: ball is not in the hands of bear": "P2-11"
+  },
+  "river-feelings": {
+    "scene-1-shot-1: bear is sad with the back to the viewer": "P2-9"
+  }
+}

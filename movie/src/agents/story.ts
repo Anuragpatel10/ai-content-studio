@@ -336,6 +336,12 @@ export function ruleBoards(s: Script): z.infer<typeof Boards> {
     }),
   };
 }
+/** What was drawn, made playable: paths, places and directions that work on the stage. The skill film-test calls this too. */
+export function staged(script: Script, drawn: z.infer<typeof Boards>, heights: Record<string, number>): z.infer<typeof Boards> {
+  const stands = new Set(script.props.filter((p) => STANDS.includes(p.kind)).map((p) => p.id));
+  const played = stay(script.scenes.map((sc) => ({ place: sc.place, stands: sc.props.filter((x) => stands.has(x)), shots: drawn.scenes.find((x) => x.sceneId === sc.id)!.shots })), heights, (l, i) => settle(l, script.scenes[i].duration, heights));
+  return { scenes: script.scenes.map((sc, i) => ({ sceneId: sc.id, shots: played[i] })) };
+}
 export const storyboard: Agent = {
   id: 'storyboard', name: 'Storyboard Artist', tools: ['Claude or Codex', 'Shot checker', 'Path planner'],
   responsibilities: ['Turn the script into shots', 'Set shot sizes and composition', 'Place the characters', 'Set shot lengths', 'Choose transitions'],
@@ -362,9 +368,7 @@ Shot types: "wide" shows the place, "medium" and "close-up" a character, "tracki
 Camera movements: zoom-in for a sudden discovery, dolly-in for a feeling that grows, zoom-out or dolly-out to show what is around, crane to reveal, orbit for a special moment, static when the character moves enough.`,
           prompt: `Characters and heights in metres: ${script.cast.map((c) => `${c.id} (${c.species}) ${heights[c.id]}`).join(', ')}\n\nScenes:\n${script.scenes.map((x) => `${x.id} "${x.title}", ${x.duration} seconds, place ${script.places.find((p) => p.id === x.place)!.kind}, cast [${x.cast}], props [${x.props}]: ${x.action} Lines: ${x.lines.filter((l) => l.text.trim()).map((l, i) => `[${i}] ${l.speaker}: ${l.text}`).join(' / ') || 'none'}`).join('\n')}\n\nThe shot lengths of a scene must add up to its length. Use 1 shot for each 2 to 4 seconds.${before}${ctx.feedback ? `\nThe creator watched the last version and asked for this: ${ctx.feedback}` : ''}`,
         }), () => ruleBoards(script));
-        const stands = new Set(script.props.filter((p) => STANDS.includes(p.kind)).map((p) => p.id));
-        const played = stay(script.scenes.map((sc) => ({ place: sc.place, stands: sc.props.filter((x) => stands.has(x)), shots: value.scenes.find((x) => x.sceneId === sc.id)!.shots })), heights, (l, i) => settle(l, script.scenes[i].duration, heights));
-        const boards = { scenes: script.scenes.map((sc, i) => ({ sceneId: sc.id, shots: played[i] })) };
+        const boards = staged(script, value, heights);
         const a = await ctx.save({ kind: 'storyboard', name: 'storyboard', folder: 'storyboard', ext: 'json', data: boards, ...origin(ai) });
         return { boards, ref: { kind: a.kind, name: a.name, version: a.version, file: a.file!, procedural: a.procedural, label: a.label } };
       },

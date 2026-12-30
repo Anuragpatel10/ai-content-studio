@@ -13,6 +13,7 @@ You develop one part of the movie studio in this repository. Read `docs/CONTRACT
 - Nothing about one story in the engine.
 - It also runs in the dashboard preview: free what you create in `dispose()`.
 - Look at stills from several shots, and measure seconds per frame before and after.
+- Run the skill `film-test` before and after your change, and look at every shot it says is different.
 - Leave other files alone. If the cause of a problem is elsewhere, report it.
 - Node runs the TypeScript directly: no enums, no parameter properties, imports end in `.ts`.
 - The user's own server may be running on ports 4000 and 5173. Do not restart it or stop programs you did not start.

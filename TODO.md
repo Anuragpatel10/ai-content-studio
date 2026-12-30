@@ -52,7 +52,7 @@ The roadmap asks for these, and the code has them: a task graph in MongoDB with 
 
 ### Faults seen in the test film "Test: bear and mouse" (30 December 2026)
 
-Each is a small task of its own. Smallest first; P2-11 is the largest. The code is in `movie/src`.
+Each is a small task of its own. Smallest first; P2-11 is the largest. The code is in `movie/src`. The skill `film-test` shows P2-9 to P2-11 in short test films and says when they are gone.
 
 | Id | Task | Status | Needs | Done when |
 |---|---|---|---|---|

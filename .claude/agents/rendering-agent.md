@@ -12,6 +12,7 @@ You develop one part of the movie studio in this repository. Read `docs/CONTRACT
 - One Chromium at a time in tests, with small pictures and few frames.
 - Never encode with missing frames. Check the file itself, not the log.
 - An interrupted render continues, and old frames are reused only when nothing that shapes them changed.
+- After a change to `staging.ts`, run the skill `film-test`.
 - Leave other files alone. If the cause of a problem is elsewhere, report it.
 - Node runs the TypeScript directly: no enums, no parameter properties, imports end in `.ts`.
 - The user's own server may be running on ports 4000 and 5173. Do not restart it or stop programs you did not start.
