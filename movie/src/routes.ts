@@ -87,7 +87,7 @@ export function movieRoutes(o: Orchestrator) {
     const titles = new Map((await Project.find({ _id: { $in: busy.map((t) => t.project) } }).select('title').lean()).map((p) => [String(p._id), p.title]));
     const agents = await Promise.all(Object.values(AGENTS).map(async (a) => {
       const rec = records.find((x) => x._id === a.id); const now = busy.find((t) => t.agentId === a.id); const names = Object.keys(a.actions);
-      return { id: a.id, name: a.name, responsibilities: a.responsibilities, tools: a.tools, lane: await a.lane(names[0]), actions: names, retry: a.retry, status: now ? 'working' : waiting.some((t) => t.agentId === a.id) ? 'waiting' : failed.includes(a.id) ? 'failed' : 'idle',
+      return { id: a.id, name: a.name, responsibilities: a.responsibilities, tools: a.tools, lane: await a.lane(names[0], { voice: null }), actions: names, retry: a.retry, status: now ? 'working' : waiting.some((t) => t.agentId === a.id) ? 'waiting' : failed.includes(a.id) ? 'failed' : 'idle',
         current: now ? { taskId: now.taskId, projectId: now.project, projectTitle: titles.get(String(now.project)), action: now.title, startedAt: now.startedAt } : null, done: rec?.done ?? 0, failed: rec?.failed ?? 0, avgMs: rec?.done ? Math.round(rec.totalMs / (rec.done + rec.failed)) : 0 };
     }));
     s.json({ agents, lanes: Object.fromEntries(LANES.map((l) => [l, { limit: config.lanes[l], running: busy.filter((t) => t.lane === l).length, queued: waiting.filter((t) => t.lane === l && t.status === 'queued').length }])), gpu: gpu && { ...gpu, reserved: holder }, providers: tools });

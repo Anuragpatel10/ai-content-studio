@@ -17,10 +17,17 @@ With 8 GB, leave Hunyuan3D textures off.
 `src/gpu.ts` guards local GPU work:
 
 1. The `gpu` lane runs one task per process (`MOVIE_LANE_GPU`).
-2. A lock in MongoDB (`movie_locks`) holds between processes too. It is renewed while a job runs and expires 30 seconds after a crash.
+2. A lock in MongoDB (`movie_locks`) holds between processes too. It is renewed while a job runs and expires 30 seconds after a crash (`MOVIE_GPU_LEASE_MS`). A job that finds that another one has the lock, for example after the computer slept, is stopped and done again. If nobody took it, the job goes on.
 3. The job starts when `nvidia-smi` shows enough free memory after a reserve of 0.7 GB (`MOVIE_VRAM_RESERVE_GB`), or when at least 90% of the card is free.
-4. A job that needs more than the card has fails at once with a clear message. A wait of 20 minutes counts as a failed attempt.
+4. A job that needs more than the card has fails at once with a clear message. A wait of 20 minutes counts as a failed attempt. The memory a job needs is asked again on every look, because a voice model that was loaded may be gone after the wait.
 5. ComfyUI is asked to unload its models before and after its jobs. Hunyuan3D and TRELLIS keep their model loaded: on 8 GB, run only one of these servers at a time, next to nothing else.
+6. A voice job that waits for the lock gives its loaded model back, so that the job with the lock can start.
+7. While the card is too hot, the disk is nearly full or the computer runs on battery (**System > Protection**), no new task starts in the lanes `gpu`, `blender` and `render`. Tasks that already run may finish. Waiting costs no attempt.
+
+Two gaps remain:
+
+- Hunyuan3D and TRELLIS cannot be told to stop. After a cancelled job their server works on for a while without the lock. Only the memory check holds the next job back then.
+- Rendering with `MOVIE_GL=gpu` or `vulkan` does not take the lock. The default does not use the card.
 
 Without `nvidia-smi` the memory check is skipped; the lock still works.
 

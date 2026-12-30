@@ -25,7 +25,7 @@ export const castVoices = (s: Pick<Script, 'cast'>) => Object.fromEntries([['nar
 export const audio: Agent = {
   id: 'audio', name: 'Audio', tools: ['Studio voices', 'Sound synthesiser', 'Mixer'],
   responsibilities: ['Record narration and dialogue', 'Make ambience and sound effects', 'Add music', 'Match sound to picture', 'Balance the levels', 'Write the subtitles'],
-  retry: { attempts: 3, backoffMs: 5000 }, lane: () => 'cpu',
+  retry: { attempts: 3, backoffMs: 5000 }, lane: (a, p) => (a === 'record-voices' && voiceProvider(p.voice).id === 'ai-voice' ? 'gpu' : 'cpu'),
   actions: {
     'record-voices': action({
       input: Nothing, output: z.object({ lines: z.array(LineOut), provider: z.string() }), timeoutMs: 30 * MIN,

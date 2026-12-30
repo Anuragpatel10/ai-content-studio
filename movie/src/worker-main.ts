@@ -13,9 +13,10 @@ const wrong = lanes.filter((l) => !LANES.includes(l));
 if (wrong.length) { console.error(`Unknown lane: ${wrong.join(', ')}. Use ${LANES.join(', ')}.`); process.exit(1); }
 const { connect, disconnect } = await import('../../server/src/core/db.js');
 const { Orchestrator } = await import('./orchestrator.ts');
+const { watchComputer } = await import('./protection.ts');
 const { stopFilmVoices, stopVoices } = await import('./providers/voice.ts');
 await connect();
-const o = new Orchestrator();
+const o = new Orchestrator({ hold: await watchComputer() });
 await o.start(lanes);
 console.log(`Movie worker ready: ${lanes.join(', ')}`);
 const stop = async () => { await o.stop(); stopVoices(); await stopFilmVoices(); await disconnect(); process.exit(0); };

@@ -181,8 +181,9 @@ export const comfyVideo: VideoProvider = {
     try { const m = await missing(); return m.length ? { ready: false, note: `ComfyUI is running, but it does not have ${m.join('; ')}` } : { ready: true, note: config.comfyVideoModel }; } catch (e) { return { ready: false, note: (e as Error).message }; }
   },
   estimate: () => ({ usd: 0, credits: 0 }),
-  async generate(r, h) {
-    const run = async () => {
+  async generate(r, hooks) {
+    const run = async (signal = hooks.signal) => {
+      const h = { ...hooks, signal };
       const s = await this.status();
       if (!s.ready) throw new FatalError(s.note);
       sayLength(comfyVideo, r, h);
@@ -203,7 +204,7 @@ export const comfyVideo: VideoProvider = {
       });
     };
     if (config.comfyRemote) return run();
-    return withGpu({ vramGb: config.comfyVideoVramGb, note: 'A video clip', signal: h.signal, onWait: (w) => h.progress(0, w), release: freeComfy }, run);
+    return withGpu({ vramGb: config.comfyVideoVramGb, note: 'A video clip', signal: hooks.signal, onWait: (w) => hooks.progress(0, w), release: freeComfy }, run);
   },
 };
 

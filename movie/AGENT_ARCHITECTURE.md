@@ -17,7 +17,7 @@ An agent is code, not a prompt file. Each one (`src/agents/`) has an id, respons
 | `cinematographer` | `plan-cameras` | cpu |
 | `scene-builder` | `build-scene` | render |
 | `animation-director` | `direct-timeline` | cpu |
-| `audio` | `record-voices`, `mix-sound` | cpu |
+| `audio` | `record-voices`, `mix-sound` | gpu for voices from the AI Voice Studio, else cpu |
 | `rendering` | `render-scene`, `assemble-video` | render |
 | `quality-assurance` | `review-film` | cpu |
 

@@ -128,8 +128,9 @@ export async function modelProvider(): Promise<ImageTo3DProvider> {
   return modelKit;
 }
 /** Run one job from start to a checked file. */
-export async function makeModel(p: ImageTo3DProvider, r: ModelRequest, to: string, h: Hooks, { pollMs = p.pollMs ?? 2000 } = {}) {
-  const run = async () => {
+export async function makeModel(p: ImageTo3DProvider, r: ModelRequest, to: string, hooks: Hooks, { pollMs = p.pollMs ?? 2000 } = {}) {
+  const run = async (signal = hooks.signal) => {
+    const h = { ...hooks, signal };
     const many = p.multiView && Object.keys(r.views ?? {}).length > 1;
     const job = await (many ? p.generateMultiViewModel(r, h) : p.generateModel(r, h));
     for (;;) {
@@ -145,5 +146,5 @@ export async function makeModel(p: ImageTo3DProvider, r: ModelRequest, to: strin
       await sleep(pollMs, h.signal);
     }
   };
-  return p.usesGpu() ? withGpu({ vramGb: p.vramGb, note: `3D model of ${r.subject}`, signal: h.signal, onWait: (w) => h.progress(0, w) }, run) : run();
+  return p.usesGpu() ? withGpu({ vramGb: p.vramGb, note: `3D model of ${r.subject}`, signal: hooks.signal, onWait: (w) => hooks.progress(0, w) }, run) : run();
 }

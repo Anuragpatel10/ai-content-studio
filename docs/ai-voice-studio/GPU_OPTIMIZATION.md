@@ -32,7 +32,8 @@ Two takes for each. The first line after loading is slower, about 1.4 s. Whether
 
 - One heavy job at a time: voices, pictures, 3D models and video clips take the same lock.
 - The studio asks for 6 GB, plus 0.7 GB that stay free for the desktop. If less is free, it waits and says why.
-- The model stays loaded for 3 minutes after the last line. It leaves earlier when other work needs the card.
+- The model stays loaded for 3 minutes after the last line. It leaves earlier when other work needs the card, also while the next voice job waits in line.
+- A job that loses the card, for example because the computer slept, goes back in line and keeps its finished lines.
 - If the memory runs out, the process is ended, started again, and the line is tried once more.
 
 ## Without a card

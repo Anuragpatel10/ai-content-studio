@@ -24,6 +24,7 @@ const { createApp } = await import('../src/app.js');
 const M = await import('../src/core/models.js');
 const runner = await import('../src/features/voice-studio/runner.js');
 const agents = await import('../src/features/voice-studio/agents.js');
+const { ADAPTERS } = await import('../src/engines/speech/index.js');
 const audio = await import('../src/engines/speech/audio.js');
 const text = await import('../src/engines/speech/text.js');
 const { instruction } = await import('../src/engines/speech/delivery.js');
@@ -180,6 +181,28 @@ test('the graphics card is shared with the other tools', async () => {
   await Lock.updateOne({ _id: 'gpu' }, { until: new Date(0) }); await runner.speechDone(); assert.equal((await job(a._id)).state, 'completed');
   assert.equal((await Lock.findById('gpu')).until.getTime(), 0, 'given back'); assert.equal(await agents.gpu.rest({ idleMs: 0 }) !== null, true);
   const h = (await call('GET', '/health')).body; assert.equal(h.ok, true); assert.equal(h.models.length, 2);
+});
+
+test('a job that waits for the card gives its loaded model back, so the other one can start', async () => {
+  const vox = ADAPTERS.voxcpm2;
+  await call('POST', '/speech', { text: 'This loads the model' }); await work(); assert.equal(vox.getResourceUsage().loaded, true);
+  await Lock.updateOne({ _id: 'gpu' }, { owner: 'film', note: 'a 3D model', until: new Date(Date.now() + 60_000) }, { upsert: true });
+  const a = (await call('POST', '/speech', { text: 'I wait and hold nothing' })).body; await runner.tickVoices();
+  await until(async () => /waiting for a 3D model/i.test((await job(a._id)).note));
+  await runner.tickVoices(); assert.equal(vox.getResourceUsage().running, false, 'the memory is free for the 3D model');
+  await Lock.updateOne({ _id: 'gpu' }, { until: new Date(0) }); await runner.speechDone(); assert.equal((await job(a._id)).state, 'completed');
+});
+
+test('a job that loses the card is stopped, waits again, and keeps its finished lines', async () => {
+  process.env.MOVIE_GPU_LEASE_MS = '600';
+  const a = (await call('POST', '/dialogue', { lines: [{ text: 'Said before the loss' }, { text: 'SLOW line during the loss' }] })).body;
+  await runner.tickVoices(); await until(async () => (await job(a._id)).done === 1);
+  await runner.tickVoices(); assert.equal(ADAPTERS.voxcpm2.getResourceUsage().running, true, 'its own model is not taken away while it works');
+  await Lock.updateOne({ _id: 'gpu' }, { owner: 'film', note: 'a 3D model', until: new Date(Date.now() + 60_000) });
+  await runner.speechDone(); delete process.env.MOVIE_GPU_LEASE_MS; // the next sign of life finds out
+  let j = await job(a._id); assert.equal(j.state, 'queued'); assert.equal(j.restarts, 1); assert.equal((await Lock.findById('gpu')).owner, 'film');
+  await Lock.updateOne({ _id: 'gpu' }, { until: new Date(0) }); await M.VoiceJob.updateOne({ _id: a._id }, { 'lines.1.text': 'Said after the loss' }); const n = spoken().length; await work();
+  j = await job(a._id); assert.equal(j.state, 'completed'); assert.equal(spoken().length, n + 1);
 });
 
 test('a video gets its voices scene by scene, and they are used in the MP4', async () => {

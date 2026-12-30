@@ -18,6 +18,7 @@ const { values: v, positionals: [command = 'help', ...rest] } = parseArgs({ allo
 
 const { connect, disconnect } = await import('../../server/src/core/db.js');
 const { Orchestrator } = await import('./orchestrator.ts');
+const { watchComputer } = await import('./protection.ts');
 const { Log, Project, Task } = await import('./db.ts');
 const { projectDir } = await import('./storage.ts');
 const { latest } = await import('./orchestrator.ts');
@@ -27,7 +28,7 @@ const { DEFAULT_LIMITS, Limits, MODES } = await import('./media.ts');
 
 const DEMO = { title: 'Rabbit Adventure', prompt: 'A cute rabbit walks through a beautiful forest, discovers a butterfly, follows it and reaches a small magical river.' };
 await connect();
-const o = new Orchestrator();
+const o = new Orchestrator({ hold: await watchComputer() });
 let code = 0;
 try {
   if (command === 'list') for (const p of await Project.find().sort({ createdAt: -1 }).lean()) console.log(`${p.slug.padEnd(42)} ${p.status.padEnd(22)} ${p.title}`);

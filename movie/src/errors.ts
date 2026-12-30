@@ -1,5 +1,7 @@
 /** Trying again cannot help: bad input, a missing tool, a refused request. */
 export class FatalError extends Error {}
+/** The graphics card went to another job, because this one gave no sign of life for too long. The work is stopped and can be done again. */
+export class GpuLost extends Error { override name = 'GpuLost'; }
 /** Carries an HTTP status, like HttpError in the server. */
 export class MovieError extends Error {
   status: number;

@@ -124,6 +124,7 @@ Effects, ambience and music are made by code. There is no provider for them.
 | `RABBITMQ_URL` | empty | Empty: the queue runs in the server |
 | `MOVIE_LANE_LLM`, `_CPU`, `_GPU`, `_BLENDER`, `_RENDER` | 3, 3, 1, 1, 1 | Tasks at once, per process |
 | `MOVIE_VRAM_RESERVE_GB` | 0.7 | |
+| `MOVIE_GPU_LEASE_MS` | 30000 | A job without a sign of life for this long loses the graphics card |
 | `BLENDER_BIN`, `FFMPEG_BIN`, `MOVIE_CHROME` | found automatically | |
 | `MOVIE_GL`, `MOVIE_RENDER_WORKERS` | `auto`, automatic | See [THREEJS_RENDERING.md](THREEJS_RENDERING.md) |
 | `MOVIE_LOG` | off | `1` prints the production log as JSON lines |

@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { gpuHolder, probeGpu, withGpu } from '../../../../movie/src/gpu.ts';
+import { gpuHolder, probeGpu, usedHere, withGpu } from '../../../../movie/src/gpu.ts';
 import { decode, level, measure, pitchOf, save, tidy, wav } from './audio.js';
 import { hindiMoodWords, instruction, moodWords } from './delivery.js';
 import { chunks } from './text.js';
@@ -13,12 +13,12 @@ import { voxcpm } from './voxcpm.js';
 
 export const ADAPTERS = { [voxcpm.id]: voxcpm, [supertonic.id]: supertonic };
 export const adapter = (id) => { const a = ADAPTERS[id]; if (!a) throw new SpeechError('That speech model is not known.', { code: 'input' }); return a; };
-export { gpuHolder, probeGpu };
+export { gpuHolder, probeGpu, usedHere };
 
-/** Run work on the graphics card. It takes the same lock as pictures, 3D models and video clips, so only one heavy job runs at a time. */
+/** Run work on the graphics card. It takes the same lock as pictures, 3D models and video clips, so only one heavy job runs at a time. `work` gets the signal to follow. */
 export function onGpu(a, { note, signal, onWait }, work) {
-  if (!a.needs()) return work();
-  return withGpu({ vramGb: a.needs(), note, signal, onWait }, work, { patienceMs: 6 * 3600_000 });
+  if (!a.needs()) return work(signal);
+  return withGpu({ vramGb: () => a.needs(), uses: a.id, note, signal, onWait }, work, { patienceMs: 6 * 3600_000 });
 }
 
 const expected = (text) => Math.max(0.35, ([...text.replace(/[^\p{L}\p{N}]/gu, '')].length + [...text.replace(/[^\p{M}]/gu, '')].length * 0.35) / 13);

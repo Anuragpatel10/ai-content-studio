@@ -39,7 +39,7 @@ MongoDB holds the truth. A queue message only says that a task is ready; a worke
 |---|---|---|
 | `llm` | Claude | 3 |
 | `cpu` | planning, sound, checks, cloud providers | 3 |
-| `gpu` | local ComfyUI, Hunyuan3D, TRELLIS | 1 |
+| `gpu` | local ComfyUI, Hunyuan3D, TRELLIS, voices from the AI Voice Studio | 1 |
 | `blender` | models, sets, rigs, clips | 1 |
 | `render` | scene checks, frames, encoding | 1 |
 

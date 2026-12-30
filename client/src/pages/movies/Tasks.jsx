@@ -66,7 +66,7 @@ export default function Tasks({ d, p }) {
                   <Fragment key={t.taskId}>
                     <tr>
                       <td className="t-name"><button type="button" aria-expanded={on} onClick={() => setOpen(on ? null : t.taskId)}><ChevronDown size={14} style={{ rotate: on ? '0deg' : '-90deg' }} />{t.title}</button>
-                        {t.error && <p className="err sm">{t.error}</p>}{!t.error && t.note && t.status === 'running' && <p className="muted sm">{t.note}</p>}
+                        {t.error && <p className="err sm">{t.error}</p>}{!t.error && t.note && (t.status === 'running' || (t.status === 'pending' && t.note.startsWith('Waiting: '))) && <p className="muted sm">{t.note}</p>}
                         {t.status === 'pending' && waits.length > 0 && <p className="muted sm">Waits for: {names[waits[0]] ?? waits[0]}{waits.length > 1 && ` and ${waits.length - 1} more`}</p>}</td>
                       <td data-l="Agent">{nice(t.agentId)}</td>
                       <td data-l="Status"><State s={t.status} />{t.status === 'running' && t.progress > 0 && <span className="mono sm muted"> {Math.round(t.progress * 100)}%</span>}</td>

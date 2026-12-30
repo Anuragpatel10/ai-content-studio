@@ -22,7 +22,7 @@ export async function filmStatus() {
 /** Without a narrator, the first starter voice is made once and kept, as for videos. */
 async function firstNarrator(a, signal) {
   const starter = STARTERS[0];
-  const p = await gpu.run(a, { note: 'a narrator voice', signal }, async () => {
+  const p = await gpu.run(a, { note: 'a narrator voice', signal }, async (signal) => {
     let v = await VoiceProfile.findOne({ starter: starter.id }); // it may have been made while this waited for the graphics card
     if (v?.file) return v;
     v ??= await VoiceProfile.create({ name: starter.name, description: starter.about, kind: 'designed', design: starter.design, starter: starter.id, status: 'making', language: 'Hindi' });
@@ -45,7 +45,7 @@ export async function speakForFilm({ speaker, text, to, signal }) {
   const { lines: [line], unknown } = matchVoices([{ speaker, text, ...guess({ text }) }], await Character.find().lean(), narrator._id);
   const voice = (String(line.profile) !== String(narrator._id) && await VoiceProfile.findById(line.profile).lean()) || narrator;
   const from = voice.file ? voice : narrator; const raw = `${to}.raw.wav`;
-  const { made } = await gpu.run(a, { note: 'voices for a film', signal }, () => voiceLine(MODEL, {
+  const { made } = await gpu.run(a, { note: 'voices for a film', signal }, (signal) => voiceLine(MODEL, {
     text, words: s.pronunciation, seed: from.seed ?? 0, steps: s.voiceStudio.steps, cfg: 1.5 + (line.strictness ?? 50) / 100, acting: line.acting, reference: inside('refs', from.file), out: raw,
     delivery: { emotion: line.emotion, intensity: line.intensity, style: line.style, energy: line.energy, accent: line.accent, instructions: line.instructions },
   }, { signal }));

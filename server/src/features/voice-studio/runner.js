@@ -13,6 +13,7 @@ import { assemble, chooseModel, gpu, sceneTake, voiceLine } from './agents.js';
 import { STARTERS, sampleText } from './starters.js';
 import { AudioError } from '../../engines/speech/audio.js';
 import { sendToVideo } from './scenes.js';
+import { GpuLost } from '../../../../movie/src/errors.ts';
 
 export const ACTIVE = ['preparing', 'loading model', 'generating', 'processing audio'];
 const OPEN = ['queued', ...ACTIVE];
@@ -31,14 +32,16 @@ export async function recover() {
 /** Called every second: start the next job, stop a cancelled one, and give video memory back when it is not needed. */
 export async function tickVoices() {
   if (stopping) return;
+  const rest = async () => gpu.rest({ idleMs: (await settings()).voiceStudio.idleMin * 60_000 });
   if (running) {
     if (!(await VoiceJob.exists({ _id: running.id, state: { $in: ACTIVE } }))) running.stop.abort();
+    await rest(); // a job that waits for the card must not keep the memory that the other one needs
     return;
   }
   const hold = currentHold();
   // The protection limits are about heat, disk space and battery, so a small model on the processor may still work.
   const job = await VoiceJob.findOneAndUpdate({ state: 'queued', ...(hold && { model: 'supertonic3' }) }, { $set: { state: 'preparing', startedAt: new Date() }, $unset: { error: 1, note: 1, finishedAt: 1 } }, { sort: { priority: -1, createdAt: 1 }, returnDocument: 'after' });
-  if (!job) { await gpu.rest({ idleMs: (await settings()).voiceStudio.idleMin * 60_000 }); return; }
+  if (!job) { await rest(); return; }
   const stop = new AbortController();
   running = { id: job._id, stop, done: null };
   running.done = produce(job, stop.signal).catch((e) => console.error('[voice studio]', e)).finally(() => { running = null; });
@@ -84,7 +87,7 @@ async function produce(job, signal) {
     if (job.kind === 'profile') {
       const p = await VoiceProfile.findById(job.profile);
       if (!p) return void (await VoiceJob.deleteOne({ _id: job._id }));
-      await onCard(async () => { await design(p, signal); });
+      await onCard((sig) => design(p, sig));
       await step('voice', `Made the voice “${p.name}”`);
       await VoiceJob.updateOne(mine, { $set: { state: 'completed', note: '', finishedAt: new Date() } });
       return;
@@ -95,8 +98,8 @@ async function produce(job, signal) {
     const needsNarrator = can.clone && !voice?.file && job.lines.some((l) => !voices.get(String(l.profile ?? ''))?.file);
     const has = (l) => existsSync(inside('takes', plan(l, voice).raw));
     const todo = needsNarrator ? job.lines : job.lines.filter((l) => !has(l));
-    const speakAll = async () => {
-      if (needsNarrator) voice = await firstVoice();
+    const speakAll = async (signal) => {
+      if (needsNarrator) voice = await firstVoice(signal);
       await stage('generating');
       for (const l of job.lines) {
         signal.throwIfAborted();
@@ -125,7 +128,7 @@ async function produce(job, signal) {
     if (todo.length) {
       await onCard(speakAll);
       await step('voice', `${todo.length - failed.length} of ${todo.length} lines spoken`, !failed.length);
-    } else await speakAll();
+    } else await speakAll(signal);
 
     await stage('processing audio');
     const now = await VoiceJob.findOne(mine); if (!now) return;
@@ -173,24 +176,24 @@ async function produce(job, signal) {
     /** Wait for the graphics card, load the model and work. */
     async function onCard(work) {
       const began = Date.now(); let waited = false;
-      await gpu.run(a, { note: `voices for “${job.title}”`, signal, onWait: (why) => { waited = true; set({ note: `${why[0].toUpperCase()}${why.slice(1)}` }).catch(() => {}); } }, async () => {
+      await gpu.run(a, { note: `voices for “${job.title}”`, signal, onWait: (why) => { waited = true; set({ note: `${why[0].toUpperCase()}${why.slice(1)}` }).catch(() => {}); } }, async (sig) => {
         if (waited) await step('gpu', `Waited ${Math.round((Date.now() - began) / 1000)} seconds for the graphics card`);
         if (!a.getResourceUsage().loaded && can.device !== 'none') {
           await stage('loading model', `Loading ${can.name}`);
-          const u = await a.loadModel({ signal });
+          const u = await a.loadModel({ signal: sig });
           if (u?.loadSec) await step('gpu', `${can.name} loaded in ${u.loadSec} seconds${u.vramGb ? `, ${u.vramGb} GB of video memory` : ''}`);
         }
-        await work();
+        await work(sig);
       });
     }
     /** Without a narrator, the first starter voice is made once and kept. */
-    async function firstVoice() {
+    async function firstVoice(sig) {
       const s = STARTERS[0];
       let p = await VoiceProfile.findOne({ starter: s.id });
       if (!p?.file) {
         p ??= await VoiceProfile.create({ name: s.name, description: s.about, kind: 'designed', design: s.design, starter: s.id, status: 'making', language: 'Hindi' });
         await set({ note: `Making the voice “${s.name}” first` });
-        await design(p, signal);
+        await design(p, sig);
       }
       const all = await settings(); if (!all.voiceStudio.narrator) { all.voiceStudio.narrator = p._id; await all.save(); }
       return p.toObject();
@@ -211,6 +214,11 @@ async function produce(job, signal) {
     }
   } catch (e) {
     if (signal.aborted) return; // cancelled, or shutting down: then the job continues after the next start
+    if (e instanceof GpuLost && job.restarts < 5) { // another job has the card now: wait for it again, and keep the finished lines
+      await step('gpu', e.message, false);
+      await VoiceJob.updateOne(mine, { $set: { state: 'queued', note: 'Continues when the graphics card is free' }, $inc: { restarts: 1 } });
+      return;
+    }
     if (!(e instanceof SpeechError || e instanceof AudioError)) console.error('[voice studio]', e);
     await step('supervisor', known(e), false);
     await VoiceJob.updateOne(mine, { $set: { state: 'failed', note: '', error: known(e), finishedAt: new Date() } });

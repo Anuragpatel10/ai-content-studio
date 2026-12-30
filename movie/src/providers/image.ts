@@ -49,8 +49,9 @@ export const comfyui: ImageProvider = {
     const list = await checkpoints().catch(() => []);
     return list.length ? { ready: true, note: list[0] } : { ready: false, note: 'Running, but it has no checkpoint. Add one to ComfyUI/models/checkpoints.' };
   },
-  async generate(r, h) {
-    const run = async () => {
+  async generate(r, hooks) {
+    const run = async (signal = hooks.signal) => {
+      const h = { ...hooks, signal };
       const checkpoint = config.comfyCheckpoint || (await checkpoints())[0];
       if (!checkpoint) throw new FatalError('ComfyUI has no checkpoint. Add one to ComfyUI/models/checkpoints.');
       const out: GeneratedImage[] = [];
@@ -67,7 +68,7 @@ export const comfyui: ImageProvider = {
       return out;
     };
     if (config.comfyRemote) return run();
-    return withGpu({ vramGb: Number(process.env.COMFYUI_VRAM_GB) || 6, note: `Images of ${r.subject}`, signal: h.signal, onWait: (w) => h.progress(0, w), release: freeComfy }, run);
+    return withGpu({ vramGb: Number(process.env.COMFYUI_VRAM_GB) || 6, note: `Images of ${r.subject}`, signal: hooks.signal, onWait: (w) => hooks.progress(0, w), release: freeComfy }, run);
   },
 };
 async function checkpoints(): Promise<string[]> {

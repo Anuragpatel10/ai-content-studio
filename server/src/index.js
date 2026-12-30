@@ -7,7 +7,7 @@ if (fs.existsSync(env)) process.loadEnvFile(env);
 
 const { connect, disconnect } = await import('./core/db.js');
 const { createApp } = await import('./app.js');
-const { startWorker, stopMakers, stopWriters } = await import('./worker.js');
+const { currentHold, startWorker, stopMakers, stopWriters } = await import('./worker.js');
 const { stopSpeech } = await import('./features/voice-studio/runner.js');
 const { AUDIO, stopVoices } = await import('./engines/voice.js');
 const { Orchestrator, movieRoutes, config: movieConfig } = await import('../../movie/src/index.ts');
@@ -21,7 +21,7 @@ fs.mkdirSync(UPLOADS, { recursive: true });
 fs.mkdirSync(AUDIO, { recursive: true });
 await connect();
 const stopWorker = startWorker();
-const movies = new Orchestrator();
+const movies = new Orchestrator({ hold: currentHold }); // films keep to the same limits for heat, disk space and battery
 fs.mkdirSync(movieConfig.projects, { recursive: true });
 const moviesReady = movies.start().catch((e) => console.error('[movie] could not start:', e.message)); // the rest of the studio works without it
 const port = Number(process.env.PORT) || 4000;

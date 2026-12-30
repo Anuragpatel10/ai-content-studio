@@ -10,7 +10,7 @@ import { AUDIO } from '../../engines/voice.js';
 import { decode, join, level, measure, save, silence, wav } from '../../engines/speech/audio.js';
 import { EMOTION_IDS, STYLE_IDS } from '../../engines/speech/delivery.js';
 import { SpeechError } from '../../engines/speech/errors.js';
-import { ADAPTERS, adapter, gpuHolder, onGpu, probeGpu, speak, whyBad } from '../../engines/speech/index.js';
+import { ADAPTERS, adapter, gpuHolder, onGpu, probeGpu, speak, usedHere, whyBad } from '../../engines/speech/index.js';
 import { guess, hasSpeakers, parseDialogue } from '../../engines/speech/text.js';
 import { createHash } from 'node:crypto';
 
@@ -136,7 +136,8 @@ export const gpu = {
     for (const a of Object.values(ADAPTERS)) {
       const u = a.getResourceUsage();
       if (!u.running || u.busy || !u.loaded) continue;
-      const other = await gpuHolder();
+      const other = a.needs() ? await gpuHolder() : null; // a model on the processor is not in the way
+      if (usedHere(a.id) || a.getResourceUsage().busy) continue; // it is the one that works on the card, only between two lines
       if (other || Date.now() - u.usedAt > idleMs) { await a.unloadModel(); return other ? `made room for ${other}` : 'idle'; }
     }
     return null;

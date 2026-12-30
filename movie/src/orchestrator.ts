@@ -27,6 +27,10 @@ const TICK = 2000;
 /** A message that nobody picked up for this long is sent again. */
 const LOST = 10 * 60_000;
 class Lost extends Error {}
+/** Lanes that make the computer hot or fill its disk. They wait while it needs a rest. */
+const HEAVY: readonly Lane[] = ['gpu', 'blender', 'render'];
+
+const held = (why: string) => `Waiting: ${why}`;
 
 export interface NewProject { title: string; prompt: string; language?: string; durationSec?: number; auto?: boolean; fps?: 24 | 30; height?: number; mode?: Mode | null; autonomy?: Autonomy; limits?: Limits; library?: string[]; voice?: 'studio' | 'ai-voice' | null; versionOf?: ProjectDoc['_id']; previous?: ProjectDoc['_id']; version?: number; change?: string }
 
@@ -52,7 +56,9 @@ export class Orchestrator {
   private pumping: Promise<void> | null = null;
   private again = false;
   private stopped = false;
-  constructor({ queue = createQueue(), agents = AGENTS }: { queue?: TaskQueue; agents?: typeof AGENTS } = {}) { this.queue = queue; this.agents = agents; }
+  /** Why heavy work must wait now (heat, disk space, battery), or null. Tasks that already run may finish. */
+  private hold: () => string | null;
+  constructor({ queue = createQueue(), agents = AGENTS, hold = () => null }: { queue?: TaskQueue; agents?: typeof AGENTS; hold?: () => string | null } = {}) { this.queue = queue; this.agents = agents; this.hold = hold; }
 
   async start(lanes: readonly Lane[] = LANES) {
     await prepareDb();
@@ -191,7 +197,9 @@ export class Orchestrator {
       const ready = tasks.filter((t) => t.status === 'pending' && (!t.notBefore || t.notBefore <= now) && t.dependencies.every((d) => done.has(d))).sort((a, b) => b.priority - a.priority);
       for (const t of ready) {
         if (this.stopped) return;
-        const lane = await this.agents[t.agentId].lane(t.action);
+        const lane = await this.agents[t.agentId].lane(t.action, p);
+        const why = HEAVY.includes(lane) ? this.hold() : null;
+        if (why) { if (t.note !== held(why)) await Task.updateOne({ _id: t._id, status: 'pending' }, { note: held(why) }); continue; }
         const got = await Task.findOneAndUpdate({ _id: t._id, status: 'pending' }, { status: 'queued', lane, queuedBy: this.worker, queuedAt: now, $push: { history: { at: now, status: 'queued' } } }).lean();
         if (!got) continue;
         const message: TaskMessage = { taskId: t.taskId, projectId: String(p._id), agentId: t.agentId, action: t.action, input: t.input, dependencies: t.dependencies, status: 'queued', output: null, error: null };
@@ -239,6 +247,8 @@ export class Orchestrator {
       await Task.updateOne(mine, { status: project.status === 'cancelled' ? 'cancelled' : 'pending', runId: null, $inc: { attempts: -1 } });
       return;
     }
+    const why = HEAVY.includes(task.lane) ? this.hold() : null;
+    if (why) { await Task.updateOne(mine, { status: 'pending', runId: null, note: held(why), $inc: { attempts: -1 } }); return; } // it was in line before the computer needed a rest
     const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'movie-')).catch(async (e) => { await this.fail(project, task, runId, e, 0); return null; });
     if (!tmp) return;
     const agent = this.agents[task.agentId];

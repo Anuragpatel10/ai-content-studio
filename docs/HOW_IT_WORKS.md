@@ -360,7 +360,7 @@ The **Team** page shows 52 specialist roles that are mapped to these agents. It 
 - A failed task is tried again after a growing pause. Errors that cannot heal are not repeated.
 - When the quality check finds a problem, the task that caused it is repaired, at most as often as the limit allows. Work that a person approved is never replaced this way.
 - The queue is inside the process. With `RABBITMQ_URL`, more workers can help, also on other computers that share the database and the projects folder.
-- One lock in the database gives the graphics card to one heavy job at a time. The Voice Studio uses the same lock.
+- One lock in the database gives the graphics card to one heavy job at a time. The Voice Studio uses the same lock. A job that lost the lock is stopped and done again, and a voice job that waits gives its model's memory back.
 
 ### When a tool is missing
 
@@ -516,7 +516,7 @@ See [API_REFERENCE.md](ai-voice-studio/API_REFERENCE.md).
 
 **Protection of the computer**
 
-- Production waits when the graphics card reaches 83 °C, when less than 20 GB are free, or when the computer runs on battery. You can change this under **System > Protection**.
+- Production waits when the graphics card reaches 83 °C, when less than 20 GB are free, or when the computer runs on battery. You can change this under **System > Protection**. In films this holds back new tasks for the graphics card, Blender and rendering; writing goes on, and tasks that already run may finish.
 - On Windows with WSL, the free space of drive C: counts as well.
 
 **After a stop or crash**

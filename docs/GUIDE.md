@@ -320,7 +320,7 @@ You can delete a channel only after deleting its videos in the app.
 
 The choice also applies to AI studio. Where this guide says Claude writes or draws, it means the AI you chose.
 
-**Protection** pauses video production when the graphics card reaches 83°C, less than 20 GB of disk is free, or the computer runs on battery. You can change all three. They apply to **Videos** only, not to AI studio. On Windows (WSL) the free space of drive C: counts when it is the smaller one, because the Linux disk is a file on that drive.
+**Protection** pauses production when the graphics card reaches 83°C, less than 20 GB of disk is free, or the computer runs on battery. You can change all three. They apply to **Videos**, the AI Voice Studio and AI studio. A film finishes the task it is on, goes on with writing, and starts its next heavy task when the reason is over; **Tasks** shows what it waits for. On Windows (WSL) the free space of drive C: counts when it is the smaller one, because the Linux disk is a file on that drive.
 
 **Backups** run every night at 03:00, and the newest 14 are kept. If the app is closed then, the backup is made the next time it runs. They contain the text and settings of **Videos** and AI studio. They do **not** contain pictures, recordings, finished videos or film files, and the app has no restore button; [Data and files](#data-and-files) shows the command, and the folders to copy as well.
 

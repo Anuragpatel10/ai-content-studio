@@ -43,6 +43,8 @@ export const config = {
   get lanes(): Record<Lane, number> {
     return { llm: num('MOVIE_LANE_LLM', 3), cpu: num('MOVIE_LANE_CPU', 3), gpu: num('MOVIE_LANE_GPU', 1), blender: num('MOVIE_LANE_BLENDER', 1), render: num('MOVIE_LANE_RENDER', 1) };
   },
+  /** A job that gives no sign of life for this long loses the graphics card. It gives one three times in this time. */
+  get gpuLeaseMs() { return num('MOVIE_GPU_LEASE_MS', 30_000); },
   /** Video memory kept free for the desktop. */
   get vramReserveGb() { return num('MOVIE_VRAM_RESERVE_GB', 0.7); },
 };
