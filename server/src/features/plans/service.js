@@ -1,12 +1,14 @@
 /** The launch plan: publishing slots for four weeks, one plan per channel. */
 import mongoose from 'mongoose';
-import { Plan, Video } from './models.js';
-import { HttpError, dayKey, monday, must } from './lib.js';
-import { upcoming } from './festivals.js';
+import { Channel, Plan, Video } from '../../models.js';
+import { HttpError, TIME, dayKey, monday, must, pick } from '../../lib.js';
+import { upcoming } from '../../festivals.js';
 
 export const WEEKS = 4;
 const KEEP_WEEKS = 4; // how long planned videos of past weeks are kept
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isDays = (l) => Array.isArray(l) && l.every((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+const channelOf = async (id) => must(await Channel.findById(id), 'Channel')._id;
 const same = (a, b) => !!a && String(a) === String(b);
 
 // Noon, so that a change to summer time never moves the day.
@@ -73,13 +75,23 @@ async function view(p) {
 }
 
 const START = { shortsDays: [1, 3], longDays: [5], time: '18:30' };
-export async function getPlan(channel) {
+export async function getPlan(id) {
+  const channel = await channelOf(id);
   const p = await change(channel);
   return p ? view(p) : { ...(await view({ channel, ...START, items: [] })), isNew: true };
 }
 
 /** Save the publishing days. Slots with a video keep their day; empty ones are laid out again. */
-export async function saveRhythm(channel, { shortsDays, longDays, time }) {
+export async function saveRhythm(id, input) {
+  const body = pick(input, ['shortsDays', 'longDays', 'time']);
+  if (body.time !== undefined && !TIME.test(body.time)) throw new HttpError(400, 'Use a time such as 18:30');
+  for (const k of ['shortsDays', 'longDays']) {
+    if (body[k] === undefined) continue;
+    if (!isDays(body[k])) throw new HttpError(400, 'Pick valid days');
+    body[k] = [...new Set(body[k])].sort();
+  }
+  const { shortsDays, longDays, time } = body;
+  const channel = await channelOf(id);
   if (shortsDays && longDays && !shortsDays.length && !longDays.length) throw new HttpError(400, 'Pick at least one day');
   const isNew = !(await Plan.exists({ channel }));
   if (isNew) await Plan.updateOne({ channel }, { $setOnInsert: { ...START, through: addDays(firstWeek(), -7), items: [] } }, { upsert: true });
@@ -96,7 +108,8 @@ export async function saveRhythm(channel, { shortsDays, longDays, time }) {
 
 const READY = ['ready', 'review', 'working', 'draft', 'writing'];
 /** Put unfinished and ready videos into the empty slots, those nearest to done first. */
-export async function fillPlan(channel) {
+export async function fillPlan(id) {
+  const channel = await channelOf(id);
   let filled = 0;
   const p = await changed(channel, async (x) => {
     filled = 0;
@@ -114,13 +127,15 @@ function checkDate(date) {
   if (typeof date !== 'string' || !DAY.test(date) || date < firstWeek() || date > lastDay()) throw new HttpError(400, 'Pick a day in these four weeks');
   return date;
 }
-export async function addSlot(channel, { date, kind }) {
+export async function addSlot(id, { date, kind } = {}) {
+  const channel = await channelOf(id);
   if (!['short', 'long'].includes(kind)) throw new HttpError(400, 'Pick a Short or a long video');
   if (checkDate(date) < dayKey()) throw new HttpError(400, 'That day is over');
   return view(await changed(channel, (p) => { p.items.push({ _id: new mongoose.Types.ObjectId(), date, kind }); }));
 }
 /** Move a slot, put a video in it, or take the video out with `video: null`. */
-export async function changeSlot(channel, id, { date, video }) {
+export async function changeSlot(channelId, id, { date, video } = {}) {
+  const channel = await channelOf(channelId);
   if (date !== undefined) checkDate(date);
   const v = video ? must(await Video.findOne({ _id: video, channel }).select('format'), 'Video') : null;
   return view(await changed(channel, (p) => {
@@ -133,7 +148,8 @@ export async function changeSlot(channel, id, { date, video }) {
     }
   }));
 }
-export async function removeSlot(channel, id) {
+export async function removeSlot(channelId, id) {
+  const channel = await channelOf(channelId);
   return view(await changed(channel, (p) => { must(p.items.find((i) => same(i._id, id)), 'Slot'); p.items = p.items.filter((i) => !same(i._id, id)); }));
 }
 

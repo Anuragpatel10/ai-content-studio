@@ -5,7 +5,9 @@ import { HttpError, ROOT, UPLOADS } from './lib.js';
 import { AUDIO } from './voice.js';
 import videos from './routes/videos.js';
 import library from './routes/library.js';
-import plan from './routes/plan.js';
+import ideas from './features/ideas/routes.js';
+import plans from './features/plans/routes.js';
+import overnight from './features/overnight/routes.js';
 import grow from './routes/grow.js';
 import channels from './features/channels/routes.js';
 import studio from './routes/studio.js';
@@ -32,7 +34,7 @@ export function createApp({ movies } = {}) {
     app.use('/api/movies', movies.routes);
   }
   app.use('/api/videos', videos);
-  app.use('/api', library, channels, plan, grow, studio);
+  app.use('/api', library, channels, ideas, plans, overnight, grow, studio);
   app.use('/api', (req, res, next) => next(new HttpError(404, 'Not found')));
 
   const dist = path.join(ROOT, '..', 'client', 'dist');

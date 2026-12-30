@@ -1,9 +1,9 @@
 /** Video ideas from the chosen AI, and real YouTube search suggestions. */
-import { Channel, Idea, Video, YtVideo } from './models.js';
-import { HttpError, dayKey } from './lib.js';
-import { ask, madeBy } from './ai.js';
-import { upcoming } from './festivals.js';
-import { storySoFar } from './series.js';
+import { Channel, Idea, Video, YtVideo } from '../../models.js';
+import { HttpError, dayKey } from '../../lib.js';
+import { ask, madeBy } from '../../ai.js';
+import { upcoming } from '../../festivals.js';
+import { storySoFar } from '../../series.js';
 
 const SYSTEM = `You suggest video topics to a small creator who makes Hindi videos for Indian audiences.
 Every idea must be specific enough to write a script from: a particular story, question, place, person or event, not a theme. Mix familiar favourites with less obvious picks, and fit each channel's brief and audience.

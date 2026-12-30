@@ -7,7 +7,7 @@ import { seriesBrief } from './series.js';
 import { castFor } from './cast.js';
 import { drawScene } from './pictures.js';
 import { RenderError, removeRender, render } from './render.js';
-import { runIdeas } from './ideas.js';
+import { runIdeas } from './features/ideas/finder.js';
 import { syncAll } from './youtube.js';
 import { dayKey, inWindow } from './lib.js';
 import { holdReason, sample } from './system.js';

@@ -309,7 +309,7 @@ test('a channel shows its work, and its defaults reach every new video', async (
 });
 
 test('launch plan: four weeks of slots that can be filled, moved and emptied', async () => {
-  const { addDays } = await import('../src/planner.js');
+  const { addDays } = await import('../src/features/plans/service.js');
   const { dayKey, monday } = await import('../src/lib.js');
   const c = await M.Channel.create({ name: 'Plan channel' });
   const url = `/api/plans/${c.id}`;
@@ -355,7 +355,7 @@ test('launch plan: four weeks of slots that can be filled, moved and emptied', a
 });
 
 test('launch plan: a one-week plan from before is carried over', async () => {
-  const { addDays } = await import('../src/planner.js');
+  const { addDays } = await import('../src/features/plans/service.js');
   const { dayKey, monday } = await import('../src/lib.js');
   const c = await M.Channel.create({ name: 'Old plan' }); const v = await M.Video.create({ title: 'Kept', channel: c._id });
   const id = new mongoose.Types.ObjectId(); const start = dayKey(monday());

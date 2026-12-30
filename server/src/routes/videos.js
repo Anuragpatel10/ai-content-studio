@@ -12,7 +12,7 @@ import { VoiceError, track } from '../voice.js';
 import { WriterError, choice } from '../ai.js';
 import { placeOf } from '../series.js';
 import { pickCast } from '../cast.js';
-import { changeSlot, freeSlot, plannedFor } from '../planner.js';
+import { changeSlot, freeSlot, plannedFor } from '../features/plans/service.js';
 import { rewriteLine, sceneCount, targetSec } from '../writer.js';
 
 const r = Router();
