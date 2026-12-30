@@ -11,6 +11,7 @@ Clips in every new character GLB: `idle walk run jump talk look sit dance wave p
 - **Hiding:** when somebody or a trunk hides another, `planCamera` swings the camera up to 50 degrees to the side (`hidden` in `cinematography.ts`). A sleeper always faces the front.
 - **Coming and waking:** a sleeper goes on sleeping until the visitor has arrived (`sleepOn`), and a visitor speaks after arriving (`arriveFirst` in `staging.ts`). `wakesAt` on an actor is the share of the shot in which they still sleep; then the eyes open in the picture. A visitor who would come from the front comes from the side (`settle`).
 - **Words and pictures:** `says` on a shot holds the numbers of the lines that belong to it. `fitVoices` starts the line with the shot; when there is no time to wait, the shot begins earlier.
+- **Together:** when two near each other laugh, cheer, clap or dance and only near shots of one show it, the first such shot becomes a two-shot (`together`). A near shot avoids a cut-off piece of somebody else at its edge (`cutOff`).
 - **Look** turns the head to all sides, so with a `lookAt` it becomes `idle`, which keeps the face on the other.
 - **Plants:** grass and flowers sink into the ground where somebody stands or walks, and before a near camera (`lanes` in `engine/EnvironmentManager.ts`). The set model itself is not changed.
 - **Cheer, clap and dance** are turned half to the viewer, because raised arms do not show from the side.

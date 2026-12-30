@@ -7,7 +7,7 @@ import { fitScenes, checkScript, ruleBoards, ruleScript, keepStanding, missingMo
 import { newestSteps } from '../src/steps.ts';
 import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
-import { faceAt, hidden, onScreen, outOfSight, planCamera, settle, sleepOn, sleepsAway, stay, turnedAway, walksThrough } from '../src/cinematography.ts';
+import { cutOff, faceAt, hidden, onScreen, outOfSight, planCamera, settle, sleepOn, sleepsAway, stay, together, turnedAway, walksThrough } from '../src/cinematography.ts';
 import { grown, lanes, pieces } from '../engine/EnvironmentManager.ts';
 import { closest, RIGHT_ARM, rightIsNear } from '../src/clips.ts';
 import { AGENT_IDS, CLIPS, MOVES, SceneConfig, Script, sceneFrames, frameCount } from '../src/contracts.ts';
@@ -171,6 +171,19 @@ test('a sentence begins with the shot that shows it, and the picture comes earli
 });
 test('whoever looks at someone keeps their face on them', () => {
   const [b] = settle([plan('two-shot', 'rabbit', [cue('rabbit', [-0.6, 0, 0], { animation: 'look', lookAt: 'fox' }), cue('fox', [0.6, 0, 0], { animation: 'look', rotationY: 0 })])], 3, sizes); assert.deepEqual(b.actors.map((a) => a.animation), ['idle', 'look'], 'who looks at nobody may look around');
+});
+// As in the seventh test film.
+test('friends who laugh together are seen together, and nobody stands half in a near shot', () => {
+  const pair = (type: string, b = 'laugh', x = 0.2) => plan(type, 'rabbit', [cue('rabbit', [-1, 0, 0], { animation: 'laugh', lookAt: 'fox' }), cue('fox', [x, 0, 0], { animation: b, lookAt: 'rabbit' })]); const types = (...l: any[]) => together(l).map((b) => b.type);
+  assert.deepEqual(types(pair('close-up')), ['two-shot']); assert.deepEqual(types(pair('two-shot'), pair('close-up')), ['two-shot', 'close-up'], 'seen together already'); assert.deepEqual(types(pair('close-up'), pair('medium')), ['two-shot', 'medium'], 'once is enough');
+  assert.deepEqual(types(pair('close-up', 'idle')), ['close-up'], 'only one laughs'); assert.deepEqual(types(pair('close-up', 'laugh', 4)), ['close-up'], 'far from each other');
+  let seed = 11; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; let n = 0; let cut = 0; let gone = 0;
+  for (let k = 0; k < 500; k++) { const [a, c] = [[r() * 3 - 1.5, 0, r() * 3 - 1.5], [r() * 3 - 1.5, 0, r() * 3 - 1.5]]; if (Math.hypot(a[0] - c[0], a[2] - c[2]) < 0.8) continue; n++; const b = plan('close-up', 'rabbit', [cue('rabbit', a, { animation: 'talk', lookAt: 'fox' }), cue('fox', c, { lookAt: 'rabbit' })]); const s = film3(b, k); cut += cutOff({ ...s, subject: 'rabbit' }, sizes) ? 1 : 0; gone += outOfSight(s, sizes).length; }
+  assert.ok(n > 300 && cut / n < 0.12, `${cut} of ${n}`); assert.equal(gone, 0);
+});
+test('the arrival of a visitor is filmed from near, also when a tree stands far to the side', () => {
+  const b = (props: any[]) => settle([plan('wide', 'fox', [cue('rabbit', [-1, 0, 0], { animation: 'sleep' }), { ...cue('fox', [4.5, 0, 0], { animation: 'walk' }), to: [0.2, 0, 0] }], props)], 3, sizes)[0]; const [near, tree] = [b([]), b([thing('tree', [-4, 0, -1])])];
+  assert.ok(near.actors[1].from[0] < 2.71, 'a short way'); assert.deepEqual(film3(tree).camera, film3(near).camera); const still = plan('wide', 'rabbit', [cue('rabbit', [-1, 0, 0])], [thing('tree', [-3, 0, -1])]); assert.ok(Math.abs(onScreen(film3(still), 'tree', 3, 0.5)![0]) < 1, 'when nobody walks the tree is in the picture');
 });
 test('a tree stays where it is while the story stays at the same spot', () => {
   const one = structuredClone(script); one.places = [one.places[0], { ...one.places[0], id: 'other' }]; one.props = [{ ...one.props[0], id: 'tree', kind: 'tree' }, one.props[0]]; const at = one.places[0].id;

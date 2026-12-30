@@ -53,7 +53,7 @@ export function planCamera(shot: Board, heights: Record<string, number>, index: 
     if (back > 1 && least < 2) break; // a step back is only for a subject that is outside the picture
     const camera = swing || back > 1 ? cameraAt(shot, heights, index, faces, swing, back) : plain;
     if (swing && !camera.follow && (camera.position[2] < Math.min(-4, plain.position[2]) || Math.abs(camera.position[0]) > Math.max(7, Math.abs(plain.position[0])))) continue; // not into the trees around the stage
-    const bad = hidden({ ...shot, camera }, heights).filter((x) => x.share > 0.1).reduce((a, x) => a + x.share * (x.acts || x.id === shot.subject ? 1 : 0.4), 0) + (lost(camera) ? 2 : 0); if (!bad) return camera;
+    const bad = hidden({ ...shot, camera }, heights).filter((x) => x.share > 0.1).reduce((a, x) => a + x.share * (x.acts || x.id === shot.subject ? 1 : 0.4), 0) + cutOff({ ...shot, camera }, heights) + (lost(camera) ? 2 : 0); if (!bad) return camera;
     if (bad + Math.abs(swing) * 0.002 < least) { least = bad + Math.abs(swing) * 0.002; best = camera; }
   }
   return best;
@@ -104,7 +104,8 @@ function cameraAt(shot: Board, heights: Record<string, number>, index: number, f
     const [xs, zs] = [ends.map((p) => p[0]), ends.map((p) => p[2])]; target = [(Math.max(...xs) + Math.min(...xs)) / 2, usual * tall, (Math.max(...zs) + Math.min(...zs)) / 2];
   }
   if (type === 'wide') { // keep the whole path and everyone in it
-    const all = cues.flatMap((c) => [c.from, c.to]); const xs = all.map((p) => p[0]); const zs = all.map((p) => p[2]);
+    // While somebody walks, the trees need not be in it: the camera can be nearer.
+    const walks = shot.actors.some((a) => flat(a.from, a.to) > 0.3); const all = cues.filter((c) => c === cue || !walks || !('motion' in c) || c.motion !== 'none').flatMap((c) => [c.from, c.to]); const xs = all.map((p) => p[0]); const zs = all.map((p) => p[2]);
     height = Math.max(height, 2.1, (Math.max(...xs) - Math.min(...xs) + 2.2 * h) / ASPECT);
     target = [(Math.max(...xs) + Math.min(...xs)) / 2, Math.max(aim * h, height * 0.32), (Math.max(...zs) + Math.min(...zs)) / 2];
   }
@@ -171,12 +172,19 @@ export function walksThrough(shot: Shot, heights: Record<string, number>): strin
   return shot.actors.flatMap((a, i) => all.filter((b, k) => (k > i) && collide(a, b, heights)).map((b) => `${shot.shotId}: ${a.id} and ${b.id} walk through each other`));
 }
 
+const SHARED = ['laugh', 'cheer', 'clap', 'dance'];
+/** What friends do together is seen together: when two who are near each other laugh, and only near shots of one of them show it, such a shot becomes a shot of two. */
+export function together(boards: Board[]): Board[] {
+  const pair = (b: Board) => { const me = b.actors.find((a) => a.id === b.subject); return me && SHARED.includes(me.animation) && b.actors.some((o) => o !== me && o.animation === me.animation && flat(o.to, me.to) < 2.5) ? me.animation : null; };
+  const near = (b: Board) => ['close-up', 'extreme-close-up', 'medium'].includes(b.type); const seen = new Set(boards.filter((b) => !near(b)).flatMap((b) => pair(b) ?? []));
+  return boards.map((b) => { const does = near(b) ? pair(b) : null; if (!does || seen.has(does)) return b; seen.add(does); return { ...b, type: 'two-shot' as const }; });
+}
 /** Make a storyboard playable: one unbroken path per actor, positions on the set, gaits that fit the distance, and the exact length. */
 export function settle(boards: Board[], sceneSec: number, heights: Record<string, number>): Board[] {
   const total = boards.reduce((a, b) => a + b.duration, 0); const where = new Map<string, Vec3>(); const faced = new Map<string, number>();
   const led = new Map<string, { asked: Vec3; got: Vec3 }>(); // who ended elsewhere than the board says
   const keep = (v: Vec3, prop: boolean): Vec3 => [Math.max(-6, Math.min(6, v[0])), prop ? Math.max(0, Math.min(4, v[1])) : 0, Math.max(-4, Math.min(4, v[2]))];
-  return boards.map((b) => {
+  return together(boards).map((b) => {
     const duration = (b.duration / total) * sceneSec;
     const walk = <T extends { id: string; from: Vec3; to: Vec3 }>(c: T, prop: boolean): T => {
       const from = where.get(c.id) ?? keep(c.from, prop); const to = keep(c.to, prop); const l = led.get(c.id);
@@ -185,9 +193,10 @@ export function settle(boards: Board[], sceneSec: number, heights: Record<string
     const props = b.props.map((p) => walk(p, true));
     const ways = b.actors.map((x) => walk(x, false)).map((x, i, all) => {
       // Whoever comes to somebody for the first time comes from the side, so that their face is seen and not their back.
-      const [dx, dz] = [x.from[0] - x.to[0], x.from[2] - x.to[2]]; const n = Math.hypot(dx, dz); if (where.has(x.id) || dz < 0.5 * n || n < 0.5) return x;
+      const [dx, dz] = [x.from[0] - x.to[0], x.from[2] - x.to[2]]; const n = Math.hypot(dx, dz); if (where.has(x.id) || n < 0.5) return x;
       const host = all.find((o, k) => k !== i && flat(o.from, o.to) <= 0.05 && flat(o.to, x.to) < 2.5); if (!host) return x;
-      const side = Math.sign(x.to[0] - host.to[0]) || Math.sign(dx) || 1; const way = Math.min(n, 3); return { ...x, from: keep([x.to[0] + side * way * 0.97, 0, x.to[2] + way * 0.24], false) }; // a short way, so that the camera can be near
+      if (dz < 0.5 * n) return n <= 2.5 ? x : { ...x, from: mix(x.to, x.from, 2.5 / n) }; // a short way, so that the camera can be near
+      const side = Math.sign(x.to[0] - host.to[0]) || Math.sign(dx) || 1; const way = Math.min(n, 2.5); return { ...x, from: keep([x.to[0] + side * way * 0.97, 0, x.to[2] + way * 0.24], false) };
     });
     for (const [i, a] of ways.entries()) {
       const way = around(a, [...ways.filter((_, k) => k !== i), ...props], heights, !where.has(a.id)); if (way === a) continue;
@@ -259,6 +268,14 @@ export function hidden(shot: Seen, heights: Record<string, number>): { id: strin
     }
     return covered ? [{ id: a.id, by: [...by].sort((x, y) => y[1] - x[1])[0][0], share: covered / all, acts: acts(a) }] : [];
   });
+}
+/** How much it disturbs that a piece of somebody else stands at the edge of a near shot: 0 when they are in the picture or outside it. */
+export function cutOff(shot: Seen & { subject?: string }, heights: Record<string, number>): number {
+  if (!['close-up', 'extreme-close-up', 'medium'].includes(shot.type)) return 0;
+  return shot.actors.filter((a) => a.id !== shot.subject).reduce((sum, a) => sum + Math.max(...[0.1, 0.5, 0.9].map((u) => {
+    const h = heights[a.id] ?? 1; const me = mix(a.from, a.to, u); const eye = eyeAt(shot, u); const n = flat(eye, me); if (n < 0.05) return 0.2; const side: Vec3 = [(me[2] - eye[2]) / n, 0, (eye[0] - me[0]) / n];
+    const p = [-0.25, -0.12, 0, 0.12, 0.25].map((x) => project(shot, add(me, [side[0] * x * h, 0.65 * h * (1 - lowered(a.animation)), side[2] * x * h]), u)); const inside = p.filter((q) => q && Math.abs(q[0]) < 1 && Math.abs(q[1]) < 1).length; return inside > 0 && inside < 5 ? 0.2 : 0; // less than being hidden
+  })), 0);
 }
 /** Who does something that nobody can see because another is in the way. */
 export const outOfSight = (shot: Shot, heights: Record<string, number>): string[] => (shot.type === 'over-the-shoulder' ? [] : hidden(shot, heights).filter((x) => x.acts && x.share > 0.5).map((x) => `${shot.shotId}: ${x.by} hides ${x.id}, who should be seen (${shot.actors.find((a) => a.id === x.id)!.animation})`));
