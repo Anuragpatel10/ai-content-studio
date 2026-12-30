@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { keepPreviousData } from '@tanstack/react-query';
-import { Clapperboard, Moon, Search, Trash2 } from 'lucide-react';
+import { Clapperboard, Moon, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { fmt, left, num, useAct, useGet, videoLink, when } from '../api.js';
+import { RegenerateVideo, VersionTag } from '../Versions.jsx';
 import { Art, Badge, Bar, Btn, Confirm, Empty, Field, Input, Load, Modal, NeedChannel, Page, Select, Tabs, Thumb } from '../ui.jsx';
 
 function JoinShorts({ onClose }) {
@@ -42,7 +43,7 @@ function stand(v) {
   return [v.youtube?.id && v.views ? `${num(v.views)} ${v.views === 1 ? 'view' : 'views'} on YouTube.` : `On YouTube since ${when(v.publishedAt).toLowerCase()}.`, 'Open', at('preview')];
 }
 
-function Card({ v, onDelete }) {
+function Card({ v, onDelete, onAgain }) {
   const [act, busy] = useAct();
   const [text, label, to] = stand(v);
   const link = to.startsWith('/');
@@ -52,7 +53,7 @@ function Card({ v, onDelete }) {
   return (
     <article className="card vitem">
       <Link to={videoLink(v)} aria-hidden tabIndex={-1}><Art art={v.art} label={v.title} ratio="16/9" dur={v.durationSec} /></Link>
-      <div className="row" style={{ gap: 7 }}><Badge s={v.status === 'working' && v.job?.status === 'waiting' ? 'waiting' : v.status} /><span className="muted sm">{fmt(v.format)}</span></div>
+      <div className="row" style={{ gap: 7 }}><Badge s={v.status === 'working' && v.job?.status === 'waiting' ? 'waiting' : v.status} /><VersionTag n={v.version} /><span className="muted sm">{fmt(v.format)}</span></div>
       <h3 className="two-lines"><Link to={videoLink(v)} title={v.title}>{v.title}</Link></h3>
       <p className="muted sm">{v.channel?.name} · {when(v.touchedAt)}</p>
       <p className={v.status === 'failed' ? 'err sm what' : 'sm what'}>{text}</p>
@@ -60,7 +61,8 @@ function Card({ v, onDelete }) {
       <div className="row acts">
         {link ? <Btn to={to}>{label}</Btn> : <Btn disabled={busy} onClick={() => act(`/videos/${v._id}/${to}`, { body: {} }, to === 'write' ? 'Writing the script' : 'Trying again')}>{label}</Btn>}
         {idle && again && v.stage >= 2 && <Btn kind="link" disabled={busy} title="Make it in the night" onClick={() => act(`/videos/${v._id}/produce`, { body: { overnight: true } }, 'Added to the night queue')}><Moon size={15} />Tonight</Btn>}
-        <Btn kind="link" className="bin" aria-label={`Delete ${v.title}`} title="Delete" onClick={() => onDelete(v)}><Trash2 size={15} /></Btn>
+        {idle && v.stage >= 2 && <Btn kind="link" className="bin" aria-label={`Regenerate ${v.title}`} title="Regenerate as a new version" onClick={() => onAgain(v)}><RefreshCw size={15} /></Btn>}
+        <Btn kind="link" className="bin" style={idle && v.stage >= 2 ? { marginLeft: 0 } : undefined} aria-label={`Delete ${v.title}`} title="Delete" onClick={() => onDelete(v)}><Trash2 size={15} /></Btn>
       </div>
     </article>
   );
@@ -80,6 +82,7 @@ export default function Videos() {
   const [text, setText] = useState(params.get('q') ?? '');
   const [join, setJoin] = useState(false);
   const [gone, setGone] = useState(null);
+  const [again, setAgain] = useState(null);
   const [act, busy] = useAct();
   const status = params.get('status') ?? '';
   const set = (k, v) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
@@ -104,13 +107,14 @@ export default function Videos() {
               <Select className="btn" aria-label="Order" value={params.get('sort')} onChange={(v) => set('sort', v)} options={SORTS} />
               {filtered && <Btn kind="link" onClick={clear}>Clear</Btn>}
             </div>
-            {items.length > 0 ? <div className="grid vlist">{items.map((v) => <Card key={v._id} v={v} onDelete={setGone} />)}</div>
+            {items.length > 0 ? <div className="grid vlist">{items.map((v) => <Card key={v._id} v={v} onDelete={setGone} onAgain={setAgain} />)}</div>
               : filtered ? <Empty icon={Search} title="No videos match" sub="Try another word, or remove the filters."><Btn kind="primary" onClick={clear}>Remove the filters</Btn></Empty>
                 : <Empty icon={Clapperboard} title={NONE[status] ?? 'No videos here'} sub={WHEN[status] ?? 'Finished videos come here.'}><Btn to="/videos">All videos</Btn><Btn kind="primary" to="/videos/new">New video</Btn></Empty>}
           </div>
         </>
       ))}</Load>
       {join && <JoinShorts onClose={() => setJoin(false)} />}
+      {again && <RegenerateVideo v={again} onClose={() => setAgain(null)} />}
       {gone && <Confirm title="Delete this video?" text={`“${gone.title}”, its script and its finished file will be deleted. This cannot be undone.${gone.job ? ' Work on it stops.' : ''}${gone.youtube?.id ? ' The video on YouTube stays.' : ''}`} yes="Delete video" busy={busy} onClose={() => setGone(null)} onYes={async () => { if (await act(`/videos/${gone._id}`, { method: 'DELETE' }, 'Video deleted')) setGone(null); }} />}
     </Page>
   );

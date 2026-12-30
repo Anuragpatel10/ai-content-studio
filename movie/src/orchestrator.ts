@@ -28,7 +28,7 @@ const TICK = 2000;
 const LOST = 10 * 60_000;
 class Lost extends Error {}
 
-export interface NewProject { title: string; prompt: string; language?: string; durationSec?: number; auto?: boolean; fps?: 24 | 30; height?: number; mode?: Mode | null; autonomy?: Autonomy; limits?: Limits; library?: string[]; voice?: 'studio' | 'ai-voice' | null }
+export interface NewProject { title: string; prompt: string; language?: string; durationSec?: number; auto?: boolean; fps?: 24 | 30; height?: number; mode?: Mode | null; autonomy?: Autonomy; limits?: Limits; library?: string[]; voice?: 'studio' | 'ai-voice' | null; versionOf?: ProjectDoc['_id']; previous?: ProjectDoc['_id']; version?: number; change?: string }
 
 /** Whether this film signs a checkpoint off by itself. Films made before the levels existed only have `auto`. */
 export const signsItself = (p: Pick<ProjectDoc, 'auto' | 'autonomy'>, gate: Gate) => (p.autonomy === 'supervised' ? !['script', 'final-video'].includes(gate) : p.autonomy === 'manual' ? false : p.autonomy === 'autonomous' || p.auto);
@@ -88,6 +88,13 @@ export class Orchestrator {
         return doc;
       } catch (e: any) { if (e.code !== 11000 || n > 200) throw e; }
     }
+  }
+  /** The same film once more, as a film of its own next to the first. The earlier ones stay as they are. */
+  async newVersion(id: unknown, { change = '', voice: other }: { change?: string; voice?: 'studio' | 'ai-voice' } = {}): Promise<ProjectDoc> {
+    const p = await this.get(id); const root = p.versionOf ?? p._id;
+    const last = await Project.findOne({ versionOf: root }).sort({ version: -1 }).select('version').lean<ProjectDoc>();
+    const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library, voice } = p;
+    return this.create({ title, prompt, language, durationSec, auto, fps, height, mode, autonomy: autonomy ?? undefined, limits: limits ?? undefined, library, voice: other ?? voice, versionOf: root, previous: p._id, version: Math.max(1, last?.version ?? 1) + 1, change: change.trim().slice(0, 1000) });
   }
   private async get(id: unknown) { const p = await Project.findById(id as string).lean<ProjectDoc>(); if (!p) throw new MovieError(404, 'Movie not found'); return p; }
 

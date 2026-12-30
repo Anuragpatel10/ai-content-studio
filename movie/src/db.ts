@@ -15,6 +15,8 @@ export interface ProjectDoc {
   _id: Id; slug: string; title: string; prompt: string; language: string; durationSec: number; fps: 24 | 30; height: number; auto: boolean;
   /** null: the media router still has to choose. Films from before the modes existed are 3D. */
   mode: Mode | null; modeReason: string; autonomy?: Autonomy | null; limits?: Limits | null; repairsUsed: number; library: string[]; voice?: 'studio' | 'ai-voice' | null;
+  /** Versions: the first film, the one this was made from, its number, and what should be different. */
+  versionOf?: Id | null; previous?: Id | null; version?: number; change?: string;
   status: ProjectStatus; error: string; cost: { usd: number; credits: number; calls: number }; elapsedMs: number; createdAt: Date; updatedAt: Date;
 }
 export const Project = make<ProjectDoc>('MovieProject', 'movie_projects', new Schema({
@@ -25,6 +27,7 @@ export const Project = make<ProjectDoc>('MovieProject', 'movie_projects', new Sc
   limits: { type: new Schema({ usd: Number, credits: Number, calls: Number, minutes: Number, repairs: { type: Number, default: 2 } }, { _id: false }), default: null }, repairsUsed: { type: Number, default: 0 }, library: { type: [String], default: [] },
   /** Who speaks. Null: the provider from the settings file, as in films from before this choice. */
   voice: { type: String, enum: ['studio', 'ai-voice', null], default: null },
+  versionOf: { type: Schema.Types.ObjectId, default: null, index: true }, previous: { type: Schema.Types.ObjectId, default: null }, version: { type: Number, default: 1 }, change: { type: String, default: '', maxlength: 1000 },
   auto: { type: Boolean, default: false }, status: { type: String, enum: PROJECT_STATUS, default: 'draft', index: true }, error: { type: String, default: '' },
   cost: { usd: { type: Number, default: 0 }, credits: { type: Number, default: 0 }, calls: { type: Number, default: 0 } }, elapsedMs: { type: Number, default: 0 },
 }, { timestamps: true }));

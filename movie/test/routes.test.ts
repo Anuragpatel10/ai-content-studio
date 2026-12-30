@@ -39,6 +39,15 @@ test('bad requests are refused with a reason', async () => {
   assert.equal((await api('/', 'POST', {})).status, 400); assert.equal((await api('/', 'POST', { prompt: 'x', durationSec: 9999 })).status, 400); assert.equal((await api('/', 'POST', { prompt: 'x', height: 5 })).status, 400);
   assert.equal((await api('/not-an-id')).status, 400); assert.equal((await api('/64b000000000000000000000')).status, 404);
   assert.equal((await api('/', 'POST', { prompt: 'x' }, { Origin: 'https://evil.example' })).status, 403);
+  // Regenerate: a film of its own with the same settings, linked to the first. The first stays as it is.
+  const other = (await api('/', 'POST', { prompt: 'Another' })).body._id; assert.deepEqual((await api(`/${other}`)).body.versions, []);
+  const v2 = (await api(`/${other}/version`, 'POST', { change: ' Make it funnier ', voice: 'studio', start: false })); assert.equal(v2.status, 201); assert.deepEqual([v2.body.version, v2.body.change, v2.body.prompt, v2.body.status, v2.body.voice], [2, 'Make it funnier', 'Another', 'draft', 'studio']);
+  const v3 = (await api(`/${v2.body._id}/version`, 'POST', { start: false })).body; assert.deepEqual([v3.version, v3.change], [3, '']); assert.notEqual(v3.slug, v2.body.slug);
+  for (const x of [other, v3._id]) assert.deepEqual((await api(`/${x}`)).body.versions.map((y: any) => [y._id, y.version]), [[other, 1], [v2.body._id, 2], [v3._id, 3]]);
+  assert.equal((await api(`/${other}/version`, 'POST', { voice: 'x' })).status, 400);
+  const { versionBrief } = await import('../src/agents/story.ts'); const { ARTIFACTS, Project } = await import('../src/db.ts'); const film = async (x: string) => (await Project.findById(x).lean())! as any;
+  await ARTIFACTS.script.create({ project: other, kind: 'script', name: 'script', version: 1, provider: 'test', label: 'x', data: { scenes: [{ title: 'Opening', lines: [{ text: 'Once upon a time' }] }] } });
+  assert.equal(await versionBrief(await film(other)), ''); assert.match(await versionBrief(await film(v2.body._id)), /version 2 .*Make it funnier[\s\S]*1\. Opening \| Once upon a time/); assert.match(await versionBrief(await film(v3._id)), /clearly different way/);
   // Who speaks is chosen for each film. Without the speech model, a new film uses the provider from the settings file.
   assert.equal((await api('/', 'POST', { prompt: 'x', voice: 'command' })).status, 400);
   for (const [voice, want] of [['ai-voice', 'ai-voice'], ['studio', 'studio'], [undefined, null]]) { const { _id } = (await api('/', 'POST', { prompt: 'x', voice })).body; assert.equal((await api(`/${_id}`)).body.project.voice, want); }

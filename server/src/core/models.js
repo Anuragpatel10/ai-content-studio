@@ -51,6 +51,8 @@ const videoSchema = new Schema({
   title: { type: String, required: true, trim: true, maxlength: 100 },
   channel: { ...ref('Channel'), required: true, index: true },
   note: { type: String, maxlength: 500 },
+  /** Versions made with "Regenerate": the first video, the one this was made from, its number, and what should be different. */
+  versionOf: { ...ref('Video'), index: true }, previous: ref('Video'), version: { type: Number, default: 1 }, change: { type: String, maxlength: 1000 },
   /** Regular characters the user wants in the story. Empty: the AI decides. */
   characters: [ref('Character')],
   type: { type: String, default: 'Short story' },

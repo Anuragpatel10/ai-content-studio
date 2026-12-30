@@ -41,7 +41,7 @@ const progressOf = (tasks: TaskDoc[]) => { let all = 0; let got = 0; for (const 
 const posterOf = async (p: ProjectDoc) => (await latest(p._id, 'image', 'poster')) ?? (await ARTIFACTS.image.findOne({ project: p._id, kind: 'image', file: { $ne: null } }).sort({ createdAt: -1 }).lean<ArtifactDoc>());
 async function summary(p: ProjectDoc) {
   const tasks = await Task.find({ project: p._id, superseded: false }).select('stage status progress').lean<TaskDoc[]>(); const [v, poster] = await Promise.all([latest(p._id, 'video', p.slug), posterOf(p)]);
-  return { _id: p._id, slug: p.slug, title: p.title, prompt: p.prompt, language: p.language, durationSec: p.durationSec, fps: p.fps, height: p.height, status: p.status, auto: p.auto, progress: p.status === 'completed' ? 100 : progressOf(tasks), stages: stagesOf(tasks), cost: p.cost, mode: p.mode, modeReason: p.modeReason, autonomy: p.autonomy ?? (p.auto ? 'autonomous' : 'manual'), limits: p.limits ?? null, voice: p.voice ?? null, repairs: { used: p.repairsUsed ?? 0, max: p.limits?.repairs ?? 0 }, usage: usageOf(p), elapsedMs: p.elapsedMs, error: p.error, updatedAt: p.updatedAt, createdAt: p.createdAt, art: poster ? urlOf(p, poster.file) : null, video: v ? { url: urlOf(p, v.file), sec: v.meta.sec } : null };
+  return { _id: p._id, slug: p.slug, title: p.title, prompt: p.prompt, language: p.language, durationSec: p.durationSec, fps: p.fps, height: p.height, status: p.status, auto: p.auto, progress: p.status === 'completed' ? 100 : progressOf(tasks), stages: stagesOf(tasks), cost: p.cost, mode: p.mode, modeReason: p.modeReason, autonomy: p.autonomy ?? (p.auto ? 'autonomous' : 'manual'), limits: p.limits ?? null, voice: p.voice ?? null, version: p.version ?? 1, change: p.change ?? '', repairs: { used: p.repairsUsed ?? 0, max: p.limits?.repairs ?? 0 }, usage: usageOf(p), elapsedMs: p.elapsedMs, error: p.error, updatedAt: p.updatedAt, createdAt: p.createdAt, art: poster ? urlOf(p, poster.file) : null, video: v ? { url: urlOf(p, v.file), sec: v.meta.sec } : null };
 }
 const taskView = (t: TaskDoc) => ({ taskId: t.taskId, agentId: t.agentId, action: t.action, title: t.title, stage: t.stage, status: t.status, gate: t.gate, dependencies: t.dependencies, input: t.input, output: t.output, error: t.error, attempts: t.attempts, maxAttempts: t.maxAttempts, progress: t.progress, note: t.note, startedAt: t.startedAt, finishedAt: t.finishedAt, elapsedMs: t.elapsedMs + (t.status === 'running' && t.startedAt ? Date.now() - t.startedAt.getTime() : 0) });
 
@@ -147,7 +147,9 @@ export function movieRoutes(o: Orchestrator) {
     const artifacts = files.flat().sort((a, b) => +b.createdAt - +a.createdAt).map((a) => ({ _id: a._id, kind: a.kind, name: a.name, version: a.version, file: a.file, url: urlOf(p, a.file), bytes: a.bytes, approved: a.approved, provider: a.provider, procedural: a.procedural, label: a.label, meta: a.meta, createdAt: a.createdAt, taskId: a.taskId }));
     const qa = tasks.find((t) => t.agentId === 'quality-assurance');
     const report = qa?.output ?? (qa?.status === 'failed' ? (await latest(p._id, 'report', 'quality'))?.data : null);
-    s.json({ project: await summary(p), tasks: tasks.map(taskView), approvals, artifacts, renders: renders.map((x) => ({ sceneId: x.sceneId, done: x.done, total: x.total, status: x.status })), report: report ? { ok: report.ok, checks: report.checks } : null, repairs: repairs.map((x) => ({ at: x.at, check: x.check, problem: x.problem, note: x.note, taskId: x.taskId, title: x.title, round: x.round, result: x.result })) });
+    const root = p.versionOf ?? p._id; const family = await Project.find({ $or: [{ _id: root }, { versionOf: root }] }).sort({ version: 1, createdAt: 1 }).select('title status version change createdAt').lean<ProjectDoc[]>();
+    const versions = family.length > 1 ? family.map((x) => ({ _id: x._id, title: x.title, status: x.status, version: x.version ?? 1, change: x.change ?? '', createdAt: x.createdAt })) : [];
+    s.json({ project: await summary(p), versions, tasks: tasks.map(taskView), approvals, artifacts, renders: renders.map((x) => ({ sceneId: x.sceneId, done: x.done, total: x.total, status: x.status })), report: report ? { ok: report.ok, checks: report.checks } : null, repairs: repairs.map((x) => ({ at: x.at, check: x.check, problem: x.problem, note: x.note, taskId: x.taskId, title: x.title, round: x.round, result: x.result })) });
   });
   r.get('/:id/logs', async (q, s) => {
     const p = await find(q); const after = typeof q.query.after === 'string' && /^[0-9a-f]{24}$/.test(q.query.after) ? { _id: { $gt: q.query.after } } : {};
@@ -157,6 +159,11 @@ export function movieRoutes(o: Orchestrator) {
   r.get('/:id/movie', async (q, s) => { const m = await latest((await find(q))._id, 'movie'); if (!m) throw new MovieError(404, 'The timeline is not ready yet'); s.json(m.data); });
   r.patch('/:id', async (q, s) => { const p = await find(q); if (typeof q.body?.auto === 'boolean') await o.setAuto(p._id, q.body.auto); if (q.body?.autonomy !== undefined) { if (!AUTONOMY.includes(q.body.autonomy)) throw new MovieError(400, 'Unknown autonomy'); await o.setAutonomy(p._id, q.body.autonomy); } if (q.body?.limits) await o.setLimits(p._id, q.body.limits); if (q.body?.title) await Project.updateOne({ _id: p._id }, { title: String(q.body.title).trim() }, { runValidators: true }); did(s); });
   r.delete('/:id', async (q, s) => { await o.remove(q.params.id); did(s); });
+  r.post('/:id/version', async (q, s) => {
+    const { voice, change } = q.body ?? {}; if (voice != null && !FILM_VOICES.includes(voice)) throw new MovieError(400, `Unknown voice. Use one of: ${FILM_VOICES.join(', ')}`);
+    const p = await o.newVersion((await find(q))._id, { change: String(change ?? ''), voice: voice ?? undefined });
+    if (q.body?.start !== false) await o.begin(p._id); s.status(201).json(await summary(await Project.findById(p._id).lean<ProjectDoc>() ?? p));
+  });
   r.post('/:id/start', async (q, s) => { await o.begin(q.params.id); did(s); });
   r.post('/:id/pause', async (q, s) => { await o.pause(q.params.id); did(s); });
   r.post('/:id/resume', async (q, s) => { await o.resume(q.params.id); did(s); });

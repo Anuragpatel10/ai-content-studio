@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream/promises';
 import { HttpError } from '../../core/lib.js';
 import { whileOpen } from '../../core/web.js';
 import * as videos from './service.js';
+import { regenerate } from './versions.js';
 import * as production from './production.js';
 import * as scenes from './scenes.js';
 import * as publishing from './publishing.js';
@@ -17,6 +18,8 @@ r.get('/:id', async (req, res) => res.json(await videos.getVideo(req.params.id))
 r.patch('/:id', async (req, res) => res.json(await videos.changeVideo(req.params.id, req.body)));
 r.delete('/:id', async (req, res) => { await videos.deleteVideo(req.params.id); res.json({ ok: true }); });
 r.post('/:id/derive', async (req, res) => res.status(201).json(await videos.copyVideo(req.params.id, req.body)));
+
+r.post('/:id/version', async (req, res) => res.status(201).json(await regenerate(req.params.id, req.body)));
 
 r.post('/:id/write', async (req, res) => res.json(await production.writeAgain(req.params.id)));
 r.post('/:id/produce', async (req, res) => res.json(await production.produce(req.params.id, { overnight: req.body?.overnight === true })));

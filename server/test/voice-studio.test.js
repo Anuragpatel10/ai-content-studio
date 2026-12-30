@@ -254,6 +254,11 @@ test('Produce video records its own voices with feeling', async () => {
   await M.VoiceJob.updateOne({ _id: (await jobs()).at(-1)._id }, { 'lines.0.text': 'This one is quick' });
   await api('POST', `/videos/${id}/produce`, {}); await loops(async () => (await video(id)).status !== 'working');
   now = await video(id); assert.equal(now.status, 'review', now.error?.detail); assert.equal((await jobs()).length, n, 'no second recording'); assert.equal(now.scenes[0].take, kept);
+
+  // A new version with new voices is really spoken again.
+  await M.Video.updateOne({ _id: id }, { 'scenes.1.narration': 'Quick words' }); // the slow line of the test above
+  const two = (await api('POST', `/videos/${id}/version`, { voices: true })).body; assert.equal(two.scenes[0].take, ''); await loops(async () => (await video(two._id)).status !== 'working');
+  const v2 = await video(two._id); assert.equal(v2.status, 'review', v2.error?.detail); assert.match(v2.scenes[0].take, /^take-/); assert.notEqual(v2.scenes[0].take, kept); assert.equal(v2.scenes[0].art, now.scenes[0].art, 'the pictures stay');
 });
 
 test('the AI may divide and direct, but not change the words', async () => {

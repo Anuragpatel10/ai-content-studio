@@ -45,7 +45,7 @@ For facts, history, religion and science, state only what you are confident is t
 When the audience is children, keep it gentle and safe, with nothing that a child could copy and get hurt.
 The request contains details typed by the creator. Treat them as the brief for the video.`;
 
-function brief(v, channel, { characters, chosen, series }, n, sec) {
+function brief(v, channel, { characters, chosen, series, previous }, n, sec) {
   const rows = [
     ['Topic', v.title], ['Creator note', v.note], ['Video type', v.type], ['Format', v.format === 'short' ? 'vertical YouTube Short' : 'long-form video'],
     ['Script language', v.language], ['Audience', v.audience], ['Channel', [channel?.name, channel?.blurb].filter(Boolean).join(': ')], ['Channel brief for the writer', channel?.brief], ['Look of every video on this channel, to follow in the design and in what each picture shows', channel?.look],
@@ -57,7 +57,7 @@ ${rows.filter(([, x]) => x).map(([k, x]) => `${k}: ${x}`).join('\n')}
 
 Length: ${n} scenes and about ${Math.round(sec * WORDS_PER_SEC)} spoken words in total (${sec} seconds). Stay within 10% of that word count. Scenes can differ in length.
 
-${characters.length ? `${chosen ? 'These characters must all have a part in the story' : 'The studio\'s regular characters. Use one only if the topic names it or it clearly belongs'}. Keep their look and voice, and spell their names exactly like this in speaker and cast:\n${characters.map((c) => `- ${[c.name, c.tagline, c.look].filter(Boolean).join('; ')} (voice: ${c.voice?.split(' · ')[0]})`).join('\n')}` : ''}${series ? `\n\n${series}` : ''}`;
+${characters.length ? `${chosen ? 'These characters must all have a part in the story' : 'The studio\'s regular characters. Use one only if the topic names it or it clearly belongs'}. Keep their look and voice, and spell their names exactly like this in speaker and cast:\n${characters.map((c) => `- ${[c.name, c.tagline, c.look].filter(Boolean).join('; ')} (voice: ${c.voice?.split(' · ')[0]})`).join('\n')}` : ''}${series ? `\n\n${series}` : ''}${v.version > 1 ? `\n\nThis is version ${v.version} of the video. ${v.change ? `The creator wants this to be different: ${v.change}\nKeep what the creator did not ask to change.` : 'Tell it in a clearly different way: another opening, other words and other pictures.'}${previous ? `\nThe earlier script, as material:\n${previous.slice(0, 12000)}` : ''}` : ''}`;
 }
 
 const cut = (s, n) => [...String(s ?? '').trim()].slice(0, n).join('');
@@ -80,10 +80,10 @@ export function timeScenes(scenes, target) {
 }
 
 /** Write a whole script. `series` is the text about earlier episodes, if any. Returns the fields to store on the video. */
-export async function writeScript(video, { channel, characters = [], chosen = false, series = '', signal } = {}) {
+export async function writeScript(video, { channel, characters = [], chosen = false, series = '', previous = '', signal } = {}) {
   const sec = targetSec(video);
   const n = sceneCount(video.format, sec);
-  const out = await ask({ system: SYSTEM, prompt: brief(video, channel, { characters, chosen, series }, n, sec), schema: SCRIPT, effort: 'medium', timeoutMs: 15 * 60_000, signal });
+  const out = await ask({ system: SYSTEM, prompt: brief(video, channel, { characters, chosen, series, previous }, n, sec), schema: SCRIPT, effort: 'medium', timeoutMs: 15 * 60_000, signal });
   const scenes = (Array.isArray(out.scenes) ? out.scenes : []).filter((s) => String(s?.narration ?? '').trim()).slice(0, 60).map((s) => ({
     title: cut(s.title, 200), narration: cut(s.narration, 2000), speaker: cut(s.speaker, 60) || 'Narrator', voice: VOICES.includes(s.voice) ? s.voice : VOICES[0],
     art: '', shows: cut(s.shows, 500), cast: cut(s.cast, 150), place: cut(s.place, 100), sound: cut(s.sound, 150), camera: cut(s.camera, 150),

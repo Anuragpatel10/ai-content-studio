@@ -127,6 +127,7 @@ Good to know:
 - **Changes after production need a new video.** If you change the words, voice, picture, length or order of scenes, the captions, the format or the voice volume, the app asks you to produce again before publishing. Other changes, such as a picture description, the art style or the title, do not need that.
 - **The thumbnail stands for the video everywhere in the app.** Choose it under **Video & YouTube**. Until you do, the app shows the first scene that has a picture, or the first letter of the title.
 - **Finished work is reused.** Producing again records only the lines that changed and draws only missing pictures. To replace a picture, make a new one in the **Script** tab.
+- **Regenerate makes a new version.** The button is on every video that has a script. Choose what should be new: the script, the pictures or the voices. For a new script you can say what should be different, and you read it before producing. Otherwise the new version is made at once. Earlier versions stay as they are; switch between them under **Versions**.
 - **A new art style affects only new pictures.** Pictures you already have stay as they are.
 - **Scene lengths follow the voice.** A scene that is too short for its line is made longer. On the first production, extra silence is removed.
 - **Another language is a copy, not a translation.** You replace the lines yourself. The voices speak Hindi and English.
@@ -166,7 +167,7 @@ If a word is spoken wrongly, add it under **Network > Words the voices say wrong
 4. The title, picture size and limits already have sensible values. Open **Title, quality and limits** to change them.
 5. Choose **Make the film**, or **Save as draft** to start it later.
 
-On the **AI studio** page every film shows where it stands and one button for its next step. Films that need you come first. **Make a similar one** opens the form with the same idea and settings.
+On the **AI studio** page every film shows where it stands and one button for its next step. Films that need you come first. **Regenerate** makes the whole film again as a new version, with your note about what should be different. The earlier film stays, and **Versions** on the film's page switches between them. **Make a similar one** opens the form with the same idea and settings.
 
 | Kind | Best for | Note |
 |---|---|---|

@@ -22,6 +22,7 @@ const TOPICS = [
     ['Setup', 'Video type, art style, narrator, captions and format.', ':setup', 'Open'],
     ['Timeline', 'Split or trim scenes on a timeline, and set the voice volume.', ':edit', 'Open'],
     ['Video & YouTube', 'Watch and download the video, choose a title and thumbnail, and add the YouTube link.', ':youtube', 'Open'],
+    ['Regenerate', 'The button at the top. It makes a new version with a new script, new pictures or new voices. The earlier version stays.'],
     ['Make copies', 'Make a Short from chosen scenes, change the format, or make a copy for another language.', ':dub', 'Open'],
     ['Activity', 'What happened to this video, newest first.', ':activity', 'Open'],
   ] },
@@ -63,6 +64,7 @@ const TOPICS = [
   ] },
   { tab: 'studio', title: 'After the film is made', rows: [
     ['Overview', 'Watch the film, download it, edit it, or make a similar one with the same idea and settings.'],
+    ['Regenerate', 'Makes the whole film again as a new version. Say what should be different. The earlier film stays.'],
     ['Editor', 'Cut, reorder and fade scenes, and change subtitles and volume. The original film stays as it is.'],
     ['Tall or square', 'Export 9:16 or 1:1 from the editor. The sides of the picture are cut off.'],
     ['Library', 'Keep 3D characters and places. Choose one or more, and make a new film with them.', '/movies/library', 'Open Library'],

@@ -7,6 +7,7 @@ import { pickCast } from '../characters/cast.js';
 import { changeSlot, freeSlot } from '../plans/service.js';
 import { startScript } from './production.js';
 import { describe } from '../../worker.js';
+import { versionsOf } from './versions.js';
 import { usual } from '../voice-studio/service.js';
 import { CH, SCENE_KEYS, busy, load, str, view } from './shared.js';
 
@@ -52,7 +53,7 @@ export async function listVideos(filters = {}) {
   return { total, items: items.map((v) => ({ ...v, job: jobOf.get(String(v._id)) ?? null })), counts: { ...by, all: counts.reduce((a, c) => a + c.n, 0) } };
 }
 
-export const getVideo = async (id) => view(await load(id));
+export const getVideo = async (id) => { const video = await load(id); return { ...(await view(video)), versions: await versionsOf(video) }; };
 
 /** Start a video from a topic, or from a script the user pasted. */
 export async function createVideo(input = {}) {

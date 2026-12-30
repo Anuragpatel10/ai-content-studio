@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Clapperboard, Copy, Plus, Scissors, Search, Trash2 } from 'lucide-react';
+import { Clapperboard, Copy, Plus, RefreshCw, Scissors, Search, Trash2 } from 'lucide-react';
 import { num, useAct, useGet, when } from '../../api.js';
 import { Art, Bar, Btn, Confirm, Empty, Input, Load, Page, Select } from '../../ui.jsx';
 import { FILM_PICS } from '../../looks.js';
+import { RegenerateFilm, VersionTag, canRepeat } from '../../Versions.jsx';
 import { MODES, Section, State, live, modeName, span, stagesFor } from './shared.jsx';
 
 const NEEDS_YOU = ['waiting_for_approval', 'failed', 'paused'];
@@ -22,7 +23,7 @@ function stand(p) {
   return [now.length ? `Working on: ${now.join(', ')}.` : 'Getting ready.', 'See progress', at('overview')];
 }
 
-function Card({ p, onRemove }) {
+function Card({ p, onRemove, onAgain }) {
   const [act, busy] = useAct();
   const [text, label, to] = stand(p);
   const name = p.title || 'Untitled';
@@ -30,7 +31,7 @@ function Card({ p, onRemove }) {
   return (
     <article className="card vitem">
       <Link to={home} aria-hidden tabIndex={-1}><Art art={p.art} label={name} ratio="16/9" dur={p.video?.sec} /></Link>
-      <div className="row" style={{ gap: 7 }}><State s={p.status} /><span className="muted sm">{modeName(p.mode === undefined ? 'animation-3d' : p.mode)}</span></div>
+      <div className="row" style={{ gap: 7 }}><State s={p.status} /><VersionTag n={p.version} /><span className="muted sm">{modeName(p.mode === undefined ? 'animation-3d' : p.mode)}</span></div>
       <h3 className="two-lines"><Link to={home} title={name}>{name}</Link></h3>
       <p className="muted sm">{p.language} · {when(p.updatedAt)}</p>
       <p className={p.status === 'failed' ? 'err sm what' : 'sm what'}>{text}</p>
@@ -38,7 +39,8 @@ function Card({ p, onRemove }) {
       <div className="row acts">
         {to.startsWith('/') ? <Btn to={to} kind={p.status === 'waiting_for_approval' ? 'primary' : ''}>{label}</Btn> : <Btn disabled={busy} onClick={() => act(`/movies/${p._id}/${to}`, undefined, to === 'start' ? 'Production started' : 'Production resumed')}>{label}</Btn>}
         {p.video && <Btn kind="link" to={`/movies/${p._id}/edit`}><Scissors size={14} />Edit</Btn>}
-        <Btn kind="link" className="bin" to={`/movies/new?like=${p._id}`} aria-label={`Make a film similar to ${name}`} title="Make a similar one"><Copy size={15} /></Btn>
+        {canRepeat(p) && <Btn kind="link" className="bin" aria-label={`Regenerate ${name}`} title="Regenerate as a new version" onClick={() => onAgain(p)}><RefreshCw size={15} /></Btn>}
+        <Btn kind="link" className="bin" style={canRepeat(p) ? { marginLeft: 0 } : undefined} to={`/movies/new?like=${p._id}`} aria-label={`Make a film similar to ${name}`} title="Make a similar one"><Copy size={15} /></Btn>
         {!live(p.status) && <Btn kind="link" className="bin" style={{ marginLeft: 0 }} aria-label={`Remove ${name}`} title="Remove" onClick={() => onRemove(p)}><Trash2 size={15} /></Btn>}
       </div>
     </article>
@@ -69,6 +71,7 @@ const Kinds = () => (
 export default function Movies() {
   const q = useGet('/movies', { refetchInterval: 3000 });
   const [gone, setGone] = useState(null);
+  const [again, setAgain] = useState(null);
   const [act, busy] = useAct();
   const [text, setText] = useState('');
   const [kind, setKind] = useState('');
@@ -98,7 +101,7 @@ export default function Movies() {
                     {(text || kind || state) && <Btn kind="link" onClick={clear}>Clear</Btn>}
                   </div>
                 )}
-                {shown.length ? <div className="grid vlist">{shown.map((p) => <Card key={p._id} p={p} onRemove={setGone} />)}</div>
+                {shown.length ? <div className="grid vlist">{shown.map((p) => <Card key={p._id} p={p} onRemove={setGone} onAgain={setAgain} />)}</div>
                   : <Empty icon={Clapperboard} title="No films match" sub="Try another word, or remove the filters."><Btn kind="primary" onClick={clear}>Remove the filters</Btn></Empty>}
                 {totals && <p className="muted sm">{`These films used ${num(totals.cost?.calls)} AI calls${paid ? `, $${totals.cost.usd.toFixed(2)} and ${num(totals.cost.credits)} provider credits` : ' and no money'}.`}</p>}
               </>
@@ -106,6 +109,7 @@ export default function Movies() {
           </div>
         );
       }}</Load>
+      {again && <RegenerateFilm p={again} onClose={() => setAgain(null)} />}
       {gone && <Confirm title="Remove this film?" text={`“${gone.title || 'Untitled'}” disappears from the studio. Its files stay in the projects folder on this computer.`} yes="Remove film" busy={busy} onClose={() => setGone(null)} onYes={async () => { if (await act(`/movies/${gone._id}`, { method: 'DELETE' }, 'Film removed')) setGone(null); }} />}
     </Page>
   );

@@ -31,7 +31,8 @@ export async function recordScenes(job, video, lines, { signal, sleep, onStep })
     if (!v) {
       const l = await sceneLines(video._id, { only: need.map((s) => s.id), signal });
       signal.throwIfAborted();
-      unknown = l.unknown; v = await createVideoVoices(video._id, { lines: l.lines, model: 'voxcpm2' }, { auto: true, priority: 1 });
+      // Another seed for each version, or it would get the same recordings.
+      unknown = l.unknown; v = await createVideoVoices(video._id, { lines: l.lines.map((x) => ({ ...x, seed: video.version ?? 1 })), model: 'voxcpm2' }, { auto: true, priority: 1 });
     }
     id = v._id;
     for (;;) {

@@ -724,6 +724,25 @@ test('a scene with nothing to say stays silent, and a job without its video free
   assert.equal((await fetch(`${base}/api/videos/${body._id}/voice.wav`)).status, 200);
 });
 
+test('regenerate makes a new version and leaves the old one alone', async () => {
+  const get = async (id) => (await call('GET', `/api/videos/${id}`)).body;
+  const { body: first } = await call('POST', '/api/videos', { channel: (await M.Channel.findOne()).id, title: 'Versions', script: 'एक शेर\nदो खरगोश' });
+  assert.equal((await call('POST', `/api/videos/${first._id}/version`, {})).status, 400, 'nothing chosen');
+  await call('POST', `/api/videos/${first._id}/produce`, {}); await run(); const old = await get(first._id); assert.equal(old.status, 'review'); assert.deepEqual(old.versions, []);
+
+  const two = await call('POST', `/api/videos/${first._id}/version`, { pictures: true }); assert.equal(two.status, 201); await run();
+  const v2 = await get(two.body._id); assert.equal(v2.status, 'review', v2.error?.detail); assert.deepEqual([v2.version, v2.title, v2.scenes.map((s) => s.narration)], [2, 'Versions', old.scenes.map((s) => s.narration)]);
+  assert.ok(v2.scenes.every((s, i) => s.art && s.art !== old.scenes[i].art)); assert.notEqual(v2.output.file, old.output.file);
+
+  // From the second version, with a new script: the AI sees the wish and the earlier words.
+  const three = (await call('POST', `/api/videos/${v2._id}/version`, { script: true, change: 'Make it funnier' })).body; assert.deepEqual([three.status, three.version], ['writing', 3]);
+  await tick(1000, noon); await writersDone(); const { input } = JSON.parse(fs.readFileSync(path.join(tmp, 'last.json'), 'utf8')); assert.match(input, /version 3[\s\S]*Make it funnier[\s\S]*दो खरगोश/);
+  const v3 = await get(three._id); assert.deepEqual([v3.status, v3.change], ['draft', 'Make it funnier']); assert.ok(v3.scenes.length && v3.scenes.every((s) => !s.art));
+  assert.deepEqual((await get(first._id)).versions.map((v) => [v._id, v.version]), [[first._id, 1], [v2._id, 2], [v3._id, 3]]);
+  const now = await get(first._id); assert.deepEqual([now.output, now.scenes, now.status], [old.output, old.scenes, old.status], 'the first is unchanged'); assert.ok(fs.existsSync(path.join(process.env.RENDERS_DIR, old.output.file)));
+  for (const v of [v3, v2, first]) await call('DELETE', `/api/videos/${v._id}`);
+});
+
 test('a picture that is finished just as the job stops is kept', async (t) => {
   const { body } = await call('POST', '/api/videos', { channel: (await M.Channel.findOne()).id, title: 'Stopped while drawing', script: 'एक\nदो\nतीन' });
   await call('POST', `/api/videos/${body._id}/produce`, {});

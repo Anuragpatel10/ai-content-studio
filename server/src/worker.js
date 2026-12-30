@@ -52,7 +52,8 @@ async function write(job, signal) {
     const video = await Video.findById(job.video).populate('channel');
     if (!video) return void (await claim('cancelled'));
     if (video.status !== 'writing') return void (await claim('done')); // saved just before a restart
-    const script = await writeScript(video, { channel: video.channel, ...(await castFor(video)), series: await seriesBrief(video._id), signal });
+    const before = video.previous && (await Video.findById(video.previous).select('scenes.narration').lean());
+    const script = await writeScript(video, { previous: before?.scenes.map((s) => s.narration).join('\n'), channel: video.channel, ...(await castFor(video)), series: await seriesBrief(video._id), signal });
     const now = await Video.findById(job.video);
     if (!now || !(await Job.exists({ _id: job._id, status: 'running' }))) return; // cancelled or deleted meanwhile
     // Fill in only the placeholders made with the video, never details the user typed.

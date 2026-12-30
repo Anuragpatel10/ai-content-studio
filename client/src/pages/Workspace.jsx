@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router';
 import { api, useAct, useGet } from '../api.js';
-import { Moon } from 'lucide-react';
+import { Moon, RefreshCw } from 'lucide-react';
+import { RegenerateVideo, Versions } from '../Versions.jsx';
 import { Banner, Btn, Load, Modal, Page, Tabs, toast } from '../ui.jsx';
 import { metaLine } from './VideoStates.jsx';
 import ScriptTab from './tabs/ScriptTab.jsx';
@@ -43,6 +44,7 @@ function Inner({ v, tab, id }) {
   const [act, busy] = useAct();
   const draft = useDraft(v);
   const [saved, setSaved] = useState(false);
+  const [again, setAgain] = useState(false);
   const [scene, setScene] = useState(Math.max(0, (Number(/scene (\d+)/.exec((v.changed && v.changeNote) || '')?.[1]) || 1) - 1)) // open at the scene that changed;
   const { dirty, changed, d } = draft;
   const locked = !!v.job;
@@ -95,9 +97,11 @@ function Inner({ v, tab, id }) {
 
   const ctx = { v, id, ...draft, act, busy, locked, scene: Math.min(scene, Math.max(0, d.scenes.length - 1)), setScene, suggest, draw };
   return (
-    <Page art={d.thumbnails?.find((t) => t.art)?.art ?? v.art} crumb={`Videos / ${TABS[tab][0]}`} eyebrow="Make / Video workspace" title={d.title || 'Untitled'} sub={<>{metaLine({ ...v, format: d.format })}{v.series && <>{'  ·  '}<Link className="lnk" to="/series">Episode {v.series.number} of {v.series.name}</Link></>}{v.planned && v.status !== 'published' && <>{'  ·  '}<Link className="lnk" to={`/launch-plan?channel=${v.channel?._id}`}>Planned for {new Date(`${v.planned.date}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, {v.planned.time}</Link></>}</>}>
+    <Page action={v.scenes.length > 0 && <Btn disabled={busy || locked || dirty} title={dirty ? 'Save your changes first' : 'Make a new version and keep this one'} onClick={() => setAgain(true)}><RefreshCw size={15} />Regenerate</Btn>} art={d.thumbnails?.find((t) => t.art)?.art ?? v.art} crumb={`Videos / ${TABS[tab][0]}`} eyebrow="Make / Video workspace" title={d.title || 'Untitled'} sub={<>{metaLine({ ...v, format: d.format })}{v.series && <>{'  ·  '}<Link className="lnk" to="/series">Episode {v.series.number} of {v.series.name}</Link></>}{v.planned && v.status !== 'published' && <>{'  ·  '}<Link className="lnk" to={`/launch-plan?channel=${v.channel?._id}`}>Planned for {new Date(`${v.planned.date}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, {v.planned.time}</Link></>}</>}>
       <div className="stack">
         {banner}
+        <Versions list={v.versions} id={v._id} to={(x) => `/videos/${x._id}/${x.status === 'published' || x.status === 'review' ? 'youtube' : 'script'}`} />
+        {again && <RegenerateVideo v={v} onClose={() => setAgain(false)} />}
         {v.status !== 'published' && <ol className="steps" aria-label="Production steps" style={{ gridTemplateColumns: `repeat(${STEPS.length}, minmax(0, 1fr))` }}>{STEPS.map(([s, at], i) => { const done = at < v.stage; const now = !done && (i === 0 || STEPS[i - 1][1] < v.stage); return <li key={s} className={done ? 'done' : now ? 'now' : ''} aria-current={now ? 'step' : undefined}><i>{done ? '✓' : `0${i + 1}`}</i>{s}{done && <span className="sr"> done</span>}</li>; })}</ol>}
       </div>
       <div style={{ height: 17 }} />

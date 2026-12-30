@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate, useParams } from 'react-router';
-import { Pause, Play, RotateCcw, Square } from 'lucide-react';
+import { Pause, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
 import { api, useAct, useGet } from '../../api.js';
 import { Banner, Btn, Confirm, Load, Page, Tabs, toast } from '../../ui.jsx';
 import { State, cost, is3d, live, modeName, span } from './shared.jsx';
+import { RegenerateFilm, Versions, canRepeat } from '../../Versions.jsx';
 import Overview from './Overview.jsx';
 import Tasks from './Tasks.jsx';
 import Assets from './Assets.jsx';
@@ -42,8 +43,10 @@ function Controls({ d, p }) {
       {p.status === 'cancelled' && <Btn kind="primary" disabled={busy} onClick={() => post('start', 'Production started again')}><Play size={15} />Start again</Btn>}
       {p.status === 'failed' && again.length > 0 && <Btn kind="primary" disabled={busy} onClick={retry}><RotateCcw size={15} />{again.length === 1 ? 'Retry the failed task' : `Retry ${again.length} tasks`}</Btn>}
       {['running', 'waiting_for_approval'].includes(p.status) && <Btn disabled={busy} onClick={() => post('pause', 'Paused. Tasks already running will finish.')}><Pause size={15} />Pause</Btn>}
+      {canRepeat(p) && <Btn disabled={busy} onClick={() => setAsk('version')}><RefreshCw size={15} />Regenerate</Btn>}
       {live(p.status) && <Btn kind="danger" disabled={busy} onClick={() => setAsk('cancel')}><Square size={14} />Cancel</Btn>}
       {!live(p.status) && <Btn kind="danger" disabled={busy} onClick={() => setAsk('remove')}>Remove</Btn>}
+      {ask === 'version' && <RegenerateFilm p={p} onClose={() => setAsk(null)} />}
       {ask === 'cancel' && <Confirm title="Cancel this production?" text="Running tasks stop now. Finished work is kept, and you can start again later." yes="Cancel production" busy={busy} onYes={cancel} onClose={() => setAsk(null)} />}
       {ask === 'remove' && <Confirm title="Remove this film?" text="It disappears from the studio. Its files stay in the projects folder on this computer." yes="Remove film" busy={busy} onYes={remove} onClose={() => setAsk(null)} />}
     </>
@@ -64,6 +67,7 @@ export default function Movie() {
           <p className="row wrap movie-meta"><State s={p.status} /><span className="sm">{modeName(p.mode === undefined ? 'animation-3d' : p.mode)}</span>{p.status !== 'draft' && <span className="muted sm">{p.status === 'completed' ? `Made in ${span(p.elapsedMs)}` : `${Math.round(p.progress)}% done · ${span(p.elapsedMs)} so far`} · {cost(p.cost)}</span>}</p>
           {p.error && <div style={{ marginBottom: 17 }}><Banner tone={p.status === 'paused' ? 'warn' : 'bad'} title={p.status === 'paused' ? 'Production paused' : 'Production stopped'} sub={p.error}>{p.status === 'paused' ? tab !== 'overview' && <Btn to={`/movies/${id}/overview`}>See limits</Btn> : tab !== 'tasks' && <Btn to={`/movies/${id}/tasks`}>See failed tasks</Btn>}</Banner></div>}
           <Tabs items={Object.entries(TABS).filter(([k]) => k !== 'preview' || k === tab || is3d(p)).map(([k, [l]]) => [`/movies/${id}/${k}`, k === 'overview' && waiting ? `${l} (${waiting})` : l, k === tab])} />
+          {d.versions?.length > 0 && <div style={{ marginBottom: 17 }}><Versions list={d.versions} id={p._id} to={(v) => `/movies/${v._id}/${v.status === 'completed' && tab === 'video' ? 'video' : 'overview'}`} /></div>}
           <Tab key={id} d={d} p={p} />
         </Page>
       );
