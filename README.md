@@ -3,6 +3,8 @@
 A local studio for planning, writing and making Hindi videos, built from the screens in `Design/`.
 MongoDB, Express, React and Node.js.
 
+New here? [docs/GUIDE.md](docs/GUIDE.md) explains how the whole application works.
+
 ## Run it
 
 ```bash
@@ -74,7 +76,7 @@ It needs a headless Chromium, and Blender for 3D. See [movie/README.md](movie/RE
 
 ## Not built
 
-Uploading to YouTube and voice cloning. Under **Films** (not AI studio), music and sound effects are missing too: those films are silent WebM files recorded in the browser.
+Uploading to YouTube and voice cloning.
 
 ## Security
 

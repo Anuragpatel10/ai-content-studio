@@ -1,31 +1,7 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
-import { BookOpen, CalendarDays, ChartColumn, Clapperboard, Cpu, Download, Lightbulb, Moon, Palette, PencilLine, Play, RotateCw, Smartphone, Sparkle, SquarePlay, TvMinimalPlay, UserRound, Volume2 } from 'lucide-react';
+import { Sparkle } from 'lucide-react';
 import { useAct } from '../api.js';
-import { Art, Badge, Bar, Btn, Field, Input, Page, Text } from '../ui.jsx';
-
-const GUIDE = [
-  ['Set up', 'Add your first channel', 'Pick one audience to start.', [['Add a channel', TvMinimalPlay, '/channels'], ['Write its brief', PencilLine, '/channels'], ['Link its YouTube page', SquarePlay, '/channels?show=needs']]],
-  ['Plan', 'Turn an idea into a topic', 'Use a Short to test a new topic.', [['Open Ideas', Lightbulb, '/ideas'], ['Choose a format', Smartphone, '/videos/new'], ['Set your schedule', CalendarDays, '/launch-plan']]],
-  ['Write', 'Review a script', 'Read the Hindi lines out loud, and check facts before you publish. Claude can be wrong.', [['Read the draft', BookOpen, '/videos?status=draft'], ['Check the cast', UserRound, '/characters'], ['Fix how words sound', Volume2, '/network']]],
-  ['Make', 'Make the video', 'Keep the computer awake until the video is finished.', [['Pick a look', Palette, '/videos?status=draft'], ['Produce the video', Clapperboard, '/videos?status=draft'], ['Check the queue', Moon, '/overnight']]],
-  ['Finish', 'Publish to YouTube', 'The studio does not upload. Download the video, upload it in YouTube Studio, then paste its link here.', [['Watch it once', Play, '/videos?status=review'], ['Download and upload', Download, '/videos?status=ready'], ['See public views', ChartColumn, '/analytics']]],
-  ['Grow', 'Learn from your videos', 'Change one thing at a time.', [['Read the numbers', ChartColumn, '/analytics'], ['See what works', Lightbulb, '/ideas/what-works'], ['Plan another episode', TvMinimalPlay, '/series']]],
-  ['Help', 'Check a stopped job', 'The script is saved even if rendering stops.', [['Open System', Cpu, '/system'], ['Check the engines', Cpu, '/system/engines'], ['Try again', RotateCw, '/videos?status=failed']]],
-];
-
-export const Guide = () => (
-  <Page crumb="Guide" eyebrow="Studio / Quick help" title="Guide" sub="Follow the studio from your first channel to your first release.">
-    <nav className="row wrap" style={{ gap: 8, marginBottom: 17 }} aria-label="Guide sections">{GUIDE.map(([k]) => <a className="btn link" key={k} href={`#g-${k}`}>{k}</a>)}</nav>
-    <div className="stack">{GUIDE.map(([k, t, tip, steps]) => (
-      <section className="card stack tight" key={k} id={`g-${k}`} style={{ scrollMarginTop: 78 }}>
-        <p className="eyebrow sec">{k}</p><h2>{t}</h2>
-        <div className="grid close">{steps.map(([l, icon, to], i) => <Link key={l} to={to} className="card quick" style={{ padding: 6, gap: 6 }}><Art icon={icon} tone={['blue', 'violet', 'teal'][i]} h={74} /><h3>0{i + 1} · {l}</h3></Link>)}</div>
-        <p className="muted sm">Tip: {tip}</p>
-      </section>
-    ))}</div>
-  </Page>
-);
+import { Badge, Bar, Btn, Field, Input, Page, Text } from '../ui.jsx';
 
 const resolve = (t) => (t === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t);
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (localStorage.theme === 'auto') document.documentElement.dataset.theme = resolve('auto'); });

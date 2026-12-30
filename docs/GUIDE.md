@@ -1,0 +1,425 @@
+# How Content Studio works
+
+Content Studio runs on your own computer. It helps you plan, write and make videos, mainly in Hindi, and keeps track of them after you upload them to YouTube.
+
+**Part 1** is for using the app. **Part 2** explains what happens inside, for anyone who changes the code.
+
+**Part 1: Using the app**
+[Overview](#overview) · [Start the app](#start-the-app) · [First video](#make-your-first-video) · [Video workspace](#the-video-workspace) · [AI studio](#ai-studio) · [Planning](#planning) · [Channels and numbers](#channels-and-numbers) · [System](#system) · [Problems](#when-something-goes-wrong)
+
+**Part 2: Inside the app**
+[Parts](#the-parts) · [How a video is made](#how-a-video-is-made) · [How an AI studio film is made](#how-an-ai-studio-film-is-made) · [Background work](#background-work) · [Data and files](#data-and-files) · [API](#api) · [Settings](#settings) · [Privacy and security](#privacy-and-security) · [Where to change things](#where-to-change-things)
+
+---
+
+# Part 1: Using the app
+
+## Overview
+
+There are two separate ways to make a video:
+
+| | Videos | AI studio |
+|---|---|---|
+| Good for | Narrated picture stories for a channel | Animated films, explainers and adverts |
+| You start with | A topic or your own script | One sentence or a full script |
+| What you get | Still pictures with a slow camera move, voice and captions | Moving scenes with voice, music, effects and subtitles |
+| Shape | 16:9 or 9:16 | 16:9; the editor can export 9:16 or 1:1 |
+| Belongs to a channel | Yes | No |
+| Can run at night by schedule | Yes | No |
+| Helps with YouTube title, tags and link | Yes | No |
+
+The menu on the left:
+
+| Group | Page | What it is for |
+|---|---|---|
+| | **Home** | Current work, recent videos and shortcuts |
+| Make | **Videos** | All your videos, by status |
+| | **AI studio** | Films made by agents |
+| | **Series** | Related videos in order, and a suggestion for the next episode |
+| | **Characters** | People and animals who return in your stories |
+| Plan | **Ideas** | Topics, festival dates, YouTube searches and research |
+| | **Launch plan** | A weekly schedule for each channel |
+| | **Overnight** | Videos to make while you sleep |
+| Grow | **Channels** | Your channels, their briefs and YouTube links |
+| | **Network** | All channels together, your brand name and pronunciation |
+| | **Analytics** | Public view counts |
+| Studio | **System** | Computer health, engines, limits and backups |
+| | **Guide** | First steps, short explanations and fixes, with a search box |
+
+## Start the app
+
+You need Node.js and [Claude Code](https://claude.com/claude-code). Sign in to Claude once: run `claude` in a terminal and type `/login`.
+
+```bash
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173>.
+
+To run it as one server without the development tools:
+
+```bash
+npm run build
+npm start
+```
+
+Then open <http://localhost:4000>.
+
+- You do not have to install a database. The app downloads and runs its own.
+- The voices (145 MB) download once, the first time they are needed.
+- AI studio also needs a headless Chromium, and Blender for 3D films. See [movie/INSTALLATION.md](../movie/INSTALLATION.md).
+- **System > Engines** shows what is ready for **Videos**. **AI studio > Agents at work** shows the same for AI studio.
+
+Keep the computer on and the app running while it works. If it stops, start it again: unfinished jobs continue.
+
+## Make your first video
+
+1. **Add a channel** under **Channels**. Give it a name, say whether it is made for kids, and write a short brief. Claude reads the brief every time it writes for this channel.
+2. **Choose New video.** Pick the channel, type a topic, and choose a video type, format and length. You can also paste your own script; leave a blank line between scenes.
+3. **Wait for the script.** Claude writes the scenes, and also suggests a description, tags and other titles. A pasted script skips this step.
+4. **Read it.** Correct the lines and check the facts. Claude can be wrong.
+5. **Choose Produce video.** The app records the voices, draws the missing pictures and makes the MP4. Pictures take longest, about one to two minutes each.
+6. **Watch it to the end** under **Video & YouTube**.
+7. **Upload it yourself.** Download the video, copy the title, description and tags, and upload it in YouTube Studio.
+8. **Paste the YouTube link** back into the app. The app checks that the video exists and marks it as published. This does not work while the video is private on YouTube.
+
+### What each status means
+
+| Status | Meaning | Next step |
+|---|---|---|
+| Draft | There is a script, or an empty draft | Read it, then produce |
+| Writing | Claude is writing the script | Wait |
+| Working | The video is being made | Wait |
+| Needs review | The video is finished, or was changed after it was made | Watch it, or produce the changes |
+| Ready | You approved it on the **Overnight** page | Upload it |
+| Published | You pasted a YouTube link | |
+| Failed | A step stopped | Read the message, then **Try again** |
+
+## The video workspace
+
+Every video has six tabs. **Undo** and **Save** work across all of them.
+
+| Tab | What you do there |
+|---|---|
+| **Setup** | Video type, art style, narrator, captions and format |
+| **Script** | Edit each scene: narration, speaker and voice, picture, characters, place and camera. Rewrite a line, change the voice, or draw or upload a picture |
+| **Edit** | A timeline to split or trim scenes, and the voice volume |
+| **Video & YouTube** | Watch, download, choose a title and thumbnail, and add the YouTube link |
+| **Dub & reshape** | Make a Short from chosen scenes, change the format, or make a copy for another language |
+| **Activity** | What happened to this video |
+
+Good to know:
+
+- **Changes after production need a new video.** If you change a scene, the setup or the voice volume, the app asks you to produce again before publishing. A new title, description or tags do not need that.
+- **Finished work is reused.** Producing again records only the lines that changed and draws only missing pictures. To replace a picture, make a new one in the **Script** tab.
+- **A new art style affects only new pictures.** Pictures you already have stay as they are.
+- **Scene lengths follow the voice.** A scene that is too short for its line is made longer. On the first production, extra silence is removed.
+- **Another language is a copy, not a translation.** You replace the lines yourself. The voices speak Hindi and English.
+- **There is no music** in these videos. Add it in a video editor or in YouTube Studio.
+- **The description gets a line saying that the voice is AI-made.** The voice model's licence asks for this, so keep it.
+
+### Characters and pronunciation
+
+A character has a name, a look and a voice. Claude uses them when a script includes that character, so they look and sound alike in every video. Voice samples are only stored; the app cannot copy a voice.
+
+If a word is spoken wrongly, add it under **Network > Edit brand > Shared pronunciation** and write how it sounds in Hindi letters. It applies to every video made after that.
+
+## AI studio
+
+### Make a film
+
+1. Open **AI studio > New production** and describe the film.
+2. Choose the kind of film, or let the studio choose.
+3. Choose how much you want to decide.
+4. Set the language, length, size and limits.
+5. Choose **Create and start**.
+
+| Kind | Best for | Note |
+|---|---|---|
+| 3D animation | Stories with characters | Needs Blender |
+| Explainer | Teaching, with diagrams and charts | Claude lists the facts for you to check. Nothing is looked up on the web |
+| Advertisement | Products | Without a video model, clips are pictures with a camera move |
+| 2D illustrated story | Drawn stories | Pictures move as a whole; characters have no moving joints |
+| Realistic video | Shots from an AI video model | Needs a video model, such as ComfyUI, Runway or Gemini |
+
+| Level | When it stops for you |
+|---|---|
+| Autonomous | Never |
+| Supervised | For the script and the final video |
+| Manual | At every checkpoint |
+
+### Limits
+
+A film pauses and tells you why when it reaches a limit.
+
+| Limit | At the start |
+|---|---|
+| Money (USD) | 0 |
+| Provider credits | 0 |
+| Claude calls | 60 |
+| Working minutes | 240 |
+| Repairs after a failed check | 2 |
+
+With money and credits at 0, no paid service can run.
+
+### Follow and change a film
+
+| Tab | What it shows |
+|---|---|
+| **Overview** | Progress, costs, limits and anything waiting for your approval |
+| **Tasks** | Every step. Retry a failed one, or redo a finished one |
+| **Assets** | Pictures, 3D models and sound. Save a character or place to the library here |
+| **Scene preview** | Scenes in the browser before they are rendered |
+| **Video** | The finished film |
+| **Editor** | Cut, reorder and fade scenes, change subtitles and volume, and export 16:9, 9:16 or 1:1 |
+| **Log** | Details, useful when something fails |
+
+- If you **reject** something, the step that caused it runs again with your note, and so does everything built on it.
+- **Redo** also repeats the later steps. Older versions of files are kept.
+- The editor makes a new version. It never changes the original film.
+- **Remove** takes a film out of the app, but its files stay in `projects/`.
+
+The other AI studio pages are **Library** (characters and places to use again), **Studio team** and **Agents at work** (who does what), **Providers** (tools and their cost) and **Memory** (what the studio remembers; you can delete any of it).
+
+## Planning
+
+**Ideas** has six tabs:
+
+| Tab | What it shows |
+|---|---|
+| Inbox | Topics Claude suggests from your briefs, earlier videos and coming festivals |
+| Calendar | Festivals and national days |
+| Searches | What people type on YouTube, from YouTube's own suggestions, without numbers |
+| Idea bank | Ideas you saved |
+| What works | Videos on your linked channels with more views than usual. Needs at least five public videos |
+| Research | Questions to check before making a video |
+
+Daily ideas are off until you turn them on, because they use Claude every day.
+
+**Launch plan** makes a week for one channel from your Shorts days, long-video day and publish time. It fills the days with videos you already have. It is only a plan: it does not make or publish anything.
+
+**Overnight** makes queued videos between the hours you set (22:30 to 06:00 at first). Add videos in the evening. In the morning, approve or reject each one. A video that is still being made when the hours end is finished first.
+
+## Channels and numbers
+
+Link a channel with its handle, such as `@yourchannel`, or its address. The app then reads YouTube's public list of its latest 15 videos and their views. It checks every six hours while it is running, so views per day appear from the second day.
+
+Watch time, retention, subscribers and comments are not available, because the app does not sign in to YouTube. See them in YouTube Studio.
+
+You can delete a channel only after deleting its videos in the app.
+
+## System
+
+| Tab | What it does |
+|---|---|
+| **Overview** | Graphics card, processor, memory and disk use, and the running job |
+| **Engines** | Whether Claude, the voices and the video encoder are ready |
+| **Protection** | When to pause work |
+| **Storage & backups** | Remove unused files and back up |
+
+**Protection** pauses video production when the graphics card reaches 83°C, less than 20 GB of disk is free, or the computer runs on battery. You can change all three. They apply to **Videos** only, not to AI studio.
+
+**Backups** run every night at 03:00 if the app is running, and the newest 14 are kept. They contain the text and settings of **Videos** and AI studio. They do **not** contain pictures, recordings, finished videos or film files, and the app has no restore button. To keep everything, also copy the folders listed under [Data and files](#data-and-files).
+
+## When something goes wrong
+
+| Problem | What to do |
+|---|---|
+| "Claude Code is not signed in" | Run `claude` in a terminal, type `/login`, then try again |
+| "Claude Code is not installed" | Install it, or set `CLAUDE_BIN` in `server/.env` |
+| The voices do not download | Check the internet connection, then **System > Engines > Try again** |
+| "Renders are paused" | **System** gives the reason: heat, disk space or battery |
+| A night video does not start | Check that **Overnight** is on and that it is within the hours |
+| "The studio is working on this video" | Wait, or cancel the job. The script is kept |
+| "The video file is missing" | Produce the video again |
+| YouTube will not confirm the link | Set the video to Unlisted or Public on YouTube, and allow embedding |
+| An AI studio film does nothing | Look for an approval under **Overview**, or check whether it is paused |
+| The app will not start because the database port is in use | Another copy is running. Close it first |
+
+More for AI studio: [movie/TROUBLESHOOTING.md](../movie/TROUBLESHOOTING.md). If the server crashes, the reason is in `server/.data/crash.log`.
+
+---
+
+# Part 2: Inside the app
+
+## The parts
+
+```
+Browser (React)  ──►  Server (Express)  ──►  MongoDB
+                        │
+                        ├── Worker: scripts, videos, daily jobs
+                        │     Claude Code · Supertonic voices · ffmpeg
+                        │
+                        └── Orchestrator: AI studio
+                              Claude Code · Blender · Chromium + Three.js · voices · ffmpeg
+                              optional: ComfyUI · Hunyuan3D · TRELLIS · Tripo · Runway · Gemini
+```
+
+| Folder | What it holds |
+|---|---|
+| `client/` | The pages, built with React and Vite |
+| `server/` | The API, the worker and everything for **Videos** |
+| `movie/` | AI studio: orchestrator, agents, providers and drawing engines |
+| `Design/` | Pictures of the original screen designs. Some show pages that no longer exist |
+| `videos/` | Films made from code outside the app. The app does not use this folder |
+| `.claude/` | Agents and skills for working on this repository with Claude Code |
+
+The server, the worker and the orchestrator run in one process. If AI studio cannot start, the rest still works.
+
+During development, Vite serves the pages on port 5173 and passes API calls to port 4000. After `npm run build`, the server on port 4000 serves both.
+
+The pages ask the server for news every few seconds while something is running. There are no live connections.
+
+## How a video is made
+
+```
+Topic ─► Script (Claude) ─► you check ─► Voices ─► Pictures (Claude) ─► MP4 (ffmpeg) ─► you check ─► YouTube link
+```
+
+1. **Script** (`writer.js`). The server runs `claude -p` with the topic, channel brief, target length and up to 20 characters. Claude must answer in a fixed JSON format. It gets no tools and no access to files. Each scene gets time in proportion to its words.
+2. **Voices** (`voice.js`, `voice-engine.js`, `hindi.js`). Numbers and your pronunciation words are turned into spoken text. Supertonic 3 then speaks each line in a separate process, on the processor. File names come from the text and voice, so an unchanged line is never recorded twice.
+3. **Pictures** (`pictures.js`). Claude draws each missing scene as SVG code. The server refuses anything that is not a plain drawing, such as scripts, links or embedded images, and turns the rest into a PNG. Two pictures are drawn at a time.
+4. **MP4** (`render.js`). ffmpeg makes a clip for each scene with a slow move and captions, joins them, adds the voices and evens out the loudness. The result is 30 frames a second, 1080p, H.264 with AAC sound.
+5. **YouTube link** (`youtube.js`). The server asks YouTube's public oEmbed service whether the pasted link exists.
+
+A job is a record in the `Job` collection. Up to two scripts are written at once, but only one video is made at a time.
+
+A stored `stage` from 0 to 7 drives the progress steps: 2 means the script is done, 6 the video is made and 7 it is published. Changing the content of a finished video sets it back to 3 and marks it as `changed`, which blocks publishing.
+
+## How an AI studio film is made
+
+1. **Choose the kind.** Claude chooses if you did not. If Claude cannot be used, simple word rules do.
+2. **Plan and script.** The script is written first, because everything else depends on it.
+3. **Build the task list.** The orchestrator creates all remaining tasks and what each one waits for. Independent tasks run side by side.
+4. **Make the parts.** For 3D: designs, reference pictures, models, rigs, animation, sets and cameras. For the other kinds: slides, pictures and clips.
+5. **Record, mix and render.** Chromium draws each frame, and ffmpeg makes the MP4.
+6. **Check.** The quality agent checks the result. A problem sends the responsible task back with a note, within the repair limit.
+
+The task list for a 3D film:
+
+```
+script ─► designs ─► pictures ─► models ─► rigs ─► animation ─┐
+             ├─► sets and props ───────────────────────────────┤
+             └─► storyboard ─► cameras ────────────────────────┴─► scenes ─► timeline ─► sound + frames ─► MP4 ─► check ─► deliver
+```
+
+Voices are recorded alongside the scenes, before the timeline.
+
+Tasks wait in lanes, so heavy work does not compete:
+
+| Lane | Work | At once |
+|---|---|---|
+| `llm` | Claude | 3 |
+| `cpu` | Planning, sound, checks, cloud services | 3 |
+| `gpu` | Local AI models | 1 |
+| `blender` | Models, sets, rigs | 1 |
+| `render` | Frames and MP4 | 1 |
+
+All state is in MongoDB. A running task reports every 4 seconds; after 45 seconds of silence it goes back in line. That is why a film continues after a crash.
+
+Most agents are ordinary code. Claude does the writing and design, and draws pictures when no image model is available. Every file records where it came from, so nothing is called AI-made unless a model made it. Without an image-to-3D model, characters come from a model kit in Blender.
+
+More detail: [architecture](../movie/ARCHITECTURE.md), [agents](../movie/AGENT_ARCHITECTURE.md), [providers](../movie/PROVIDER_CONFIGURATION.md), [rendering](../movie/THREEJS_RENDERING.md), [current state](../movie/PLATFORM_PLAN.md).
+
+You can also run AI studio from a terminal:
+
+```bash
+npm run movie -- make "A bear finds a lantern" --seconds 20 --height 720
+npm run movie -- list
+npm run movie -- resume <slug>
+```
+
+## Background work
+
+`worker.js` runs three loops while the server is on:
+
+| How often | What it does |
+|---|---|
+| Every second | Checks the protection limits, starts waiting jobs, stops cancelled ones, frees videos left behind by a crash |
+| Every 5 seconds | Measures the graphics card, processor, memory, disk and battery |
+| Every 20 seconds | Checks whether it is time for daily ideas, the backup or the six-hourly YouTube check |
+
+Daily ideas and the backup start only in the exact minute you set. If the app is off then, that day's run is skipped.
+
+## Data and files
+
+| Where | What | In the nightly backup |
+|---|---|---|
+| `server/.data/db` | The database, unless `MONGODB_URI` is set | Yes, as JSON |
+| `server/uploads` | Pictures and voice samples | No |
+| `server/.data/audio` | Recorded lines | No |
+| `server/.data/renders` | Finished videos, newest version only | No |
+| `server/.data/voices` | The voice model; it downloads again if missing | No |
+| `server/backups` | The backups | |
+| `projects/` | AI studio films and all their files | No |
+| `library/` | AI studio characters and places to use again | No |
+
+None of these folders are in git.
+
+Main collections in `server/src/models.js`: `Channel`, `Video` (with its scenes inside), `Job`, `Series`, `Character`, `VoiceSample`, `Idea`, `Plan`, `YtVideo`, `ViewCount` and `Settings`. AI studio's collections start with `movie_` and are in `movie/src/db.ts`.
+
+**Safe clean-up** deletes pictures, recordings and renders that nothing uses and that are more than a day old. An AI studio film can fill the disk through `projects/<slug>/renders/frames`. You can delete that folder once the film is finished.
+
+## API
+
+Everything is under `/api` and uses JSON. Errors look like `{ "error": "message" }`.
+
+| Address | Code | For |
+|---|---|---|
+| `/api/videos` | `routes/videos.js` | Videos, scripts, production, downloads, publishing |
+| `/api/channels` | `routes/channels.js` | Channels and YouTube links |
+| `/api/series`, `/characters`, `/voices`, `/uploads` | `routes/library.js` | Things videos use |
+| `/api/ideas`, `/searches`, `/plans`, `/overnight` | `routes/plan.js` | Planning |
+| `/api/analytics`, `/patterns` | `routes/grow.js` | Public numbers |
+| `/api/summary`, `/settings`, `/system`, `/speech` | `routes/studio.js` | Status, settings, backups, speaking one line |
+| `/api/movies` | `movie/src/routes.ts` | AI studio ([details](../movie/CONTRACTS.md)) |
+
+Files are served from `/uploads`, `/audio` and `/movie-files`.
+
+## Settings
+
+Most settings are in the app. For the rest, copy `server/.env.example` to `server/.env` and restart. Every setting is optional.
+
+| Setting | Default | For |
+|---|---|---|
+| `MONGODB_URI` | empty | Your own MongoDB. Required when `NODE_ENV=production` |
+| `PORT`, `HOST` | `4000`, `127.0.0.1` | Where the server listens |
+| `CLAUDE_MODEL` | `claude-opus-5-6` | Which Claude model writes and draws |
+| `CLAUDE_BIN` | found by itself | Where the `claude` command is |
+| `RENDER_SIZE` | `1080` | `720` makes **Videos** render faster |
+| `MOVIE_…` and provider settings | | AI studio: [movie/PROVIDER_CONFIGURATION.md](../movie/PROVIDER_CONFIGURATION.md) |
+
+## Privacy and security
+
+- **There is no login.** The server listens only on your own computer and refuses changes sent from other websites. Do not change `HOST` without adding a login.
+- **Claude receives** your topics, notes, briefs, scripts and character descriptions. For ideas it also gets your video titles and public view counts. This counts towards your Claude usage. If `ANTHROPIC_API_KEY` is set, it may be billed to that account instead.
+- **Google receives** the words you type under **Searches**, and YouTube sees requests for the channels and videos you link.
+- **Voices and video files** are made on your computer.
+- **Cloud services in AI studio**, such as Runway, Gemini or Tripo, receive what they need to make a clip or model. They need a key, and a limit above 0.
+- **The app never publishes anything.** It has no access to your YouTube account.
+
+## Where to change things
+
+| To change | Look in |
+|---|---|
+| The menu | `client/src/Shell.jsx` |
+| The Guide page | `client/src/pages/Guide.jsx` |
+| Page addresses | `client/src/main.jsx` |
+| Colours and layout | `client/src/styles.css`, `client/src/ui.jsx` |
+| How scripts are written | `SYSTEM` and `SCRIPT` in `server/src/writer.js` |
+| How pictures are drawn | `SYSTEM` in `server/src/pictures.js` |
+| Captions and camera moves | `server/src/render.js` |
+| Festival dates | `server/src/festivals.js`. Add new dates every year |
+| Stored fields | `server/src/models.js` |
+| AI studio agents | `movie/src/agents/` |
+
+Run the tests after a change:
+
+```bash
+npm test                    # server and AI studio
+npm test -w server          # server only
+npm run typecheck -w movie
+```
+
+The tests use their own temporary database and never call Claude or a paid service.
