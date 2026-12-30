@@ -22,6 +22,7 @@ import { libraryOf } from './library.ts';
 import { learnTool, recallText, remember } from './memory.ts';
 import { createQueue } from './queue.ts';
 import type { TaskQueue } from './queue.ts';
+import { newestSteps, stepsOf } from './steps.ts';
 import { ensureProject, projectDir, refOf, saveArtifact, slugOf } from './storage.ts';
 
 const BEAT = 4000;
@@ -122,10 +123,9 @@ export class Orchestrator {
     if (p.status === 'cancelled') {
       await Task.updateMany({ project: p._id, status: 'cancelled', superseded: false }, { status: 'pending', attempts: 0, error: '', notBefore: null });
     } else {
-      await this.addTasks(p, [
-        { key: 'brief', agentId: 'media-router', action: 'write-brief', title: 'Write the creative brief', stage: 'script', gate: 'creative-brief', priority: 9, input: { mode: p.mode, library: (p.library ?? []).map(String), characters: (p.characters ?? []).map(String) } }, // what was chosen in the form; the plan later puts what the brief says on the film
-        { key: 'plan', agentId: 'director', action: 'plan-production', title: 'Plan the production', stage: 'script', priority: 9, after: ['brief'] },
-      ], null);
+      const steps = p.steps ? stepsOf(p) : newestSteps();
+      await Project.updateOne({ _id: p._id }, { steps: steps.version }); // before the tasks: whatever happens next, the film knows how it began
+      await this.addTasks(p, steps.opening(p), null);
     }
     await Project.updateOne({ _id: p._id }, { status: 'running', error: '' }); // last: a film that runs always has its tasks
     this.log(p, 'info', 'director', '', 'Production started', 'production.started');
@@ -273,10 +273,11 @@ export class Orchestrator {
     }
     const why = HEAVY.includes(task.lane) ? this.hold() : null;
     if (why) { await Task.updateOne(mine, { status: 'pending', runId: null, note: held(why), $inc: { attempts: -1 } }); return; } // it was in line before the computer needed a rest
-    const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'movie-')).catch(async (e) => { await this.fail(project, task, runId, e, 0); return null; });
-    if (!tmp) return;
     const agent = this.agents[task.agentId];
     const act = agent.actions[task.action];
+    if (!act) { await this.fail(project, task, runId, new FatalError(`This studio does not know the step "${task.action}". It may come from another version of the studio.`), 0); return; }
+    const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'movie-')).catch(async (e) => { await this.fail(project, task, runId, e, 0); return null; });
+    if (!tmp) return;
     const stop = new AbortController();
     this.running.set(task.taskId, { runId, stop });
     const trace = newTrace(); let ended: Pick<RunDoc, 'status' | 'error'> = { status: 'done', error: '' };

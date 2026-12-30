@@ -24,7 +24,7 @@ import { VIDEO_PROVIDERS, videoProvider } from '../providers/video.ts';
 import { chooseMode } from '../router.ts';
 import { inside, refOf } from '../storage.ts';
 import { action, MIN, Ref } from './base.ts';
-import type { Agent, Context, TaskSpec } from './base.ts';
+import type { Agent, Context } from './base.ts';
 import { draw, seedOf } from './design.ts';
 import { fitLengths, subtitlesOf } from './staging.ts';
 import type { Line } from './staging.ts';
@@ -36,27 +36,6 @@ const Which = z.object({ id: z.string() }).passthrough();
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const scriptOf = (ctx: Context) => ctx.dep<{ script: MotionScript }>('script').script;
 const sceneOf = (ctx: Context, id: string) => { const s = scriptOf(ctx).scenes.find((x) => x.id === id); if (!s) throw new FatalError(`${id} is not in the script`); return s; };
-
-/** The production of a film made of slides, pictures and clips. */
-export function motionTasks(s: MotionScript): TaskSpec[] {
-  const t: TaskSpec[] = [{ key: 'voices', agentId: 'audio', action: 'record-voices', title: 'Record the voices', stage: 'scene', after: ['script', 'assign'], priority: 7 }];
-  for (const x of s.scenes) {
-    const input = { id: x.id }; const visual = ['picture', 'clip'].includes(x.slide.template);
-    if (x.slide.template === 'picture') t.push({ key: `art.${x.id}`, agentId: 'image-generation', action: 'slide-picture', title: `Draw "${x.title}"`, stage: 'images', after: ['script', 'assign'], input, priority: 7 });
-    if (x.slide.template === 'clip') t.push({ key: `art.${x.id}`, agentId: 'video-generation', action: 'generate-clip', title: `Make the clip "${x.title}"`, stage: 'images', after: ['script', 'assign'], input, priority: 7 });
-    t.push({ key: `scene.${x.id}`, agentId: 'motion-designer', action: 'build-slide', title: `Lay out "${x.title}"`, stage: 'scene', after: ['script', ...(visual ? [`art.${x.id}`] : ['assign'])], input });
-    t.push({ key: `render.${x.id}`, agentId: 'rendering', action: 'render-scene', title: `Render "${x.title}"`, stage: 'rendering', after: ['timeline'], input });
-  }
-  const ids = s.scenes.map((x) => x.id); const art = t.filter((x) => x.key.startsWith('art.')).map((x) => x.key);
-  t.push(
-    { key: 'timeline', agentId: 'motion-designer', action: 'direct-motion', title: 'Set the timeline', stage: 'scene', after: ['script', 'voices', ...ids.map((i) => `scene.${i}`)] },
-    { key: 'sound', agentId: 'audio', action: 'mix-sound', title: 'Mix the sound', stage: 'scene', after: ['script', 'voices', 'timeline'] },
-    { key: 'assemble', agentId: 'rendering', action: 'assemble-video', title: 'Put the film together', stage: 'rendering', after: ['timeline', 'sound', ...ids.map((i) => `render.${i}`)] },
-    { key: 'qa', agentId: 'quality-assurance', action: 'review-motion', title: 'Check the film', stage: 'qa', after: ['script', 'timeline', 'voices', 'sound', 'assemble', ...art] },
-    { key: 'deliver', agentId: 'director', action: 'deliver', title: 'Deliver the film', stage: 'final', after: ['assemble', 'qa'], gate: 'final-video' },
-  );
-  return t;
-}
 
 export const mediaRouter: Agent = {
   id: 'media-router', name: 'Media Router', tools: ['Claude or Codex', 'Mode rules'], responsibilities: ['Read the request', 'Write the creative brief: kind of film, audience, look, scenes, characters, voices and music', 'Say why'],

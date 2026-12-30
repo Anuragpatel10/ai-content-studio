@@ -36,7 +36,7 @@ The roadmap asks for these, and the code has them: a task graph in MongoDB with 
 | P1-3 | Research and fact check with sources | ✅ | P1-1 | Every claim has a source or is marked as unproven. *Off until you turn it on. For all kinds of film except 3D stories. Left: the scripts under Videos* |
 | P1-4 | Story continuity check | ✅ | P1-2 | Contradictions between scenes and episodes are found before pictures are made. *For AI studio films and for Videos with their series. The script is corrected once* |
 | P1-5 | Provider choice from measurements | ✅ | P0-4 | Memory, heat, past time and failures decide, and the reason is shown. *For pictures and 3D models; video has only one free tool. Tested with stand-ins. Left: real ComfyUI, Hunyuan3D and TRELLIS side by side* |
-| P1-6 | Workflow templates with versions | ⬜ | P0-3 | A film keeps the version it began with |
+| P1-6 | Workflow templates with versions | ✅ | P0-3 | A film keeps the version it began with. *Version 1 is the only one so far; the change to a second one was tested with an example. Prompts and tools have no versions* |
 
 ## Phase 3: production quality
 

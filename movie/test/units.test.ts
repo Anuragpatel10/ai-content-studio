@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fitScenes, checkScript, ruleBoards, ruleScript, productionTasks } from '../src/agents/story.ts';
+import { fitScenes, checkScript, ruleBoards, ruleScript } from '../src/agents/story.ts';
+import { newestSteps } from '../src/steps.ts';
 import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
 import { faceAt, onScreen, planCamera, settle } from '../src/cinematography.ts';
@@ -25,7 +26,7 @@ test('the built-in script is valid, has the asked length and finds the subjects 
 });
 test('script problems are found', () => { const bad = structuredClone(script); bad.scenes[0].place = 'moon'; bad.scenes[1].lines[0].speaker = 'ghost'; assert.equal(checkScript(bad).length, 2); });
 test('the production graph has no loops or loose ends', () => {
-  const tasks = productionTasks(script); const keys = new Set([...tasks.map((t) => t.key), 'plan', 'script', 'assign']); assert.equal(keys.size, tasks.length + 3);
+  const tasks = newestSteps().story(script); const keys = new Set([...tasks.map((t) => t.key), 'plan', 'script', 'assign']); assert.equal(keys.size, tasks.length + 3);
   const done = new Set(['plan', 'script', 'assign']); let left = tasks; const waves: number[] = [];
   while (left.length) { const now = left.filter((t) => t.after!.every((k) => { assert.ok(keys.has(k), `${t.key} → ${k}`); return done.has(k); })); assert.ok(now.length, 'a loop'); now.forEach((t) => done.add(t.key)); waves.push(now.length); left = left.filter((t) => !now.includes(t)); }
   assert.ok(waves[0] >= 4, 'designs start side by side'); for (const t of tasks) assert.ok(AGENTS[t.agentId].actions[t.action], `${t.agentId} ${t.action}`);

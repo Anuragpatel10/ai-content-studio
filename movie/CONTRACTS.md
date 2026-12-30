@@ -48,6 +48,7 @@ Types are in `src/media.ts`.
 
 ### HTTP additions (all under `/api/movies`)
 - `POST /` also takes `mode` (a `Mode` or `"auto"`, default auto), `autonomy`, `limits` (partial `Limits`).
+- Project summary adds `steps: null|{version,newest}` (the production steps the film began with; null for a draft).
 - Project summary adds `mode, modeReason, autonomy, limits, repairs: { used, max }, usage: { usd, credits, calls, minutes }`.
 - `GET /modes` → `{ modes: [{ id, name, description, engine, ready, note }] }`. `POST /route { prompt }` → `{ mode, reason, by: 'claude' | 'rules' }`.
 - `GET /specialists` → `{ departments: [{ name, specialists: [{ id, name, description, status: 'implemented' | 'partial' | 'planned', note, runs: [{ agentId, action }] }] }] }`.

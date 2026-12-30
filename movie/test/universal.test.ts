@@ -70,13 +70,13 @@ test('what is remembered about a film stays in that film', async () => {
   await f.orch.remove(f.id); assert.equal(await D.Memory.countDocuments({ project: f.id }), 0); await f.orch.stop(); await g.orch.stop();
 });
 test('a character kept in the library is copied, versioned, and used instead of made again', async () => {
-  const { keepInLibrary, libraryFile } = await import('../src/library.ts'); const { saveArtifact } = await import('../src/storage.ts'); const { productionTasks } = await import('../src/agents/story.ts');
+  const { keepInLibrary, libraryFile } = await import('../src/library.ts'); const { saveArtifact } = await import('../src/storage.ts'); const { newestSteps } = await import('../src/steps.ts');
   const f = await film('Library', [], async () => 1); await f.state('completed'); const p = await f.project(); const by = { taskId: 't', authorized: false }; const more = { provider: 'procedural', label: 'Built-in kit', procedural: true };
   await assert.rejects(keepInLibrary(p._id, 'hero'), /no character or place/);
   await saveArtifact(p, by, { kind: 'character', name: 'hero', folder: 'characters', ext: 'json', data: { name: 'Hero', species: 'rabbit' }, ...more }); await assert.rejects(keepInLibrary(p._id, 'hero'), /not finished/);
   await saveArtifact(p, by, { kind: 'animation', name: 'hero', folder: 'animations', ext: 'glb', bytes: tinyGlb({ clip: true }), ...more });
   const a = await keepInLibrary(p._id, 'hero'); const b = await keepInLibrary(p._id, 'hero'); assert.deepEqual([a.version, b.version], [1, 2]); assert.equal(a.procedural, true); assert.ok(fs.existsSync(libraryFile(a, 'model.glb'))); assert.throws(() => libraryFile(a, '../../x'), /Not a library file/);
-  const script: any = { cast: [{ id: 'hero', name: 'Hero', species: 'rabbit' }], places: [], props: [], scenes: [] }; const keys = (kept: any[], s = script) => productionTasks(s, kept).map((t) => t.key);
+  const script: any = { cast: [{ id: 'hero', name: 'Hero', species: 'rabbit' }], places: [], props: [], scenes: [] }; const keys = (kept: any[], s = script) => newestSteps().story(s, kept).map((t) => t.key);
   assert.ok(keys([]).includes('model.hero')); assert.ok(!keys([a]).includes('model.hero')); assert.ok(keys([a]).includes('animate.hero'));
   assert.ok(keys([a], { ...script, cast: [{ id: 'hero', name: 'Hero', species: 'bear' }] }).includes('model.hero'), 'another species is not the same character'); await f.orch.stop();
 });

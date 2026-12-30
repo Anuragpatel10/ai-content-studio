@@ -1,6 +1,6 @@
 # Production pipeline
 
-The director adds `plan`, `script` and `assign`. After the script is approved, `assign` creates the rest (`productionTasks` in `movie/src/agents/story.ts`):
+The director adds `plan`, `script` and `assign`. After the script is approved, `assign` creates the rest (`story` in `movie/src/steps/v1.ts`; versions are listed in `movie/src/steps.ts`):
 
 | Task key | Waits for | Checkpoint |
 |---|---|---|

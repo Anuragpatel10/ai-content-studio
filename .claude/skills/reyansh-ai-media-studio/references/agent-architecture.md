@@ -7,7 +7,7 @@ An agent is an object with an `id`, tools, retry rules, a lane and `actions`. An
 ## Add a capability
 
 1. Add the action to the agent that fits, with schemas and a timeout. Create an agent only for a new kind of work (then also in `AGENT_IDS` and `agents/index.ts`).
-2. Put it in the graph: `productionTasks` in `agents/story.ts` for 3D, `motionTasks` in `agents/universal.ts` for the other modes. Name what it waits for.
+2. Put it in the graph: a new version of the production steps (`movie/src/steps.ts`), `story` for 3D and `slides` for the other modes. Never edit a published version. Name what it waits for.
 3. Point the specialist to it and set an honest status.
 4. Test it with real input. `test/helpers.ts` has a database and fake agents.
 

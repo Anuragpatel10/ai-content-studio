@@ -37,7 +37,7 @@ voices, scene.* ─► timeline ─┬► sound ───────┐
                              └► render.<id> ─┴► assemble ─► qa ─► deliver ✋
 ```
 
-✋ is an approval. Tasks without a link between them run side by side, within the lane limits. Task ids are `<slug>.<key>`, for example `rabbit-adventure.model.rabbit`.
+✋ is an approval. This is version 1 of the production steps. Tasks without a link between them run side by side, within the lane limits. Task ids are `<slug>.<key>`, for example `rabbit-adventure.model.rabbit`.
 
 Agents pass on pointers to files (`Ref`: kind, name, version, path, origin), not the files. The queue message is `TaskMessage` in `contracts.ts`.
 
@@ -86,7 +86,19 @@ Every decision is kept in `movie_approvals`. An approval that was lost in a cras
 
 1. Write it with `action({ input, output, timeoutMs, run })` in the agent's file. Save files only through `ctx.save`, with an honest `label`.
 2. Pass `ctx.signal` to every process and request, so that cancelling works.
-3. Add its task and dependencies in `productionTasks` (`agents/story.ts`). `test/units.test.ts` checks the graph.
+3. Add its task and dependencies in a new version of the production steps, as below.
+
+
+## Changing the production steps
+
+The steps are in `src/steps/v1.ts`, `v2.ts` and so on, listed in `src/steps.ts`. A film notes the newest version when it starts (`steps` on the project) and plans with that version again when a step is redone. Films from before the numbers count as version 1.
+
+1. Never edit a version that films were made with. Copy the newest file to the next number and change the copy.
+2. Say in `change` what is different, and add it at the end of `STEPS`.
+3. Run `RECORD_STEPS=1 node --test test/steps.test.ts` once. It writes `test/steps/v<n>.json`, which is compared from then on.
+4. Keep every action that an older version asks for. The same test checks that.
+
+Only the list of steps and their order is kept. How an agent does a step, its prompts and its tools follow the studio's code, also in an older film. Until a new version is in a release, it may still be edited: delete its recorded plan and record it again.
 
 A new agent also needs its id in `AGENT_IDS` and an entry in `agents/index.ts`.
 

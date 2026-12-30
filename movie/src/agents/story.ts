@@ -14,8 +14,8 @@ import { madeBy } from '../../../server/src/engines/ai.js';
 import { steady } from '../../../server/src/engines/continuity.js';
 import { NoLlm, think } from '../providers/llm.ts';
 import { action, MIN, Ref } from './base.ts';
-import type { Agent, Context, TaskSpec } from './base.ts';
-import { motionTasks } from './universal.ts';
+import type { Agent, Context } from './base.ts';
+import { stepsOf } from '../steps.ts';
 
 const Nothing = z.object({}).passthrough();
 const flat = (p: { mode: import('../media.ts').Mode | null }) => engineOf(p.mode ?? 'animation-3d') === 'motion';
@@ -44,10 +44,7 @@ export const director: Agent = {
         const brief = await briefOf(ctx.project); const p = { ...ctx.project, ...(brief ? { mode: brief.mode } : {}) };
         if (brief) await Project.updateOne({ _id: p._id }, { mode: brief.mode, modeReason: brief.reason, library: brief.reuse });
         const scenes = brief?.scenes.length ?? Math.max(1, Math.min(40, Math.round(p.durationSec / 6)));
-        ctx.spawn([
-          { key: 'script', agentId: 'script-writer', action: flat(p) ? 'write-motion-script' : 'write-script', title: 'Write the script', stage: 'script', gate: 'script', after: ['plan'], priority: 9 },
-          { key: 'assign', agentId: 'director', action: 'assign-production', title: 'Assign the production', stage: 'script', after: ['script'], priority: 9 },
-        ]);
+        ctx.spawn(stepsOf(p).writing(flat(p)));
         return { scenes, words: Math.round(p.durationSec * 1.5), language: p.language, notes: `${scenes} scenes in ${p.durationSec} seconds at ${p.fps} fps` };
       },
     }),
@@ -55,11 +52,11 @@ export const director: Agent = {
       input: Nothing, output: z.object({ tasks: z.number(), summary: z.string() }), timeoutMs: MIN,
       async run(_, ctx) {
         if (flat(ctx.project)) {
-          const { script } = ctx.dep<{ script: MotionScript }>('script'); const list = motionTasks(script); ctx.spawn(list);
+          const { script } = ctx.dep<{ script: MotionScript }>('script'); const list = stepsOf(ctx.project).slides(script); ctx.spawn(list);
           return { tasks: list.length, summary: `${script.scenes.length} scenes: ${[...new Set(script.scenes.map((x) => x.slide.template))].join(', ')}` };
         }
         const { script } = ctx.dep<{ script: Script }>('script');
-        const list = productionTasks(script, await libraryOf(ctx.project));
+        const list = stepsOf(ctx.project).story(script, await libraryOf(ctx.project));
         ctx.spawn(list);
         return { tasks: list.length, summary: `${script.cast.length} characters, ${script.places.length} places, ${script.props.length} props and ${script.scenes.length} scenes` };
       },
@@ -75,57 +72,6 @@ export const director: Agent = {
     }),
   },
 };
-
-/** The whole production after the script, as a graph. Anything not linked here runs in parallel. */
-export function productionTasks(s: Script, kept: LibraryDoc[] = []): TaskSpec[] {
-  const t: TaskSpec[] = [];
-  const add = (key: string, agentId: TaskSpec['agentId'], act: string, title: string, stage: TaskSpec['stage'], after: string[], more: Partial<TaskSpec> = {}) => t.push({ key, agentId, action: act, title, stage, after, ...more });
-  add('storyboard', 'storyboard', 'draw-storyboard', 'Plan the shots', 'storyboard', ['script', 'assign', ...s.cast.map((c) => `design.${c.id}`)], { priority: 8 });
-  add('voices', 'audio', 'record-voices', 'Record the voices', 'scene', ['script', 'assign']);
-  /** Someone or somewhere from the library: the design and the finished model are copied in, and nothing is made again. */
-  const known = (id: string, name: string, kind: LibraryDoc['kind'], what: string) => {
-    const it = kept.find((x) => x.kind === kind && x.key === id && (kind === 'character' ? x.design.species : x.design.kind) === what); if (!it) return false;
-    const input = { id, item: String(it._id) };
-    add(`design.${id}`, 'asset-library', 'reuse-design', `Take ${name} from the library`, 'characters', ['script', 'assign'], { input, priority: 8 });
-    add(`${kind === 'character' ? 'animate' : 'check'}.${id}`, 'asset-library', 'reuse-model', `Copy the model of ${name}`, 'models', [`design.${id}`], { input, priority: 7 });
-    return true;
-  };
-  for (const c of s.cast) {
-    if (known(c.id, c.name, 'character', c.species)) continue;
-    const input = { id: c.id };
-    add(`design.${c.id}`, 'character-designer', 'design-character', `Design ${c.name}`, 'characters', ['script', 'assign'], { input, priority: 8 });
-    add(`images.${c.id}`, 'image-generation', 'character-references', `Draw ${c.name}`, 'images', [`design.${c.id}`], { input, gate: 'character-design', priority: 7 });
-    add(`model.${c.id}`, 'image-to-3d', 'generate-character', `Make ${c.name} in 3D`, 'models', [`design.${c.id}`, `images.${c.id}`], { input, priority: 7 });
-    add(`process.${c.id}`, 'technical-artist', 'process-model', `Clean the model of ${c.name}`, 'models', [`design.${c.id}`, `model.${c.id}`], { input, gate: 'character-3d', priority: 7 });
-    add(`rig.${c.id}`, 'rigging', 'rig-character', `Give ${c.name} a skeleton`, 'animation', [`design.${c.id}`, `model.${c.id}`, `process.${c.id}`], { input, priority: 7 });
-    add(`animate.${c.id}`, 'animation', 'animate-character', `Animate ${c.name}`, 'animation', [`rig.${c.id}`], { input, gate: 'animation-preview', priority: 7 });
-  }
-  for (const p of s.places) {
-    if (known(p.id, p.name, 'environment', p.kind)) continue;
-    const input = { id: p.id };
-    add(`design.${p.id}`, 'environment-designer', 'design-environment', `Design ${p.name}`, 'characters', ['script', 'assign'], { input, priority: 8 });
-    add(`images.${p.id}`, 'image-generation', 'environment-reference', `Draw ${p.name}`, 'images', [`design.${p.id}`], { input, gate: 'environment-design', priority: 7 });
-    add(`set.${p.id}`, 'environment-designer', 'build-set', `Build ${p.name} in 3D`, 'models', [`design.${p.id}`, `images.${p.id}`], { input });
-    add(`check.${p.id}`, 'technical-artist', 'check-model', `Check the set ${p.name}`, 'models', [`set.${p.id}`], { input: { id: p.id, from: `set.${p.id}` } });
-  }
-  for (const p of s.props) {
-    add(`set.${p.id}`, 'environment-designer', 'build-prop', `Build ${p.name}`, 'models', ['script', 'assign'], { input: { id: p.id } });
-    add(`check.${p.id}`, 'technical-artist', 'check-model', `Check ${p.name}`, 'models', [`set.${p.id}`], { input: { id: p.id, from: `set.${p.id}` } });
-  }
-  add('cameras', 'cinematographer', 'plan-cameras', 'Plan the cameras', 'storyboard', ['script', 'storyboard', ...s.cast.map((c) => `design.${c.id}`)], { priority: 7 });
-  for (const sc of s.scenes) {
-    const cast = sc.cast.map((c) => `animate.${c}`);
-    add(`scene.${sc.id}`, 'scene-builder', 'build-scene', `Build scene "${sc.title}"`, 'scene', ['script', 'cameras', `design.${sc.place}`, `check.${sc.place}`, ...cast, ...sc.props.map((p) => `check.${p}`)], { input: { id: sc.id } });
-  }
-  const scenes = s.scenes.map((x) => `scene.${x.id}`);
-  add('timeline', 'animation-director', 'direct-timeline', 'Set the timeline', 'scene', ['script', 'voices', ...scenes]);
-  add('sound', 'audio', 'mix-sound', 'Mix the sound', 'scene', ['script', 'voices', 'timeline']);
-  for (const sc of s.scenes) add(`render.${sc.id}`, 'rendering', 'render-scene', `Render scene "${sc.title}"`, 'rendering', ['timeline'], { input: { id: sc.id } });
-  add('assemble', 'rendering', 'assemble-video', 'Put the film together', 'rendering', ['timeline', 'sound', ...s.scenes.map((x) => `render.${x.id}`)]);
-  add('qa', 'quality-assurance', 'review-film', 'Check the film', 'qa', ['script', 'timeline', 'voices', 'sound', 'assemble', ...s.cast.flatMap((c) => [`design.${c.id}`, `animate.${c.id}`])]);
-  add('deliver', 'director', 'deliver', 'Deliver the film', 'final', ['assemble', 'qa'], { gate: 'final-video' });
-  return t;
-}
 
 // --- Script writer ----------------------------------------------------------------------------------------------
 export function checkScript(s: Script): string[] {

@@ -47,7 +47,7 @@ function Usage({ p }) {
   const save = async (e) => { e.preventDefault(); if (await act(`/movies/${p._id}`, { method: 'PATCH', body: { limits: fromText(form) } }, 'Limits changed')) setForm(null); };
   return (
     <section className="card stack tight"><h2>Kind and limits</h2>
-      <dl className="facts sm"><dt>Kind of film</dt><dd>{modeName(p.mode === undefined ? 'animation-3d' : p.mode)}</dd>{p.modeReason && <><dt>Why</dt><dd>{p.modeReason}</dd></>}</dl>
+      <dl className="facts sm"><dt>Kind of film</dt><dd>{modeName(p.mode === undefined ? 'animation-3d' : p.mode)}</dd>{p.modeReason && <><dt>Why</dt><dd>{p.modeReason}</dd></>}{p.steps && <><dt>Production steps</dt><dd>Version {p.steps.version}{p.steps.newest > p.steps.version && <span className="muted">. New films use version {p.steps.newest}. This one keeps its own; Regenerate makes a new film with the newest.</span>}</dd></>}</dl>
       {list.length > 0 && <><h3>Used so far</h3><ul className="usage">{list.map(({ k, label, show, v, max }) => {
         const limited = typeof max === 'number';
         const full = limited && max > 0 && v >= max;

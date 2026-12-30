@@ -305,6 +305,10 @@ A record under **Characters** is the one truth about a character ([dna.js](../se
 - A note that you send back with a design comes before the record, for that film only.
 - When a record is deleted, films keep what their brief says.
 
+### Production steps have versions
+
+The list of steps, with their order and approvals, has a version number ([steps.ts](../movie/src/steps.ts)). A film keeps the version it began with, so redoing a step in an old film plans the same steps as before. **Regenerate** makes a new film with the newest version. The film's overview shows the number, under **Kind and limits**. Only the steps are kept: the tools and prompts are always those of the installed studio.
+
 ### The creative brief
 
 Every film begins with a brief ([brief.ts](../movie/src/brief.ts)). The Media Router turns your request into the kind of film, audience, look, scenes, characters, voices, music, things to reuse from the library, and what must be right. It uses one AI call, or keyword rules when no AI is ready. What you chose in the form stays.

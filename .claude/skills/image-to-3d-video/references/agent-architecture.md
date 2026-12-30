@@ -25,5 +25,5 @@ An agent (`base.ts`) has an id, responsibilities, tools, a retry policy, a lane 
 ## Add an action
 1. Write it with `action({ input, output, timeoutMs, run })` in the agent that is responsible.
 2. Pass `ctx.signal` to everything that waits. Save files with `ctx.save` and an honest `label`.
-3. Add the task to `productionTasks` with its `after` keys. A task can only read results it waits for.
+3. Add the task to `story` in a new version of the production steps (`movie/src/steps.ts`) with its `after` keys. Never edit a published version. A task can only read results it waits for.
 4. Test: `node --test movie/test/units.test.ts` checks the graph.
