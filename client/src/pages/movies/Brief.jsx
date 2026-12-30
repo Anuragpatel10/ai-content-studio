@@ -26,6 +26,7 @@ export function BriefView({ b, feeling }) {
       <div><h3>Scenes</h3><ol className="list last">{b.scenes.map((s, i) => <li key={i}><h3>{i + 1}. {s.title}</h3><p className="muted sm">{s.what}</p></li>)}</ol></div>
       {b.characters.length > 0 && <div><h3>Characters</h3><ul className="list last">{b.characters.map((c) => <li key={c.id}><h3>{c.name}{c.species && <span className="muted sm"> · {c.species}</span>}</h3><p className="muted sm">{c.look}</p>{c.manner && <p className="muted sm">Manner: {c.manner}</p>}{c.record && <p className="sm">One of <Link className="lnk" to={`/characters/${c.record}`}>your characters</Link></p>}{solid(b) && !feeling && <p className="muted sm">Voice: {c.voice}</p>}</li>)}</ul></div>}
       {b.checks.length > 0 && <div><h3>Must be right</h3><ul className="dots sm">{b.checks.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+      {b.lessons?.length > 0 && <div><h3>Lessons from your channel</h3><p className="muted sm">These only shape details; your request comes first.</p><ul className="dots sm">{b.lessons.map((x) => <li key={x.key}>{x.text}{x.sure === 'hint' && <span className="muted"> · only a hint</span>}</li>)}</ul></div>}
     </div>
   );
 }
@@ -91,6 +92,8 @@ export function BriefForm({ b, p, busy, onSave, onClose }) {
       <List title="Must be right" hint="The writer keeps to these, and you see them again with the finished film." list={f.checks} max={8} add="Add a point" blank={{ text: '' }} onChange={set('checks')}>
         {(c, change, i) => <Input required maxLength={200} aria-label={`Point ${i + 1}`} value={c.text} onChange={(text) => change({ text })} />}
       </List>
+      {b.lessons?.length > 0 && <div className="stack tight" role="group" aria-label="Lessons from your channel"><div><h3>Lessons from your channel</h3><p className="muted sm">The script writer is told these too. One you remove stays out of this film and of new versions of it. What it already changed above stays until you change it.</p></div>
+        {f.lessons.length ? <ul className="list last">{f.lessons.map((x) => <li key={x.key} className="row between"><span>{x.text}{x.sure === 'hint' && <span className="muted sm"> · only a hint</span>}</span><Btn aria-label={`Do not use: ${x.text}`} onClick={() => set('lessons')(f.lessons.filter((y) => y.key !== x.key))}>Do not use</Btn></li>)}</ul> : <p className="muted sm">None are used.</p>}</div>}
       <div className="row wrap"><Btn type="submit" kind="primary" disabled={busy}><Check size={15} />Approve with my changes</Btn><Btn onClick={onClose}>Close without saving</Btn></div>
     </form>
   );

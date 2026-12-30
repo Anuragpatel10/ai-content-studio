@@ -56,7 +56,7 @@ The roadmap asks for these, and the code has them: a task graph in MongoDB with 
 |---|---|---|---|
 | P3-1 | YouTube sign-in for watch time and retention | 🔑 | a Google project of yours |
 | P3-2 | Which topics, titles, thumbnails and lengths did well: Analytics, **What works**. *Left: watch time and retention (P3-1); what the pictures show, beyond light and colour* | ✅ | P3-1 for retention |
-| P3-3 | Lessons go into the next creative brief, and you can see and remove them | ⬜ | P1-1, P3-2 |
+| P3-3 | Lessons go into the next creative brief, and you can see and remove them. *Clear ones are used, hints only if you tick them. Left: a film with lessons of a real linked channel; lessons for normal videos; keeping one out of all later films* | 🧪 | P1-1, P3-2 |
 | P3-4 | Trends, gaps and competitors | 🔨 | – |
 
 ## Phase 5: later

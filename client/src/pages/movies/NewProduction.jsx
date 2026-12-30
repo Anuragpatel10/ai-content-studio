@@ -7,6 +7,7 @@ import { FILM_PICS } from '../../looks.js';
 import LimitFields, { asText, fromText } from './Limits.jsx';
 import CastPicker from '../../CastPicker.jsx';
 import VoiceChoice, { useUsual } from '../../VoiceChoice.jsx';
+import { forBrief, lessonText } from '../WhatWorks.jsx';
 import { AUTONOMY, MODES, Pill, modeName, span } from './shared.jsx';
 
 const LENGTHS = [[10, '10 seconds'], [20, '20 seconds'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes']];
@@ -28,6 +29,32 @@ function Suggest({ prompt, pick }) {
   );
 }
 
+/** What did well on a linked channel. Clear results are used unless you say no, hints only when you choose them. */
+function useLessons() {
+  const q = useGet('/what-works', { staleTime: 60_000 });
+  const [channel, setChannel] = useState(null);
+  const [choice, setChoice] = useState({}); // by key, only what the person changed
+  const channels = q.data?.channels ?? [];
+  const c = channels.find((x) => x.channel._id === (channel ?? (channels.length === 1 ? channels[0].channel._id : '')));
+  const found = c?.traits.filter((t) => t.sure !== 'none') ?? [];
+  const offered = found.filter(forBrief).slice(0, 12);
+  const used = (t) => choice[t.key] ?? t.sure === 'clear';
+  return { channels, c, need: q.data?.need, error: q.error, offered, own: found.filter((t) => !forBrief(t)), used, pick: (id) => { setChannel(id); setChoice({}); }, turn: (t, on) => setChoice((x) => ({ ...x, [t.key]: on })), chosen: offered.filter(used).map((t) => ({ key: t.key, text: lessonText(t), sure: t.sure })) };
+}
+function Learned({ l }) {
+  if (l.error) return <p className="muted sm">The lessons from your channel could not load, so the film is made without them. {l.error.message}</p>;
+  if (!l.channels.length) return null;
+  return (
+    <section className="card stack tight"><div><h2>Lessons from your channel</h2><p className="muted sm">Ticked lessons go into the creative brief. They only shape details; your request comes first. <Link className="lnk" to="/analytics/what-works">See the numbers</Link></p></div>
+      {l.channels.length > 1 && <Field label="Which channel is this film for?"><Select value={l.c?.channel._id ?? ''} options={[['', 'No channel'], ...l.channels.map((x) => [x.channel._id, x.channel.name])]} onChange={l.pick} /></Field>}
+      {l.c && l.c.measured < l.need && <p className="muted sm">{l.c.measured} of the {l.need} public videos needed so far, so there are no lessons yet.</p>}
+      {l.c && l.c.measured >= l.need && !l.offered.length && <p className="muted sm">No topic or kind of picture stands out yet, so nothing goes into the brief.</p>}
+      {l.offered.length > 0 && <div className="choices">{l.offered.map((t) => <label key={t.key} className={`choice ${l.used(t) ? 'on' : ''}`}><input type="checkbox" checked={l.used(t)} onChange={(e) => l.turn(t, e.target.checked)} /><span><b>{lessonText(t)}</b><small className="muted">{t.sure === 'clear' ? 'Clear' : 'Only a hint, it can be luck'}</small></span></label>)}</div>}
+      {l.own.length > 0 && <div><h3>For you to decide</h3><p className="muted sm">You choose the title and length yourself, so these are not given to the AI.</p><ul className="dots sm">{l.own.map((t) => <li key={t.key}>{lessonText(t)}{t.sure === 'hint' && <span className="muted"> · only a hint</span>}</li>)}</ul></div>}
+    </section>
+  );
+}
+
 /** `like` is a finished or planned film whose idea and settings are copied. */
 function Form({ films, like }) {
   const go = useNavigate();
@@ -43,6 +70,7 @@ function Form({ films, like }) {
     autonomy: like?.autonomy ?? 'autonomous', language: like?.language ?? 'Hindi', durationSec: like?.durationSec ?? 20, height: like?.height ?? 1080, fps: like?.fps ?? 24, ...(like?.voice && { voice: like.voice }),
   }));
   const usual = useUsual();
+  const learned = useLessons();
   const [lim, setLim] = useState(() => asText(like?.limits));
   const more = useRef(null);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
@@ -59,7 +87,7 @@ function Form({ films, like }) {
   const free = !(+lim.usd > 0 || +lim.credits > 0);
 
   const send = async (start) => {
-    const body = { ...f, prompt, title: f.title.trim(), height: +f.height, fps: +f.fps, auto: f.autonomy === 'autonomous', limits: fromText(lim), library: chosen, characters: who };
+    const body = { ...f, prompt, title: f.title.trim(), height: +f.height, fps: +f.fps, auto: f.autonomy === 'autonomous', limits: fromText(lim), library: chosen, characters: who, lessons: learned.chosen };
     const p = await act('/movies', { body });
     const id = p?._id ?? p?.project?._id;
     if (!id) return;
@@ -109,6 +137,8 @@ function Form({ films, like }) {
           ))}</div>
         </section>
       )}
+
+      <Learned l={learned} />
 
       <details className="card nv-look" ref={more}>
         <summary><span className="icon-box"><SlidersHorizontal size={17} /></span><span className="grow"><b>Title, quality and limits</b><small>{f.height === 2160 ? '4K' : `${f.height}p`}, {f.fps} frames a second, {free ? 'no money spent' : 'paid services allowed'}{lim.calls && `, at most ${lim.calls} AI calls`}{lim.minutes && ` and ${lim.minutes} minutes`}</small></span><ChevronDown size={17} aria-hidden /></summary>

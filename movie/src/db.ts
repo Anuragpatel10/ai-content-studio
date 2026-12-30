@@ -1,5 +1,6 @@
 /** MongoDB models of the movie studio. Collections start with `movie_`, because the app already has its own `characters` and `videos`. */
 import mongoose from 'mongoose';
+import type { Lesson } from './brief.ts';
 import { AGENT_IDS, GATES, LANES, PROJECT_STATUS, STAGES, TASK_STATUS } from './contracts.ts';
 import type { ToolNote } from './trace.ts';
 import type { AgentId, Gate, Lane, ProjectStatus, Stage, TaskStatus } from './contracts.ts';
@@ -18,6 +19,7 @@ export interface ProjectDoc {
   mode: Mode | null; modeReason: string; autonomy?: Autonomy | null; limits?: Limits | null; repairsUsed: number; library: string[]; /** Records under Characters that the creator chose. */ characters?: string[]; voice?: 'studio' | 'ai-voice' | null;
   /** Version of the production steps it began with (steps.ts). Null: not started, or from before the numbers. */ steps?: number | null;
   /** Versions: the first film, the one this was made from, its number, and what should be different. */
+  /** What did well on the creator's channel, as chosen for this film. */ lessons?: Lesson[];
   versionOf?: Id | null; previous?: Id | null; version?: number; change?: string;
   status: ProjectStatus; error: string; cost: { usd: number; credits: number; calls: number }; elapsedMs: number; createdAt: Date; updatedAt: Date;
 }
@@ -30,6 +32,7 @@ export const Project = make<ProjectDoc>('MovieProject', 'movie_projects', new Sc
   /** Who speaks. Null: the provider from the settings file, as in films from before this choice. */
   voice: { type: String, enum: ['studio', 'ai-voice', null], default: null },
   steps: { type: Number, default: null },
+  lessons: { type: [new Schema({ key: String, text: String, sure: { type: String, enum: ['clear', 'hint'] } }, { _id: false })], default: [] },
   versionOf: { type: Schema.Types.ObjectId, default: null, index: true }, previous: { type: Schema.Types.ObjectId, default: null }, version: { type: Number, default: 1 }, change: { type: String, default: '', maxlength: 1000 },
   auto: { type: Boolean, default: false }, status: { type: String, enum: PROJECT_STATUS, default: 'draft', index: true }, error: { type: String, default: '' },
   cost: { usd: { type: Number, default: 0 }, credits: { type: Number, default: 0 }, calls: { type: Number, default: 0 } }, elapsedMs: { type: Number, default: 0 },

@@ -2,8 +2,9 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { Brief, briefOf, briefPrompt, checkBrief, ruleBrief } from '../brief.ts';
+import { BriefDraft, briefOf, briefPrompt, checkBrief, ruleBrief, withLessons } from '../brief.ts';
 import { attachModels, follow, looksIn, named, recordsFor, unlink } from '../cast.ts';
+import type { Brief } from '../brief.ts';
 import { CharacterDesign, EnvironmentDesign } from '../contracts.ts';
 import type { Cue } from '../contracts.ts';
 import { ARTIFACTS, LibraryItem, Project } from '../db.ts';
@@ -45,19 +46,22 @@ export const mediaRouter: Agent = {
       input: z.object({ mode: z.enum(MODES).nullable().default(null), library: z.array(z.string()).default([]), characters: z.array(z.string()).default([]), feedback: z.string().optional() }).passthrough(), output: z.object({ mode: z.enum(MODES), reason: z.string(), ref: Ref }), timeoutMs: 18 * MIN,
       async run({ mode, library, characters }, ctx) {
         const p = ctx.project; const chosen = await libraryOf({ library });
-        const before: Brief | null = ctx.feedback ? (await ARTIFACTS.brief.findOne({ project: p._id, kind: 'brief' }).sort({ version: -1 }).lean())?.data ?? null : p.previous ? await briefOf({ _id: p.previous }) : null;
+        const own: Brief | null = (await ARTIFACTS.brief.findOne({ project: p._id, kind: 'brief' }).sort({ version: -1 }).lean())?.data ?? null;
+        const lessons = own ? own.lessons ?? [] : p.lessons ?? []; // one that was removed from this film's brief stays out
+        const before: Brief | null = ctx.feedback ? own : p.previous ? await briefOf({ _id: p.previous }) : null;
         const records = await recordsFor([...characters, ...(before?.characters.flatMap((c) => (c.record ? [c.record] : [])) ?? []), ...chosen.flatMap((x) => (x.character ? [String(x.character)] : []))]); const keep = { mode, library: chosen.map((x) => String(x._id)), characters: characters.filter((x) => records.has(x)) }; // one that was removed since cannot be kept
         const items = [...chosen, ...(!mode || mode === 'animation-3d' ? await LibraryItem.find({ _id: { $nin: chosen.map((x) => x._id) } }).sort({ createdAt: -1 }).limit(30).lean<LibraryDoc[]>() : [])];
         const old = before && unlink(before, records); ctx.progress(0.1, 'Writing the brief');
         const models = mode && mode !== 'animation-3d' ? [] : await LibraryItem.find({ kind: 'character', character: { $in: [...records.keys()] } } as any).lean<LibraryDoc[]>(); // of these characters, however old
         for (const x of models) if (!items.some((k) => String(k._id) === String(x._id))) items.push(x);
         const check = (b: Brief) => checkBrief(follow(b, records), { sec: p.durationSec, items, records, keep: ctx.feedback ? undefined : keep });
-        const { value: said, ai } = await thinkOr(ctx, async () => think({ schema: Brief, signal: ctx.signal, check, ...briefPrompt(p, { ...keep, records, items, feedback: ctx.feedback, old, extra: await versionBrief(p) }) }), () => {
+        const { value: said, ai } = await thinkOr(ctx, async () => think({ schema: BriefDraft, signal: ctx.signal, check, ...briefPrompt(p, { ...keep, records, items, feedback: ctx.feedback, old, lessons, extra: await versionBrief(p) }) }), () => {
+          if (lessons.length) ctx.log('The built-in rules cannot use the lessons from your channel. They stay in the brief for the script writer.', 'warn');
           if (ctx.feedback) ctx.log('The built-in rules cannot follow a note. Change the brief yourself, then approve it.', 'warn');
           return old && !check(old).length ? old : ruleBrief(p, mode, chosen, keep.characters.length ? keep.characters.map((x) => records.get(x)!) : [...records.values()].filter((c) => named(c, `${p.title}, ${p.prompt}`)));
         });
         // After a note the reuse stays as it was asked for. Otherwise a character with an up-to-date 3D model uses it.
-        const value = ctx.feedback ? follow(said, records) : follow(attachModels(follow(said, records), records, items), records);
+        const value = withLessons(ctx.feedback ? follow(said, records) : follow(attachModels(follow(said, records), records, items), records), lessons);
         const bad = check(value); if (bad.length) throw new FatalError(bad.join('; '));
         const a = await ctx.save({ kind: 'brief', name: 'brief', folder: 'script', ext: 'json', data: value, ...origin(ai) });
         ctx.log(`Proposed as ${value.mode}: ${value.reason}`);

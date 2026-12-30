@@ -3,6 +3,7 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { AGENTS } from './agents/index.ts';
 import { blenderBin, config } from './config.ts';
+import { Lessons } from './brief.ts';
 import { printOf, recordsOf } from './cast.ts';
 import { LANES, STAGES } from './contracts.ts';
 import type { Stage } from './contracts.ts';
@@ -73,7 +74,7 @@ export function movieRoutes(o: Orchestrator) {
     s.json({ projects: list, totals: { active: list.filter((p) => ['running', 'waiting_for_approval', 'paused'].includes(p.status)).length, completed: list.filter((p) => p.status === 'completed').length, failedTasks, rendering, cost: list.reduce((a, p) => ({ usd: a.usd + p.cost.usd, credits: a.credits + p.cost.credits, calls: a.calls + p.cost.calls }), { usd: 0, credits: 0, calls: 0 }) } });
   });
   r.post('/', async (q, s) => {
-    const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library, characters, voice } = q.body ?? {};
+    const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library, characters, lessons, voice } = q.body ?? {};
     if (!String(prompt ?? '').trim()) throw new MovieError(400, 'Describe the film first');
     if (mode !== undefined && mode !== 'auto' && !MODES.includes(mode)) throw new MovieError(400, `Unknown mode. Use auto or one of: ${MODES.join(', ')}`);
     if (autonomy !== undefined && !AUTONOMY.includes(autonomy)) throw new MovieError(400, `Unknown autonomy. Use one of: ${AUTONOMY.join(', ')}`);
@@ -87,9 +88,10 @@ export function movieRoutes(o: Orchestrator) {
       if (cast.length + models.filter((x) => !mine(x)).length > 6) throw new MovieError(400, 'A film can have up to 6 characters');
       const odd = models.find((x) => mine(x)?.dna?.species && mine(x)!.dna!.species !== x.design.species); if (odd) throw new MovieError(400, `The 3D model of ${odd.name} is a ${odd.design.species}, but the character is a ${mine(odd)!.dna!.species} now. Choose only one of the two.`);
     }
+    const learned = Lessons.safeParse(lessons ?? []); if (!learned.success) throw new MovieError(400, `The lessons are not valid: ${learned.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
     // Without a word about it the studio works by itself; `auto` is the older way to say so.
     const level = autonomy ?? (typeof auto === 'boolean' ? (auto ? 'autonomous' : 'manual') : 'autonomous');
-    s.status(201).json(await o.create({ title: String(title ?? '').trim() || String(prompt).trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 80), prompt, language, durationSec, auto: level === 'autonomous', autonomy: level, fps, height, mode: kept.length ? 'animation-3d' : mode === undefined || mode === 'auto' ? null : mode, limits: max.data, library: kept, characters: cast, voice: voice === undefined ? await usualVoice() : voice }));
+    s.status(201).json(await o.create({ title: String(title ?? '').trim() || String(prompt).trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 80), prompt, language, durationSec, auto: level === 'autonomous', autonomy: level, fps, height, mode: kept.length ? 'animation-3d' : mode === undefined || mode === 'auto' ? null : mode, limits: max.data, library: kept, characters: cast, lessons: learned.data, voice: voice === undefined ? await usualVoice() : voice }));
   });
   r.get('/agents', async (_q, s) => {
     const [records, busy, waiting, failed, gpu, holder, tools] = await Promise.all([AgentRecord.find().lean(), Task.find({ status: 'running' }).lean<TaskDoc[]>(), Task.find({ status: { $in: ['queued', 'waiting_for_approval'] } }).lean<TaskDoc[]>(), Task.distinct('agentId', { status: 'failed', superseded: false }), probeGpu(), gpuHolder(), providers(o)]);

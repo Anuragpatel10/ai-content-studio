@@ -344,6 +344,8 @@ Every film begins with a brief ([brief.ts](../movie/src/brief.ts)). The Media Ro
 - The points under "Must be right" go to the writer and come back in the quality report. Nothing measures them.
 - The voices in the brief are the simple ones. With the AI Voice Studio, characters keep their saved voice.
 - For one of your own characters, name, looks and voice cannot be typed over in the brief. Choose "Change only for this film" to remove the link first.
+- `lessons` are chosen in the form from [works.js](../server/src/features/analytics/works.js) and saved with the film as text (`POST /api/movies`, at most 12, each `{ key, text, sure }`). The AI reads them as data and cannot add or change one; the request always wins. Only topics and thumbnails are offered, because no agent writes titles or chooses the length. The keyword rules cannot use them, and the log says so; the script writer still gets them.
+- A lesson can be removed in the brief, not written there. The next run of the brief and new versions of the film start from what is left. Normal videos do not use lessons.
 - Redo the task "Write the creative brief" to begin again. Films from before the brief work as they did.
 
 ### How much it asks you

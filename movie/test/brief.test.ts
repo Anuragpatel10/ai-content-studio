@@ -23,10 +23,10 @@ after(() => db.stop());
 
 const RAIN = 'Explain how rain is made for children';
 /** The real brief, plan and script. What comes after the script is not made: a film in Autonomous mode ends there. */
-async function film(title: string, o: { prompt?: string; mode?: Mode | null; autonomy?: Autonomy; sec?: number; library?: string[]; previous?: any; version?: number } = {}) {
+async function film(title: string, o: { prompt?: string; mode?: Mode | null; autonomy?: Autonomy; sec?: number; library?: string[]; previous?: any; version?: number; lessons?: Brief['lessons'] } = {}) {
   const agents = { ...fakeAgents(async () => ({ value: 1 })), 'media-router': A.AGENTS['media-router'], 'script-writer': A.AGENTS['script-writer'], director: { ...A.AGENTS.director, actions: { ...A.AGENTS.director.actions, 'assign-production': fakeAgents(async () => ({ value: 1 })).director.actions.do } } };
   const orch = new O.Orchestrator({ queue: new Q.LocalQueue(), agents });
-  const p = await orch.create({ title, prompt: o.prompt ?? RAIN, language: 'English', durationSec: o.sec ?? 20, mode: o.mode ?? null, autonomy: o.autonomy ?? 'manual', auto: o.autonomy === 'autonomous', library: o.library ?? [], limits: { usd: 0, credits: 0, calls: 60, minutes: 240, repairs: 2 }, previous: o.previous, versionOf: o.previous, version: o.version });
+  const p = await orch.create({ title, prompt: o.prompt ?? RAIN, language: 'English', durationSec: o.sec ?? 20, mode: o.mode ?? null, autonomy: o.autonomy ?? 'manual', auto: o.autonomy === 'autonomous', library: o.library ?? [], lessons: o.lessons, limits: { usd: 0, credits: 0, calls: 60, minutes: 240, repairs: 2 }, previous: o.previous, versionOf: o.previous, version: o.version });
   await orch.start(); await orch.begin(p._id); const own = { project: p._id };
   const project = () => D.Project.findById(p._id).lean().then((x) => x!); const task = (key: string) => D.Task.findOne({ ...own, key, superseded: false }).lean().then((x) => x!);
   const asks = async (gate: string, not?: unknown) => until(`${title}: ${gate}`, async () => { const t = await D.Task.findOne({ ...own, status: 'failed' }).lean(); if (t) throw new Error(`${t.title}: ${t.error}`); const a = await D.Approval.findOne({ ...own, gate: gate as any, status: 'pending' }).lean(); return a && String(a._id) !== String(not) && a; });
@@ -93,6 +93,29 @@ test('the AI is asked once, keeps your choice, and is told your note and the bri
     // A new version starts from the brief before it.
     ai.says('brief', [good]); const v = await film('Asked 2', { previous: f.id, version: 2 }); await v.asks('creative-brief'); assert.match(ai.asked().at(-1)!, /earlier version[\s\S]*Blue paper cuts/); await v.orch.stop();
   } finally { ai.off(); }
+});
+const LEARNED = [{ key: 'word:frog', text: 'Topic: “frog”: 3× the views of the others (9 videos against 20)', sure: 'clear' as const }, { key: 'light', text: 'Thumbnail: Brighter than most of yours: 2× the views of the others (14 videos against 15)', sure: 'hint' as const }];
+test('lessons from the channel reach the brief and the script, and one you remove stays out', async () => {
+  const good: Brief = { mode: 'explainer', reason: 'It teaches', audience: 'Children', look: 'Blue paper', scenes: [{ title: 'Sun', what: 'The sun warms the sea' }], characters: [], narrator: 'Neel', music: 'calm', reuse: [], checks: [] };
+  ai.on(); const from = ai.asked().length; const since = () => ai.asked().slice(from); try {
+    ai.says('brief', [{ ...good, lessons: [{ key: 'made-up', text: 'Invented', sure: 'clear' }] }, good, good, good]);
+    const f = await film('Learned', { mode: 'explainer', lessons: LEARNED }); const a = await f.asks('creative-brief');
+    assert.deepEqual((await f.brief(a)).data, { ...good, lessons: LEARNED }, 'the AI cannot add or change a lesson'); assert.match(since()[0], /“frog”: 3×/); assert.match(since()[0], /Brighter than most[^\n]*only a hint/);
+    // Sent back with a note: the lessons stay. Approved with one removed: a new or changed one is not taken from the form.
+    await f.orch.decide(f.id, a._id, false, 'Shorter'); const next = await f.asks('creative-brief', a._id); assert.deepEqual((await f.brief(next)).data.lessons, LEARNED);
+    ai.says('script', [{}]); await f.orch.approveBrief(f.id, next._id, { ...good, lessons: [{ ...LEARNED[0], text: 'Rewritten' }, { key: 'x', text: 'New', sure: 'clear' }] });
+    assert.deepEqual((await B.briefOf({ _id: f.id }))!.lessons, [LEARNED[0]]); await until('the script is asked for', async () => since().some((x) => x.startsWith('script: ')));
+    const script = since().find((x) => x.startsWith('script: '))!; assert.match(script, /“frog”: 3×/); assert.doesNotMatch(script, /Brighter than most/);
+    await f.orch.stop();
+    const again = await f.orch.newVersion(f.id); assert.deepEqual(again.lessons, [LEARNED[0]], 'a new version starts without the removed one');
+  } finally { ai.off(); }
+});
+test('removing every lesson, a brief written again, an older form, and films without lessons', async () => {
+  const f = await film('All out', { lessons: LEARNED }); const a = await f.asks('creative-brief'); const b: Brief = (await f.brief(a)).data; assert.deepEqual(b.lessons, LEARNED); assert.ok(await D.Log.exists({ project: f.id, message: /cannot use the lessons/ }), 'the rules say that they do not use them');
+  await f.orch.approveBrief(f.id, a._id, { ...b, lessons: [] }); await f.asks('script'); const kept = (await B.briefOf({ _id: f.id }))!; assert.equal('lessons' in kept, false); assert.doesNotMatch(B.briefText(kept), /channel/);
+  await f.orch.retry(f.id, (await f.task('brief')).taskId, true); const next = await f.asks('creative-brief', a._id); assert.equal((await f.brief(next)).data.lessons, undefined, 'removed ones do not come back'); assert.deepEqual((await f.orch.newVersion(f.id)).lessons, []); await f.orch.stop();
+  const g = await film('Older form', { lessons: LEARNED }); const c = await g.asks('creative-brief'); const { lessons: _, ...rest } = (await g.brief(c)).data; await g.orch.approveBrief(g.id, c._id, rest); assert.deepEqual((await B.briefOf({ _id: g.id }))!.lessons, LEARNED, 'a form that does not know lessons removes none'); await g.orch.stop();
+  const h = await film('Without'); const d = await h.asks('creative-brief'); assert.equal('lessons' in (await h.brief(d)).data, false); await h.orch.stop();
 });
 test('without an AI a note changes nothing, and the log says what to do', async () => {
   const f = await film('No AI'); const a = await f.asks('creative-brief'); await f.orch.decide(f.id, a._id, false, 'Make it 3D'); const next = await f.asks('creative-brief', a._id); assert.deepEqual((await f.brief(next)).data, (await f.brief(a)).data);

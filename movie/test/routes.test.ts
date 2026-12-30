@@ -43,6 +43,9 @@ test('a film goes from brief to finished through the API', async () => {
 });
 test('bad requests are refused with a reason', async () => {
   assert.equal((await api('/', 'POST', {})).status, 400); assert.equal((await api('/', 'POST', { prompt: 'x', durationSec: 9999 })).status, 400); assert.equal((await api('/', 'POST', { prompt: 'x', height: 5 })).status, 400);
+  const lesson = { key: 'light', text: 'Bright pictures: 2×', sure: 'clear' };
+  for (const lessons of ['x', [{ key: 'a' }], [{ ...lesson, sure: 'certain' }], [lesson, lesson], [{ ...lesson, text: { $gt: '' } }], Array.from({ length: 13 }, (_, i) => ({ ...lesson, key: `k${i}` }))]) assert.equal((await api('/', 'POST', { prompt: 'x', lessons })).status, 400);
+  const taught = await api('/', 'POST', { prompt: 'Taught', lessons: [lesson] }); assert.equal(taught.status, 201); assert.deepEqual(taught.body.lessons, [lesson]); assert.deepEqual((await api('/', 'POST', { prompt: 'Plain' })).body.lessons, []);
   assert.equal((await api('/not-an-id')).status, 400); assert.equal((await api('/64b000000000000000000000')).status, 404);
   assert.equal((await api('/', 'POST', { prompt: 'x' }, { Origin: 'https://evil.example' })).status, 403);
   // Regenerate: a film of its own with the same settings, linked to the first. The first stays as it is.

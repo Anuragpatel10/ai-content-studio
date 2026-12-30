@@ -189,6 +189,8 @@ If a word is spoken wrongly, add it under **Network > Words the voices say wrong
 
 The studio first writes a **creative brief**: kind of film, audience, look, scenes, characters, voices, music and what must be right. Unless the film is Autonomous, it waits for you. Choose **Approve**, **Ask for changes** to send a note, or **Change it myself** to edit it and approve in one step. The whole film follows this brief.
 
+**Lessons from your channel** appears in the form when a YouTube channel is linked. It lists the topics and the light and colours of thumbnails that stand out under Analytics, **What works**. Clear results are ticked already, hints are not. The ticked ones go into the brief, where you see them again. Choose **Change it myself** and **Do not use** to remove one: it stays out of this film and its new versions. Lessons about titles and length are only shown to you, because you choose those yourself.
+
 On the **AI studio** page every film shows where it stands and one button for its next step. Films that need you come first. **Regenerate** makes the whole film again as a new version, with your note about what should be different. The earlier film stays, and **Versions** on the film's page switches between them. **Make a similar one** opens the form with the same idea and settings.
 
 | Kind | Best for | Note |

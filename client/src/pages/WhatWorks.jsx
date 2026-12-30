@@ -5,7 +5,10 @@ import { Badge, Btn, Empty, Load, Text, Thumb } from '../ui.jsx';
 const GROUPS = { topic: ['Topics', Tag, 'Words that several titles share, and kinds of video made in the studio.'], title: ['Titles', Type, 'How the title is written.'], thumbnail: ['Thumbnails', Image, 'Light and colours of the picture.'], length: ['Length', Clock, 'Shorts, long videos and how long they are.'] };
 const SURE = { clear: ['ready', 'Clear'], hint: ['review', 'Only a hint'], none: ['draft', 'No real difference'] };
 const n = (c, w) => `${num(c)} ${w}${c === 1 ? '' : 's'}`;
-const said = (t) => (t.times === 1 ? 'about the same views as' : t.times > 1 ? `${t.times}× the views of` : t.times > 0 ? `only ${t.times}× the views of` : 'far fewer views than');
+export const said = (t) => (t.times === 1 ? 'about the same views as' : t.times > 1 ? `${t.times}× the views of` : t.times > 0 ? `only ${t.times}× the views of` : 'far fewer views than');
+/** Topics and the light and colours of the pictures can shape a creative brief. Title and length are the person's own choice. */
+export const forBrief = (t) => ['topic', 'thumbnail'].includes(t.group);
+export const lessonText = (t) => `${{ topic: 'Topic', title: 'Title', thumbnail: 'Thumbnail', length: 'Length' }[t.group]} ${t.label[0].toLowerCase()}${t.label.slice(1)}: ${said(t)} the others (${n(t.videos, 'video')} against ${num(t.others)})`;
 const similar = (about, channel) => `/ideas?${new URLSearchParams({ about: about.slice(0, 200), channel })}`;
 
 function Finding({ t, channel }) {
