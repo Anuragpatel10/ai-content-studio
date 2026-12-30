@@ -1,0 +1,173 @@
+/** Videos: finding, creating, editing, copying and deleting them. Making them is in production.js. */
+import { Channel, Job, Plan, Series, Video } from '../../models.js';
+import { HttpError, escapeRegex, must, pick } from '../../lib.js';
+import { coverOf, splitScript } from '../../engines.js';
+import { removeRender } from '../../render.js';
+import { pickCast } from '../../cast.js';
+import { changeSlot, freeSlot } from '../plans/service.js';
+import { startScript } from './production.js';
+import { CH, SCENE_KEYS, busy, load, str, view } from './shared.js';
+
+const PLAIN = ['title', 'description', 'tags', 'category', 'visibility', 'scheduledAt', 'audience', 'altTitles', 'social', 'thumbnails'];
+const CONTENT = ['type', 'format', 'setup', 'mix'];
+const LABEL = { narration: 'Narration', art: 'Picture', voice: 'Voice', shows: 'Picture description', camera: 'Camera', sound: 'Sound', durationSec: 'Length', title: 'Title', speaker: 'Speaker', cast: 'Characters', place: 'Place' };
+
+/** Describe the first scene difference in plain words, or null when nothing changed. */
+function sceneChange(before, after) {
+  if (before.length !== after.length) return after.length > before.length ? 'Scenes were added' : 'Scenes were removed';
+  for (let i = 0; i < after.length; i++) {
+    const key = SCENE_KEYS.find((k) => (before[i][k] ?? '') !== (after[i][k] ?? ''));
+    if (key) return `${LABEL[key]} in scene ${i + 1} changed`;
+  }
+  return null;
+}
+
+/** Videos that fit the filters, and how many there are of each status. */
+export async function listVideos(filters = {}) {
+  const [status, format, channel, q, sort] = ['status', 'format', 'channel', 'q', 'sort'].map((k) => str(filters[k]));
+  const where = {};
+  if (status) where.status = { $in: status.split(',') };
+  if (format) where.format = format;
+  if (channel) where.channel = channel;
+  if (q?.trim()) {
+    const rx = new RegExp(escapeRegex(q.trim()), 'i');
+    where.$or = [{ title: rx }, { channel: { $in: await Channel.find({ name: rx }).distinct('_id') } }];
+  }
+  const [items, counts] = await Promise.all([
+    Video.find(where).select('-scenes -activity').sort(sort === 'views' ? { views: -1 } : { touchedAt: -1 }).populate('channel', CH).lean(),
+    Video.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
+  ]);
+  const by = Object.fromEntries(counts.map((c) => [c._id, c.n]));
+  return { items, counts: { ...by, all: counts.reduce((a, c) => a + c.n, 0) } };
+}
+
+export const getVideo = async (id) => view(await load(id));
+
+/** Start a video from a topic, or from a script the user pasted. */
+export async function createVideo(input = {}) {
+  const { title, channel, script } = input;
+  if (!str(title)?.trim()) throw new HttpError(400, 'Add a topic for your video');
+  const ch = must(await Channel.findById(channel), 'Channel');
+  const series = input.series ? must(await Series.findById(input.series), 'Series') : null;
+  if (series && !series.channel.equals(ch._id)) throw new HttpError(400, 'That series belongs to another channel');
+  const slot = str(input.slot);
+  if (slot) await freeSlot(ch._id, slot);
+  const characters = await pickCast(input.characters);
+  const type = str(input.type) || ch.defaultType;
+  const format = input.format === 'short' ? 'short' : 'long';
+  const setup = { style: ch.defaultStyle, voice: ch.defaultVoice };
+  const scenes = str(script)?.trim() ? splitScript(script).map((s) => ({ ...s, voice: setup.voice.split(' · ')[0] })) : [];
+  const target = Math.min(3600, Math.max(5, Number(input.durationSec) || (format === 'short' ? 45 : 450)));
+  const name = title.trim();
+  const video = await Video.create({
+    title: name, channel: ch._id, characters, type, format, setup, scenes, note: str(input.note),
+    durationSec: scenes.length ? scenes.reduce((a, s) => a + s.durationSec, 0) : target,
+    status: scenes.length ? 'draft' : 'writing', stage: scenes.length ? 2 : 0,
+    audience: ch.madeForKids ? 'Made for kids' : 'Not made for kids', visibility: ch.defaultVisibility === 'date' ? 'private' : ch.defaultVisibility,
+    tags: [ch.name], description: name, social: { reels: `${name} ✨`, whatsapp: `${name} — परिवार के साथ देखें।` },
+    activity: [{ at: new Date(), title: 'Draft created', detail: scenes.length ? 'Script pasted by you.' : 'Topic entered by you.' }],
+  });
+  if (slot) await changeSlot(ch._id, slot, { video: video._id });
+  // Before the script starts, so that the writer knows the earlier episodes.
+  if (series) await Series.updateOne({ _id: series._id }, { $addToSet: { episodes: video._id } });
+  if (!scenes.length) await startScript(video);
+  return video;
+}
+
+/** Build one long video from several Shorts. */
+export async function joinShorts({ ids: chosen, title: name } = {}) {
+  const ids = Array.isArray(chosen) ? [...new Set(chosen.map(String))] : [];
+  if (ids.length < 2) throw new HttpError(400, 'Pick at least two Shorts');
+  const found = await Video.find({ _id: { $in: ids }, format: 'short' });
+  const list = ids.map((id) => found.find((v) => v.id === id)).filter(Boolean);
+  if (list.length < 2) throw new HttpError(400, 'Pick at least two Shorts');
+  const scenes = list.flatMap((v) => v.scenes.map((s) => pick(s, SCENE_KEYS))).slice(0, 60);
+  if (!scenes.length) throw new HttpError(400, 'Those Shorts have no scenes yet');
+  const [a] = list;
+  const title = str(name)?.trim() || `${a.title} + ${list.length - 1}`;
+  return Video.create({
+    title, channel: a.channel, type: a.type, art: a.art, format: 'long', scenes, stage: 2, audience: a.audience, thumbnails: a.thumbnails, tags: a.tags,
+    description: title, durationSec: scenes.reduce((n, s) => n + s.durationSec, 0),
+    activity: [{ at: new Date(), title: 'Joined from Shorts', detail: list.map((v) => v.title).join(' · ') }],
+  });
+}
+
+/** Save edits. A finished video whose content changes has to be made again. */
+export async function changeVideo(id, body = {}) {
+  const video = await load(id);
+  const wantsContent = body.scenes || CONTENT.some((k) => body[k] !== undefined);
+  if (wantsContent && busy(video)) throw new HttpError(409, 'The studio is working on this video. Wait for it to finish or cancel the job.');
+  let note = null;
+  if (body.scenes !== undefined) {
+    if (!Array.isArray(body.scenes) || !body.scenes.length) throw new HttpError(400, 'A video needs at least one scene');
+    const before = video.scenes.map((s) => pick(s, SCENE_KEYS));
+    const sum = (l) => l.reduce((a, s) => a + (Number(s.durationSec) || 0), 0);
+    const after = body.scenes.map((s) => ({ ...pick(s, SCENE_KEYS), ...(s?._id && { _id: s._id }) }));
+    note = sceneChange(before, after);
+    if (note) {
+      video.durationSec = Math.max(1, video.durationSec + sum(after) - sum(before));
+      video.scenes = after;
+    }
+  }
+  for (const k of CONTENT) {
+    if (body[k] === undefined) continue;
+    const value = ['setup', 'mix'].includes(k) ? { ...video[k].toObject?.() ?? video[k], ...body[k] } : body[k];
+    if (JSON.stringify(video.get(k)) === JSON.stringify(value)) continue;
+    video.set(k, value);
+    note ??= { type: 'Video type changed', format: 'Format changed', setup: 'Setup changed', mix: 'Sound mix changed' }[k];
+  }
+  video.set(pick(body, PLAIN));
+  const plainChanged = PLAIN.filter((k) => video.isModified(k));
+  if (note) {
+    // A video that has already been rendered no longer matches its content.
+    if (video.stage >= 6 || video.changed) {
+      if (video.status === 'ready') video.status = 'review';
+      video.changed = true;
+      video.changeNote = note;
+      video.stage = 3;
+    }
+    video.activity.unshift({ at: new Date(), title: note, detail: 'Saved by you.', status: video.changed ? 'review' : undefined });
+  } else if (plainChanged.length) {
+    video.activity.unshift({ at: new Date(), title: 'Details changed', detail: `Updated ${plainChanged.join(', ')}.` });
+  }
+  if (note || plainChanged.length) { video.touchedAt = new Date(); video.art = coverOf(video); }
+  await video.save();
+  return view(video);
+}
+
+export async function deleteVideo(id) {
+  const video = await load(id);
+  await Promise.all([
+    Job.deleteMany({ video: video._id }), Series.updateMany({}, { $pull: { episodes: video._id } }),
+    Plan.updateMany({ 'items.video': video._id }, { $unset: { 'items.$[i].video': 1 } }, { arrayFilters: [{ 'i.video': video._id }] }),
+  ]);
+  await video.deleteOne();
+  if (video.output?.file) await removeRender(video.output.file);
+}
+
+/** Copies made by "Dub & reshape": a Short, the other format, or another language. */
+export async function copyVideo(id, { kind, language, scenes: picked } = {}) {
+  const src = await load(id);
+  let scenes = src.scenes.map((s) => pick(s, SCENE_KEYS));
+  const extra = {};
+  if (kind === 'short') {
+    if (!Array.isArray(picked) || !picked.length) throw new HttpError(400, 'Pick at least one scene');
+    scenes = scenes.filter((_, i) => picked.includes(i));
+    if (scenes.reduce((a, s) => a + s.durationSec, 0) > 180) throw new HttpError(400, 'Shorts can be up to 3 minutes. Pick fewer scenes.');
+    Object.assign(extra, { format: 'short', title: `${src.title} · Short`.slice(0, 100) });
+  } else if (kind === 'format') {
+    const format = src.format === 'long' ? 'short' : 'long';
+    if (format === 'short' && src.durationSec > 180) throw new HttpError(400, 'This video is over 3 minutes. Use “Make Shorts from it” instead.');
+    Object.assign(extra, { format, title: `${src.title} · ${format === 'short' ? '9:16' : '16:9'}`.slice(0, 100) });
+  } else if (kind === 'language') {
+    if (!str(language)) throw new HttpError(400, 'Pick a language');
+    Object.assign(extra, { language, title: `${src.title} · ${language}`.slice(0, 100) });
+  } else throw new HttpError(400, 'Unknown action');
+  if (!scenes.length) throw new HttpError(400, 'Write a script first');
+  return Video.create({
+    ...pick(src.toObject(), ['type', 'art', 'design', 'setup', 'mix', 'description', 'tags', 'category', 'audience', 'thumbnails', 'format', 'language', 'altTitles', 'social']),
+    ...extra, channel: src.channel._id, scenes, stage: 2, status: 'draft',
+    durationSec: scenes.reduce((a, s) => a + s.durationSec, 0),
+    activity: [{ at: new Date(), title: 'Copy created', detail: `From ${src.title}.${kind === 'language' ? ` Translate the lines to ${language} before producing.` : ''}` }],
+  });
+}

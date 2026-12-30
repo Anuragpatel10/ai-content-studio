@@ -1,0 +1,24 @@
+/** What the parts of the videos feature have in common. */
+import { Job, Video } from '../../models.js';
+import { must, pick } from '../../lib.js';
+import { choice } from '../../ai.js';
+import { placeOf } from '../../series.js';
+import { describe } from '../../worker.js';
+import { plannedFor } from '../plans/service.js';
+
+export const CH = 'name handle art connected youtube madeForKids look';
+/** The AI or the renderer is working on it, so its content must not change. */
+export const busy = (v) => ['writing', 'working'].includes(v.status);
+export const str = (v) => (typeof v === 'string' ? v : undefined);
+/** What a scene consists of, for copies and comparisons. */
+export const SCENE_KEYS = ['title', 'narration', 'speaker', 'voice', 'art', 'shows', 'cast', 'place', 'sound', 'camera', 'durationSec'];
+
+export const load = async (id) => must(await Video.findById(id).populate('channel', CH), 'Video');
+/** A video as its pages need it: with its series, its place in the plan and its job. */
+export async function view(video) {
+  const job = await Job.findOne({ video: video._id, status: { $in: ['running', 'waiting'] } });
+  let behind = null;
+  if (job?.status === 'waiting') behind = (await Job.findOne({ kind: 'produce', status: 'running' }).populate('video', 'title'))?.video?.title ?? null;
+  const place = await placeOf(video._id);
+  return { ...video.toObject(), series: place && pick(place, ['_id', 'name', 'number', 'total']), planned: await plannedFor(video._id), job: job && { ...describe(job), behind }, writer: (await choice('writing')).name };
+}

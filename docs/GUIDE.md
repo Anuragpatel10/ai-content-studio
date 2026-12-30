@@ -415,11 +415,11 @@ Main collections in `server/src/models.js`: `Channel`, `Video` (with its scenes 
 
 Everything is under `/api` and uses JSON. Errors look like `{ "error": "message" }`.
 
-The server is moving to **feature folders**. Channels, Ideas, Launch plan and Overnight are done. In each one, `routes.js` reads the request and sends the answer, and `service.js` holds the rules and the database work. A route never uses the database itself, and a test checks this. The other features are still in `routes/`.
+The server is moving to **feature folders**. Videos, Channels, Ideas, Launch plan and Overnight are done. In each one, `routes.js` reads the request and sends the answer, and `service.js` holds the rules and the database work. A route never uses the database itself, and a test checks this. The other features are still in `routes/`.
 
 | Address | Code | For |
 |---|---|---|
-| `/api/videos` | `routes/videos.js` | Videos, scripts, production, downloads, publishing |
+| `/api/videos` | `features/videos/` | `service.js` creates and edits, `production.js` makes, `scenes.js` helps with one scene, `publishing.js` has the downloads and the YouTube link |
 | `/api/channels` | `features/channels/` | Channels and YouTube links |
 | `/api/series`, `/characters`, `/voices`, `/uploads` | `routes/library.js` | Things videos use |
 | `/api/ideas`, `/searches`, `/series/:id/suggest` | `features/ideas/` | Ideas. `finder.js` asks the AI and YouTube |

@@ -3,7 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { HttpError, ROOT, UPLOADS } from './lib.js';
 import { AUDIO } from './voice.js';
-import videos from './routes/videos.js';
+import videos from './features/videos/routes.js';
 import library from './routes/library.js';
 import ideas from './features/ideas/routes.js';
 import plans from './features/plans/routes.js';
