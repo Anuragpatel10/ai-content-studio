@@ -4,7 +4,7 @@ import { Check, ChevronDown, FileText, Lightbulb, Sparkles, Volume2 } from 'luci
 import { left, say, useAct, useGet, videoLink } from '../api.js';
 import { NARRATORS, STYLES, TYPES, stylePic } from '../looks.js';
 import CastPicker from '../CastPicker.jsx';
-import { Area, Art, Banner, Btn, Field, Input, Load, NeedChannel, Page, Select, Thumb, toast } from '../ui.jsx';
+import { Area, Art, Banner, Btn, Field, Input, Load, NeedChannel, Opt, Page, Select, Thumb, toast } from '../ui.jsx';
 
 const day = (key) => new Date(`${key}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 const LENGTHS = { long: [[150, '2–3 minutes'], [270, '4–5 minutes'], [450, '6–9 minutes'], [720, '10–14 minutes']], short: [[30, '30 seconds'], [45, '45 seconds'], [60, '60 seconds']] };
@@ -27,10 +27,6 @@ const fromIdea = (title = '', why = '') => (title.length > 100 ? { title: title.
 const defaults = (c) => ({ type: c.defaultType || 'Short story', style: c.defaultStyle || STYLES[0], voice: c.defaultVoice || NARRATORS[0] });
 const shape = (format) => ({ format, durationSec: START[format] });
 
-/** One of a few choices, as a button. */
-const Opt = ({ on, icon: I, title, sub, ...p }) => (
-  <button type="button" className={`opt nv-opt ${on ? 'on' : ''}`} aria-pressed={on} {...p}>{I && <span className="ic"><I size={18} /></span>}<span className="grow">{title}{sub && <small>{sub}</small>}</span>{on && <Check size={16} />}</button>
-);
 const Frame = ({ tall }) => <i className={`nv-shape ${tall ? 'tall' : ''}`} />;
 
 function Form({ channels }) {

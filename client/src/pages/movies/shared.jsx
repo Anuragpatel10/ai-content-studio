@@ -18,12 +18,12 @@ export function stagesFor(p) {
   return STAGES.filter(([k], i) => at(k) !== 'pending' || (i > last && !ONLY_3D.includes(k))).map(([k, l, I]) => [k, PLAIN[k] ?? l, I]);
 }
 
-export const MODES = { 'animation-3d': '3D animation', explainer: 'Explainer', advert: 'Advert', 'animation-2d': '2D animation', realistic: 'Realistic video' };
-export const modeName = (m) => (m ? MODES[m] ?? nice(m) : 'Mode not chosen yet');
+export const MODES = { 'animation-3d': '3D animation', explainer: 'Explainer', advert: 'Advertisement', 'animation-2d': '2D illustrated story', realistic: 'Realistic video' };
+export const modeName = (m) => (m ? MODES[m] ?? nice(m) : 'Kind not chosen yet');
 export const AUTONOMY = {
+  autonomous: ['Autonomous', 'Never stops for approval. You see the finished film.'],
   supervised: ['Supervised', 'Stops twice: you approve the script and the final video.'],
   manual: ['Manual', 'Stops at every checkpoint and waits for you.'],
-  autonomous: ['Autonomous', 'Never stops for approval. You see the finished film.'],
 };
 
 /** The pages of the AI studio. */

@@ -169,6 +169,11 @@ select option { background: var(--card); color: var(--text); }
 .quick:hover, .vcard:hover { border-color: color-mix(in srgb, var(--link) 55%, var(--line)); }
 .quick .icon-box { width: 29px; height: 29px; }
 .quick small { font-size: 11px; color: var(--muted); }
+/* AI studio: films and the form for a new one */
+.film-ask { display: grid; gap: 4px; } .film-ask .ask { max-width: none; margin-top: 8px; }
+.film-level { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.film-form .pick.on, .film-form .opt.on { border-color: var(--sec); } .film-form .opt svg { color: var(--sec); } .film-form .input { scroll-margin-bottom: 120px; }
+.film-end { flex-wrap: wrap; } .film-end > .grow { flex-basis: 260px; }
 /* Script tab: the whole script */
 .whole { display: grid; gap: 14px; } .whole .line { display: flex; gap: 12px; align-items: flex-start; } .whole .line > button { width: 128px; flex: none; padding: 0; border: 0; background: none; cursor: pointer; } .whole .line .grow { min-width: 0; display: grid; gap: 6px; }
 .whole .input { font-size: 15px; line-height: 1.6; }

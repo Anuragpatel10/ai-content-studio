@@ -98,6 +98,11 @@ export const Select = ({ options, onChange, value, className = 'input', ...p }) 
 
 export const Text = ({ title, sub, children }) => <div className="grow"><h3>{title}</h3>{sub && <p className="muted sm">{sub}</p>}{children}</div>;
 
+/** One of a few choices, as a button. */
+export const Opt = ({ on, icon: I, title, sub, ...p }) => (
+  <button type="button" className={`opt nv-opt ${on ? 'on' : ''}`} aria-pressed={on} {...p}>{I && <span className="ic"><I size={18} /></span>}<span className="grow">{title}{sub && <small>{sub}</small>}</span>{on && <Check size={16} />}</button>
+);
+
 /** What to show in place of a list that has nothing in it yet. */
 export const Empty = ({ icon: I = Sparkle, title, sub, children }) => (
   <section className="card empty"><span className="icon-box" style={{ color: 'var(--sec)' }}><I size={20} /></span><h2>{title}</h2>{sub && <p className="muted">{sub}</p>}{children && <div className="row wrap">{children}</div>}</section>

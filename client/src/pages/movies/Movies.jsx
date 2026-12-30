@@ -1,43 +1,112 @@
-import { Link } from 'react-router';
-import { Box, Plus } from 'lucide-react';
-import { mmss, num, useGet, when } from '../../api.js';
-import { Art, Bar, Btn, Empty, Load, Page } from '../../ui.jsx';
-import { Section, StageStrip, State, cost, modeName, span } from './shared.jsx';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { Clapperboard, Copy, Plus, Scissors, Search, Trash2 } from 'lucide-react';
+import { num, useAct, useGet, when } from '../../api.js';
+import { Art, Bar, Btn, Confirm, Empty, Input, Load, Page, Select } from '../../ui.jsx';
+import { FILM_PICS } from '../../looks.js';
+import { MODES, Section, State, live, modeName, span, stagesFor } from './shared.jsx';
 
-const Stat = ({ label, value, sub, tone }) => <section className="card stat"><p className="muted sm">{label}</p><strong style={{ color: tone && `var(--${tone})` }}>{value}</strong><small>{sub}</small></section>;
+const NEEDS_YOU = ['waiting_for_approval', 'failed', 'paused'];
+const GROUPS = { you: ['Needs you', NEEDS_YOU], now: ['Being made', ['running']], done: ['Finished', ['completed']], rest: ['Not started or cancelled', ['draft', 'cancelled']] };
 
-const Card = ({ p }) => (
-  <Link className="card movie-card" to={`/movies/${p._id}/${p.status === 'completed' && p.video ? 'video' : 'overview'}`}>
-    <Art art={p.art} label={p.title || 'Untitled'} dur={p.video?.sec} />
-    <div className="row between"><State s={p.status} /><span className="muted sm">{when(p.updatedAt)}</span></div>
-    <h3 className="trunc">{p.title || 'Untitled'}</h3>
-    {p.mode !== undefined && <p className="sm movie-mode">{modeName(p.mode)}</p>}
-    <p className="muted sm clamp">{p.prompt}</p>
-    <StageStrip p={p} />
-    <Bar v={p.progress} label={`${p.title} progress`} />
-    {p.error && <p className="err sm">{p.error}</p>}
-    <p className="muted sm mono row between"><span>{Math.round(p.progress)}%{p.video ? ` · ${mmss(p.video.sec)}` : ''}</span><span>{span(p.elapsedMs)} · {cost(p.cost)}</span></p>
-  </Link>
+/** Where a film stands in one sentence, and its next step: a page to open (/…) or something to do (start, resume). */
+function stand(p) {
+  const at = (tab) => `/movies/${p._id}/${tab}`;
+  if (p.status === 'draft') return ['Not started yet.', 'Start', 'start'];
+  if (p.status === 'cancelled') return ['You cancelled it. Finished work is kept.', 'Start again', 'start'];
+  if (p.status === 'waiting_for_approval') return ['It waits for your approval.', 'Decide', at('overview')];
+  if (p.status === 'paused') return p.error ? [p.error, 'See why', at('overview')] : ['You paused it.', 'Resume', 'resume'];
+  if (p.status === 'failed') return [p.error || 'A step failed.', 'See why', at('tasks')];
+  if (p.status === 'completed') return [`Made in ${span(p.elapsedMs)}.`, p.video ? 'Watch' : 'Open', at(p.video ? 'video' : 'overview')];
+  const now = stagesFor(p).filter(([k]) => p.stages?.[k] === 'running').map(([, label]) => label);
+  return [now.length ? `Working on: ${now.join(', ')}.` : 'Getting ready.', 'See progress', at('overview')];
+}
+
+function Card({ p, onRemove }) {
+  const [act, busy] = useAct();
+  const [text, label, to] = stand(p);
+  const name = p.title || 'Untitled';
+  const home = `/movies/${p._id}/${p.status === 'completed' && p.video ? 'video' : 'overview'}`;
+  return (
+    <article className="card vitem">
+      <Link to={home} aria-hidden tabIndex={-1}><Art art={p.art} label={name} ratio="16/9" dur={p.video?.sec} /></Link>
+      <div className="row" style={{ gap: 7 }}><State s={p.status} /><span className="muted sm">{modeName(p.mode === undefined ? 'animation-3d' : p.mode)}</span></div>
+      <h3 className="two-lines"><Link to={home} title={name}>{name}</Link></h3>
+      <p className="muted sm">{p.language} · {when(p.updatedAt)}</p>
+      <p className={p.status === 'failed' ? 'err sm what' : 'sm what'}>{text}</p>
+      {p.status === 'running' && <Bar v={p.progress} label={`Progress of ${name}`} />}
+      <div className="row acts">
+        {to.startsWith('/') ? <Btn to={to} kind={p.status === 'waiting_for_approval' ? 'primary' : ''}>{label}</Btn> : <Btn disabled={busy} onClick={() => act(`/movies/${p._id}/${to}`, undefined, to === 'start' ? 'Production started' : 'Production resumed')}>{label}</Btn>}
+        {p.video && <Btn kind="link" to={`/movies/${p._id}/edit`}><Scissors size={14} />Edit</Btn>}
+        <Btn kind="link" className="bin" to={`/movies/new?like=${p._id}`} aria-label={`Make a film similar to ${name}`} title="Make a similar one"><Copy size={15} /></Btn>
+        {!live(p.status) && <Btn kind="link" className="bin" style={{ marginLeft: 0 }} aria-label={`Remove ${name}`} title="Remove" onClick={() => onRemove(p)}><Trash2 size={15} /></Btn>}
+      </div>
+    </article>
+  );
+}
+
+/** Start a film from one sentence. The rest is chosen in the form that opens. */
+function Ask() {
+  const [idea, setIdea] = useState('');
+  const go = useNavigate();
+  return (
+    <section className="card film-ask">
+      <h2>What is your next film about?</h2><p className="muted sm">One sentence is enough. You choose the kind of film and the length next.</p>
+      <form className="ask" onSubmit={(e) => { e.preventDefault(); go(`/movies/new${idea.trim() ? `?${new URLSearchParams({ prompt: idea.trim() })}` : ''}`); }}>
+        <Input aria-label="What is your next film about?" placeholder="How plants drink water, explained for children" value={idea} onChange={setIdea} maxLength={500} />
+        <Btn kind="primary" type="submit"><Plus size={15} />New film</Btn>
+      </form>
+    </section>
+  );
+}
+
+const Kinds = () => (
+  <div><h2 className="sect" style={{ margin: '0 0 10px' }}>What the studio can make</h2>
+    <div className="grid looks two-up">{Object.entries(MODES).filter(([k]) => FILM_PICS[k]).map(([k, name]) => <Link key={k} className="pick" to={`/movies/new?mode=${k}`}><Art art={FILM_PICS[k]} label={name} ratio="16/9" /><span className="row lbl"><b style={{ fontSize: 13 }}>{name}</b></span></Link>)}</div>
+  </div>
 );
 
 export default function Movies() {
   const q = useGet('/movies', { refetchInterval: 3000 });
-  const make = <Btn kind="primary" to="/movies/new"><Plus size={15} />New production</Btn>;
+  const [gone, setGone] = useState(null);
+  const [act, busy] = useAct();
+  const [text, setText] = useState('');
+  const [kind, setKind] = useState('');
+  const [state, setState] = useState('');
+  const clear = () => { setText(''); setKind(''); setState(''); };
+  const modeOf = (p) => (p.mode === undefined ? 'animation-3d' : p.mode);
   return (
-    <Page crumb="AI studio" eyebrow="Make / AI studio" title="AI studio" sub="One idea in, a finished film out: 3D animation, explainers, adverts, 2D animation and realistic video." action={make}>
+    <Page crumb="AI studio" eyebrow="Make / AI studio" title="AI studio" sub="One idea in, a finished film out, with moving pictures, voices, music and subtitles.">
       <Section />
-      <Load q={q}>{({ projects, totals }) => (projects.length ? (
-        <div className="stack">
-          <div className="grid stats two-up" style={{ '--n': 5 }}>
-            <Stat label="In production" value={num(totals?.active)} sub="films" />
-            <Stat label="Completed" value={num(totals?.completed)} sub="films" />
-            <Stat label="Rendering" value={num(totals?.rendering)} sub="jobs now" />
-            <Stat label="Failed" value={num(totals?.failedTasks)} sub="tasks to retry" tone={totals?.failedTasks ? 'bad' : undefined} />
-            <Stat label="Generation cost" value={`$${(totals?.cost?.usd ?? 0).toFixed(2)}`} sub={`${num(totals?.cost?.credits)} provider credits`} />
+      <Load q={q}>{({ projects, totals }) => {
+        const kinds = Object.entries(MODES).filter(([k]) => projects.some((p) => modeOf(p) === k));
+        const states = Object.entries(GROUPS).filter(([, [, l]]) => projects.some((p) => l.includes(p.status)));
+        const find = text.trim().toLowerCase();
+        const shown = projects.filter((p) => (!find || `${p.title} ${p.prompt}`.toLowerCase().includes(find)) && (!kind || modeOf(p) === kind) && (!state || GROUPS[state]?.[1].includes(p.status)))
+          .sort((a, b) => NEEDS_YOU.includes(b.status) - NEEDS_YOU.includes(a.status) || (b.status === 'running') - (a.status === 'running'));
+        const paid = totals?.cost?.usd > 0 || totals?.cost?.credits > 0;
+        return (
+          <div className="stack">
+            <Ask />
+            {!projects.length ? <Kinds /> : (
+              <>
+                {projects.length > 3 && (
+                  <div className="row filters">
+                    <div className="grow guide-search" style={{ margin: 0 }}><Search size={16} aria-hidden /><Input type="search" aria-label="Search" value={text} onChange={setText} placeholder="Search titles or ideas" /></div>
+                    {(kinds.length > 1 || kind) && <Select className="btn" aria-label="Kind of film" value={kind} onChange={setKind} options={[['', 'All kinds'], ...kinds]} />}
+                    {(states.length > 1 || state) && <Select className="btn" aria-label="Status" value={state} onChange={setState} options={[['', 'All films'], ...states.map(([k, [l]]) => [k, l])]} />}
+                    {(text || kind || state) && <Btn kind="link" onClick={clear}>Clear</Btn>}
+                  </div>
+                )}
+                {shown.length ? <div className="grid vlist">{shown.map((p) => <Card key={p._id} p={p} onRemove={setGone} />)}</div>
+                  : <Empty icon={Clapperboard} title="No films match" sub="Try another word, or remove the filters."><Btn kind="primary" onClick={clear}>Remove the filters</Btn></Empty>}
+                {totals && <p className="muted sm">{`These films used ${num(totals.cost?.calls)} AI calls${paid ? `, $${totals.cost.usd.toFixed(2)} and ${num(totals.cost.credits)} provider credits` : ' and no money'}.`}</p>}
+              </>
+            )}
           </div>
-          <div className="grid movies">{projects.map((p) => <Card key={p._id} p={p} />)}</div>
-        </div>
-      ) : <Empty icon={Box} title="Make your first film" sub="Describe it in one sentence. The studio picks the kind of film, writes it and makes it.">{make}</Empty>)}</Load>
+        );
+      }}</Load>
+      {gone && <Confirm title="Remove this film?" text={`“${gone.title || 'Untitled'}” disappears from the studio. Its files stay in the projects folder on this computer.`} yes="Remove film" busy={busy} onClose={() => setGone(null)} onYes={async () => { if (await act(`/movies/${gone._id}`, { method: 'DELETE' }, 'Film removed')) setGone(null); }} />}
     </Page>
   );
 }

@@ -156,11 +156,13 @@ If a word is spoken wrongly, add it under **Network > Words the voices say wrong
 
 ### Make a film
 
-1. Open **AI studio > New production** and describe the film.
+1. Open **AI studio**, describe the film in one sentence and choose **New film**.
 2. Choose the kind of film, or let the studio choose.
-3. Choose how much you want to decide.
-4. Set the language, length, size and limits.
-5. Choose **Create and start**.
+3. Choose the length, the language and how much you want to decide.
+4. The title, picture size and limits already have sensible values. Open **Title, quality and limits** to change them.
+5. Choose **Make the film**, or **Save as draft** to start it later.
+
+On the **AI studio** page every film shows where it stands and one button for its next step. Films that need you come first. **Make a similar one** opens the form with the same idea and settings.
 
 | Kind | Best for | Note |
 |---|---|---|
