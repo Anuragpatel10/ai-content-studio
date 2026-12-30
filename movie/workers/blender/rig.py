@@ -16,7 +16,7 @@ from mathutils import Matrix, Vector
 # bone: (parent, start landmark, end landmark)
 BONES = {
     'hips': (None, 'hips', 'spine'), 'spine': ('hips', 'spine', 'chest'), 'chest': ('spine', 'chest', 'neck'), 'neck': ('chest', 'neck', 'head'), 'head': ('neck', 'head', 'head_top'),
-    'tail': ('hips', 'tail', 'tail_tip'),
+    'tail': ('hips', 'tail', 'tail_tip'), 'jaw': ('head', 'jaw', 'jaw_tip'),
 }
 for S in 'LR':
     BONES |= {f'ear_{S}': ('head', f'ear_{S}', f'ear_{S}_tip'), f'upper_arm_{S}': ('chest', f'upper_arm_{S}', f'lower_arm_{S}'), f'lower_arm_{S}': (f'upper_arm_{S}', f'lower_arm_{S}', f'hand_{S}'),
@@ -306,6 +306,10 @@ def run(req):
     names = [n for n in BONES if n in W and BONES[n][1] in J and BONES[n][2] in J]
     A = np.stack([W[n] for n in names], 1)
     A = relax(A, edges)
+    if 'jaw' in names and 'beak' in J:  # the lower half of a beak is a piece of its own
+        of = lambda a, b: np.linalg.norm(center - (J[a] + J[b]) / 2, axis=1)
+        center = np.stack([np.bincount(lab, p[:, i]) for i in range(3)], 1) / np.bincount(lab)[:, None]
+        A[(of('jaw', 'jaw_tip') < 0.04 * float(hi[2] - lo[2]))[lab] & (of('jaw', 'jaw_tip') < of('beak', 'beak_tip'))[lab]] = np.eye(len(names))[names.index('jaw')]
     # Small hard parts such as eyes and buttons move as one.
     inv, count = lab, np.bincount(lab)
     mean = np.zeros((len(ids), A.shape[1]))

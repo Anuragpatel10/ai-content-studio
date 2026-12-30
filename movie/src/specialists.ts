@@ -55,7 +55,7 @@ export const DEPARTMENTS: { name: string; specialists: Specialist[] }[] = [
   { name: 'Sound', specialists: [
     s('Voice Director', 'Gives every speaker a voice.', ['audio/record-voices']),
     s('TTS Specialist', 'Records the lines on this computer.', ['audio/record-voices']),
-    s('Lip-Sync Specialist', 'Matches the mouth to the words.', ['animation-director/direct-timeline'], 'Speaking characters play a talking clip; the mouth does not follow the sounds.'),
+    s('Lip-Sync Specialist', 'Matches the mouth to the words.', ['audio/record-voices', 'animation-director/direct-timeline'], 'For characters from the built-in kit. A model made from a picture only plays a talking clip.'),
     s('Music Composer', 'Makes simple music from code.', ['audio/mix-sound']),
     s('Sound Designer', 'Ambience, steps and effects from code.', ['audio/mix-sound']),
     s('Audio Mixer', 'Balances voices, effects and music.', ['audio/mix-sound']),

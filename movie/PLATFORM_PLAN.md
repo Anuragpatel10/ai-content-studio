@@ -45,7 +45,8 @@ Words used: **tested** = built, tested and used for a real film or page here. **
 | Character and place library | tested | reuse in a new film |
 | Effects | tested in the motion engine | 3D films have water, particles and fog |
 | Voices, music, effects, subtitles | tested | |
-| Lip-sync, dubbing, voice cloning, AI music | planned | cloning needs the speaker's consent first |
+| Lip-sync and blinking in 3D films | tested | characters from the built-in kit; not on models made from pictures |
+| Dubbing, AI music | planned | |
 | Editor | partial | cut, reorder, fades, volumes, subtitles, 3 shapes, versions, undo. No free tracks, keyframes or grading |
 | Quality checks | tested | measured by code; no model judges the pictures |
 | Memory | tested | per film; between films only numbers about tools |

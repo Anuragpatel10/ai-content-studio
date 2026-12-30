@@ -121,10 +121,10 @@ class Field:
             q = q[:, ::-1]
         return v, q
 
-    def front(self, x, z):
-        """y of the surface in front (-Y side) at x, z."""
+    def front(self, x, z, without=None):
+        """y of the surface in front (-Y side) at x, z. Parts with the tag `without` are not seen."""
         ys = np.arange(-0.6, 0.3, 0.002)
-        d = self.dist(np.stack([np.full_like(ys, x), ys, np.full_like(ys, z)], 1))
+        d = self.dist(np.stack([np.full_like(ys, x), ys, np.full_like(ys, z)], 1), {t for *_, t in self.parts} - {without} if without else None)
         hit = np.nonzero(d < 0)[0]
         return float(ys[hit[0]]) if len(hit) else 0.0
 
@@ -225,7 +225,7 @@ def character(d):
     if sp.get('trunk'):
         P = [H(0, -0.13, -0.02), H(0, -0.205, -0.075), H(0, -0.235, -0.15), H(0, -0.255, -0.215), H(0, -0.300, -0.245)]
         for a, b, ra, rb in zip(P, P[1:], (0.056, 0.048, 0.040, 0.034), (0.048, 0.040, 0.034, 0.033)):
-            F.cap(a, b, ra * hs, rb * hs, body, 0.012, tag='head')
+            F.cap(a, b, ra * hs, rb * hs, body, 0.012, tag='trunk')
         F.cut(P[-1] + np.array([0, -0.034, -0.004]) * hs, np.array([0.017, 0.02, 0.015]) * hs, 0.008)
     tail(F, sp, J, leg, body, belly, accent)
 
@@ -253,7 +253,7 @@ def character(d):
 
     M = Mesh()
     M.add(v, q, np.clip(c, 0, 1), 'skin' if human else 'fur')
-    face(M, F, sp, H, hs, hc, snout, mz, body, accent, col['eyes'], human)
+    face(M, F, sp, H, hs, hc, snout, mz, body, accent, col['eyes'], human, J)
     if human:
         hair(M, F, H, hs, hc, accent, words, sp, d)
     if dressed:
@@ -365,13 +365,14 @@ def lathe(axis_z, angles, r, colors):
     return np.array(v), f, np.array(c)
 
 
-def face(M, F, sp, H, hs, hc, snout, mz, body, accent, iris, human):
+def face(M, F, sp, H, hs, hc, snout, mz, body, accent, iris, human, J):
     dark = np.array([0.012, 0.008, 0.010])
     # Eyes: big and set low and wide, which reads as young and friendly.
     ex, ez = (0.071, -0.008) if human else (0.082, 0.010)
     re = (0.042 if human else 0.052) * hs * (0.85 if sp.get('tall') else 1)
     x, z = H(ex, 0, ez)[[0, 2]]
     y = F.front(x, z) + re * 0.42
+    J['eye_L'], J['eye_L_top'] = np.array([x, y, z]), np.array([x, y, z + re * 1.16])  # for blinking
     bright = np.clip(shade(iris, 0.22), 0, 1)
     deg = np.radians([6, 21, 23, 30, 38, 41, 44, 47, 60, 80, 100, 125])
     paint = [dark, dark, shade(iris, -0.35), iris, bright, shade(iris, -0.6), shade(iris, -0.75), np.full(3, 0.88)] + [np.full(3, 0.9)] * 4
@@ -402,14 +403,16 @@ def face(M, F, sp, H, hs, hc, snout, mz, body, accent, iris, human):
         for dz, tip, r in ((0.010, -0.018, 0.046), (-0.018, -0.030, 0.034)):
             M.tube([b + np.array([0, 0.02, dz]) * hs, b + np.array([0, -0.045, dz]) * hs, b + np.array([0, -0.085, tip]) * hs, b + np.array([0, -0.100, tip - 0.006]) * hs],
                    np.array([r, r * 0.78, r * 0.34, 0.004]) * hs, accent if dz > 0 else shade(accent, -0.2), 'gloss', 14)
+            k = 'beak' if dz > 0 else 'jaw'  # the lower half opens
+            J[k], J[k + '_tip'] = b + np.array([0, 0.02, dz]) * hs, b + np.array([0, -0.100, tip - 0.006]) * hs
         return
     if sp.get('trunk'):
-        mouth(M, F, 0.0, hc[2] - 0.112 * hs, 0.05 * hs, dark, hs, both=True)
+        mouth(M, F, 0.0, hc[2] - 0.085 * hs, 0.092 * hs, dark, hs, both=True, J=J)
         return
     if human:
         ny = F.front(0, H(0, 0, -0.045)[2])
         M.ball([0, ny - 0.002, H(0, 0, -0.045)[2]], np.array([0.017, 0.016, 0.014]) * hs, mix(body, rgb('#ff8a7a'), np.array(0.22)), 'skin', 3)
-        mouth(M, F, 0, H(0, 0, -0.088)[2], 0.036 * hs, np.array([0.20, 0.03, 0.03]), hs, smile=1)
+        mouth(M, F, 0, H(0, 0, -0.088)[2], 0.036 * hs, np.array([0.20, 0.03, 0.03]), hs, smile=1, J=J)
         return
     nz = snout[2] + mz * 0.55 * hs
     ny = F.front(0, nz)
@@ -417,7 +420,7 @@ def face(M, F, sp, H, hs, hc, snout, mz, body, accent, iris, human):
     M.ball([0, ny - 0.002 * hs, nz], np.array([0.022, 0.014, 0.015]) * hs * (0.7 + mz * 6), nose, 'gloss', 3, top=shade(nose, 0.18))
     mz0 = snout[2] - mz * 0.22 * hs
     M.tube([[0, F.front(0, z1) - 0.001, z1] for z1 in np.linspace(nz - 0.012 * hs, mz0, 4)], 0.0028 * hs, dark * 3, 'gloss', 6)
-    mouth(M, F, 0, mz0, 0.034 * hs, dark * 3, hs)
+    mouth(M, F, 0, mz0, 0.034 * hs, dark * 3, hs, J=J)
     if sp['ears'] == 'long':  # the two front teeth
         for s in (1, -1):
             zt = mz0 - 0.013 * hs
@@ -429,14 +432,19 @@ def face(M, F, sp, H, hs, hc, snout, mz, body, accent, iris, human):
                 M.tube([a, a + np.array([0.07 * s, 0.0, 0.014 * k]) * hs, a + np.array([0.13 * s, 0.02, 0.020 * k - 0.006]) * hs], np.array([0.0022, 0.0018, 0.0008]) * hs, np.array([0.8, 0.78, 0.75]), 'gloss', 5)
 
 
-def mouth(M, F, x0, z, w, color, hs, smile=0, both=False):
-    """Two small arcs below the nose, or one smile."""
+def mouth(M, F, x0, z, w, color, hs, smile=0, both=False, J=None):
+    """Two small arcs below the nose, or one smile. Its place is kept, because the engine draws the speaking mouth there."""
     sides = [None] if smile or both else [1, -1]
+    if J is not None:
+        zc = z + (0.12 * w if sides[0] else 0)  # height of the corners
+        J['mouth'], J['mouth_L'] = np.array([x0, F.front(x0, z, 'trunk'), z]), np.array([x0 + w, F.front(x0 + w, zc, 'trunk'), zc])
+        if sides[0] is None:
+            J['chin'] = J['mouth'] - [0, 0, w * 0.42]  # one smile, which hangs lowest in the middle
     for s in sides:
         t = np.linspace(-1, 1, 9)
         xs = t * w if s is None else (t + 1) / 2 * w * s
         zs = z + (t * t - 1) * w * (0.42 if s is None else 0.26) + (0 if s is None else 0.12 * w * (t + 1) / 2)
-        M.tube([[a, F.front(a, b) - 0.0006, b] for a, b in zip(xs + x0, zs)], np.array([0.6, 0.9, 1, 1, 1, 1, 1, 0.9, 0.6]) * 0.0033 * hs, color, 'gloss', 6)
+        M.tube([[a, F.front(a, b, 'trunk') - 0.0006, b] for a, b in zip(xs + x0, zs)], np.array([0.6, 0.9, 1, 1, 1, 1, 1, 0.9, 0.6]) * 0.0033 * hs, color, 'gloss', 6)
 
 
 def align_eye(d):

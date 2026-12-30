@@ -20,6 +20,7 @@ The picture depends on `t` alone: no clock and no unseeded randomness. Moments c
 | `SceneManager` | One scene: models, light, camera |
 | `AssetLoader` | Loads each GLB once, hands out copies |
 | `CharacterManager`, `AnimationManager` | Positions, facing, clips; steps follow the distance walked, so feet do not slide |
+| `Face` | Mouth shapes while a character speaks, blinking, beaks. Needs the marks `mouth`, `eye_L` or `jaw` in the model |
 | `EnvironmentManager` | Sky, fog, water (mesh or material named `water`), drifting motes, swaying plants |
 | `CameraManager` | Lens in millimetres, moves, following a subject |
 | `LightingManager` | `day`, `golden-hour`, `sunset`, `night`, `magic`, `interior` |

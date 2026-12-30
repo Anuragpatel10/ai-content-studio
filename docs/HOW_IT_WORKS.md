@@ -65,7 +65,8 @@ Writing and drawing use Claude Code or Codex with your own sign-in. The built-in
 - **A login.** Keep the server on `127.0.0.1`.
 - **A restore button.** Backups are made and checked by the app, but restored with commands or with `setup.sh`.
 - **Translation.** A copy in another language keeps the original text until you change it.
-- **Lip-sync**, and **music in Videos**. Films and the Audio Editor do have music.
+- **Lip-sync for 3D models made from a picture**, and facial expressions such as sad or angry. Characters from the built-in kit do move their mouths and blink.
+- **Music in Videos**. Films and the Audio Editor do have music.
 
 ### Built, but not proven with the real service
 
@@ -230,6 +231,15 @@ The model is optional (48 MB, **System > Engines > Word timing**) and is never d
 Measured on 69 words in eight Hindi and English sentences, joined from single words so that the right times were known: a word start was wrong by 20 ms in the middle case and 350 ms at worst. By length it was 89 ms and 331 ms. On real recordings only the plausibility was checked. The check accepted the right text for all 39 film recordings and the wrong text for 6 of 39, so it is a safety net and no proof.
 
 The model is by the Montreal Forced Aligner project, under the [CC BY 4.0 licence](https://creativecommons.org/licenses/by/4.0/). It was trained on English; Hindi sounds use the nearest ones it knows.
+
+### Mouths and eyes in 3D films
+
+1. The character maker in Blender writes down where the mouth and the eyes are. A bird gets a jaw bone for the lower half of its beak.
+2. When a character's line is recorded, its mouth shapes are kept with it: ten shapes, from the sounds of the recording. Without the Word timing model the mouth follows the loudness, which still looks like speech but does not show an "m" or an "o".
+3. The timeline gives every scene the lines that its characters speak (`speech` in the scene file). The narrator moves nobody's mouth.
+4. The engine ([Face.ts](../movie/engine/Face.ts)) draws the open mouth over the painted one, on the surface of the finished model, and lets everybody blink about every four seconds. Any frame can be drawn alone and looks the same.
+
+Films and characters made before this, also those in the library, keep their faces as they were. Make the character again to give it a moving mouth.
 
 ### YouTube: `youtube.js`
 

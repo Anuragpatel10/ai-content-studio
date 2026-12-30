@@ -5,7 +5,7 @@ Clips in every character GLB: `idle walk run jump talk look sit dance`. They loo
 - **Position:** `from` → `to` over the whole shot. Someone who is not in a shot waits where they were last seen.
 - **Speed:** walking fits about 1 body height per second, running 2.2. The engine adapts the clip to the distance, so feet hold the ground, but an extreme speed still looks wrong. The storyboard step changes `walk` to `run` or shortens the path when needed.
 - **Direction:** the way of movement, then `rotationY`, then `lookAt` an id.
-- **Talking:** the animation director changes `idle` and `look` to `talk` while a character speaks. This is a general talking movement, not lip-sync to sounds.
+- **Talking:** the animation director changes `idle` and `look` to `talk` while a character speaks. The mouth follows the sounds (`speech` in the scene file, drawn by `engine/Face.ts`) when the model has face marks; the model kit writes them, generated models have none.
 - **Between clips** the engine blends for a moment.
 - **Props:** `motion` is `none`, `flutter`, `bob` or `spin`.
 

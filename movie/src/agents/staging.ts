@@ -5,6 +5,8 @@ import { frameCount, Movie, SceneConfig, Shot } from '../contracts.ts';
 import type { Cue, EnvironmentDesign, Script } from '../contracts.ts';
 import { inspectGlb } from '../glb.ts';
 import { checkScene, onStage } from '../render.ts';
+import { speechOf } from '../speech.ts';
+import type { Mouth } from '../speech.ts';
 import { inside, refOf } from '../storage.ts';
 import { cues } from '../../../server/src/engines/speech/timing.js';
 import { action, MIN, Ref } from './base.ts';
@@ -80,7 +82,7 @@ export const sceneBuilder: Agent = {
   },
 };
 
-export interface Line { sceneId: string; index: number; speaker: string; text: string; file: string | null; sec: number; /** When each word is spoken, when that is known. */ words?: { text: string; from: number; to: number }[] }
+export interface Line { sceneId: string; index: number; speaker: string; text: string; file: string | null; sec: number; /** When each word is spoken, when that is known. */ words?: { text: string; from: number; to: number }[]; /** How the mouth of a character moves. */ mouth?: Mouth }
 export interface Placed extends Line { at: number }
 const LEAD = 0.35; const GAP = 0.25;
 /** Give each scene the time its voices need. Time is moved between scenes first; the film only gets longer when that is not enough. */
@@ -147,6 +149,7 @@ export const animationDirector: Agent = {
             const speaks = placed.some((l) => l.sceneId === s.sceneId && l.speaker === a.id && l.at < film + shot.end - 0.3 && l.at + l.sec > film + shot.start + 0.3);
             if (speaks && ['idle', 'look'].includes(a.animation)) a.animation = 'talk';
           }
+          const speech = speechOf(s, film, placed); if (speech.length) s.speech = speech;
           film += s.duration;
         }
         const movie = movieOf(ctx, scenes, subtitlesOf(placed));

@@ -12,6 +12,7 @@ import { AGENT_IDS, SceneConfig, Script, sceneFrames, frameCount } from '../src/
 import type { Shot } from '../src/contracts.ts';
 import { inspectGlb } from '../src/glb.ts';
 import { ambience, mixdown, music, RATE, readWav } from '../src/sound.ts';
+import { mouthOf, speechOf } from '../src/speech.ts';
 import { inside, slugOf } from '../src/storage.ts';
 import { tinyGlb } from './helpers.ts';
 
@@ -96,4 +97,13 @@ test('the providers page marks what a film would use now, and never a paid one b
   const on = (comfy: boolean, want: any) => markActive(list(comfy), { image: 'auto', video: 'auto', voice: 'studio', ...want }).filter((x) => x.active).map((x) => `${x.category}/${x.id}`);
   assert.deepEqual(on(false, {}), ['llm/claude', 'image/claude', 'voice/studio']); assert.deepEqual(on(true, {}), ['llm/claude', 'image/comfyui', 'video/comfyui', 'voice/studio']);
   assert.deepEqual(on(false, { image: 'comfyui', video: 'runway', voice: 'none' }), ['llm/claude', 'image/comfyui', 'video/runway'], 'a named one stays, ready or not');
+});
+
+test('mouths come from the sounds, or from the loudness, and only for characters who are in the scene', () => {
+  assert.deepEqual(mouthOf([{ shape: 'rest', from: 0 }, { shape: 'open', from: 0.1 }], new Float32Array(10), 48000), [[0, 'rest'], [0.1, 'open']]);
+  const pcm = new Float32Array(48000); for (let i = 14400; i < 33600; i++) pcm[i] = 0.4 * Math.sin(i / 20); const m = mouthOf(undefined, pcm, 48000);
+  assert.equal(m[0][1], 'rest'); assert.ok(m.some(([t, s]) => s === 'open' && Math.abs(t - 0.3) < 0.07)); assert.equal(m.at(-1)![1], 'rest'); assert.deepEqual(mouthOf(undefined, new Float32Array(48000), 48000), [], 'silence');
+  const l = { sceneId: 'scene-2', speaker: 'rabbit', at: 12.5, sec: 1, mouth: m }; const s = { sceneId: 'scene-2', characters: [{ id: 'rabbit', model: 'x', scale: 1 }] };
+  assert.deepEqual(speechOf(s, 10, [l, { ...l, speaker: 'narrator' }, { ...l, sceneId: 'scene-1' }, { ...l, mouth: undefined }]), [{ id: 'rabbit', at: 2.5, sec: 1, mouth: m }]);
+  const one = structuredClone(film[0]); assert.ok(SceneConfig.parse(one)); assert.equal(SceneConfig.parse(one).speech, undefined, 'older films stay as they are'); assert.equal(SceneConfig.parse({ ...one, speech: [{ id: 'rabbit', at: 0, sec: 1, mouth: [[0, 'open']] }] }).speech!.length, 1);
 });

@@ -7,7 +7,7 @@ Comments and code style like `server/src`: short, no filler. Only touch your own
 ## Blender workers — `movie/workers/blender/*.py`
 Run: `blender -b --factory-startup --python-exit-code 1 --python X.py -- request.json result.json`. The result is always written:
 `{ "ok": bool, "error": str|null, "warnings": [str], ... }`. Z-up in Blender, glTF export converts to Y-up; models stand on the ground at the origin and face +Z in glTF (-Y in Blender).
-- `procedural.py` request `{kind:"character", design: CharacterDesign, out}` → one unrigged mesh in A-pose, standing upright, plus `landmarks` (joint name → [x,y,z] in glTF metres) in the result and in the GLB root extras.
+- `procedural.py` request `{kind:"character", design: CharacterDesign, out}` → one unrigged mesh in A-pose, standing upright, plus `landmarks` (joint name → [x,y,z] in glTF metres), also `mouth`, `mouth_L`, `chin`, `eye_L`, `eye_L_top`, `beak`, `jaw` for the face in the result and in the GLB root extras.
   `{kind:"environment", design: EnvironmentDesign, seed, out}` → play area flat per contracts.ts; foliage must stay out of x -6…6, z -4…4 and out of the camera side z 4…14 near the centre. `{kind:"prop", prop:{id,kind,look}, color, out}`: a butterfly has nodes `wing_L` and `wing_R` pivoted at the body.
 - `process_model.py` request `{input, processed, optimized, targetTriangles, textureSize, height?}` → cleans (loose, doubles, degenerate, normals), UVs if missing, exports both files; reports before/after.
 - `rig.py` request `{input, out, landmarks?, kind:"biped"|"bird"}` → keeps a valid existing skeleton, else builds one and skins it (max 4 influences, all vertices weighted). Reports bones, unweighted vertices.

@@ -5,6 +5,8 @@
 - The mix has voices in front and music below them. Two stems are kept so that the editor can change the music.
 - **Subtitles** come from the lines and are split to two rows.
 
-Not built: lip-sync, dubbing, voice cloning, AI music. Cloning needs the written consent of the speaker before anything is built or run.
+Lip-sync: each character line keeps `mouth`, from the sounds (Word timing installed) or from the loudness.
+
+Not built: dubbing, voice cloning, AI music. Cloning needs the written consent of the speaker before anything is built or run.
 The user's own music is only used when they say they may use it.
 More: [audio-production](../../image-to-3d-video/references/audio-production.md).

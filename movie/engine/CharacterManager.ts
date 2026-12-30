@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SceneConfig, Shot, Vec3 } from '../src/contracts.ts';
 import type { Asset } from './AssetLoader.ts';
 import { AnimationManager, type Layer } from './AnimationManager.ts';
+import { blinkAt, Face, mouthAt } from './Face.ts';
 
 type ActorCue = Shot['actors'][number];
 type PropCue = Shot['props'][number];
@@ -14,7 +15,7 @@ const seed = (s: string) => ([...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) 
 const turn = (from: number, to: number, k: number) => { const d = ((((to - from) % TAU) + TAU * 1.5) % TAU) - Math.PI; return from + d * k; };
 const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 
-interface Actor { id: string; holder: THREE.Group; height: number; anim: AnimationManager }
+interface Actor { id: string; holder: THREE.Group; height: number; anim: AnimationManager; face: Face | null; lines: NonNullable<SceneConfig['speech']> }
 interface Prop { id: string; holder: THREE.Group; wings: { node: THREE.Object3D; base: THREE.Euler; side: number }[]; size: number }
 
 /** Places and poses characters and props for a moment of a shot. */
@@ -32,7 +33,7 @@ export class CharacterManager {
       root.scale.multiplyScalar(c.scale);
       holder.add(root);
       this.group.add(holder);
-      this.actors.set(c.id, { id: c.id, holder, height: Math.max(0.05, size.y * c.scale), anim: new AnimationManager(root, clips) });
+      this.actors.set(c.id, { id: c.id, holder, height: Math.max(0.05, size.y * c.scale), anim: new AnimationManager(root, clips), face: Face.of(root), lines: (scene.speech ?? []).filter((l) => l.id === c.id) });
     });
     scene.props.forEach((p, i) => {
       const { root, size } = assets.props[i];
@@ -126,6 +127,7 @@ export class CharacterManager {
       }
       a.holder.rotation.set(0, yaw, 0);
       a.anim.pose(layers);
+      a.face?.update(mouthAt(a.lines, t), blinkAt(seed(a.id), t));
     }
     for (const p of this.props.values()) {
       const i = this.scene.shots.findLastIndex((s, n) => n <= shotIndex && s.props.some((c) => c.id === p.id));
@@ -148,5 +150,5 @@ export class CharacterManager {
 
   /** The point a camera should treat as this subject's centre: its feet for characters, itself for props. */
   height(id: string) { return this.actors.get(id)?.height ?? this.props.get(id)?.size ?? 1; }
-  dispose() { for (const a of this.actors.values()) a.anim.dispose(); }
+  dispose() { for (const a of this.actors.values()) { a.anim.dispose(); a.face?.dispose(); } }
 }

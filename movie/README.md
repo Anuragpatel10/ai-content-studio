@@ -96,4 +96,4 @@ On 29 December 2026, in WSL2 (RTX 4060 Laptop, 8 GB):
 
 Not verified: ComfyUI (pictures and video), Runway, Gemini, Hunyuan3D and TRELLIS were tested only against fake servers. Windows without WSL was not tested.
 
-Known limits: no blinking or lip-sync, no depth of field or motion blur, no fade at the end, and no cloud storage. The quality checks cannot judge how a film looks.
+Known limits: mouths move and eyes blink only on characters from the built-in kit, no facial expressions, no depth of field or motion blur, no fade at the end, and no cloud storage. The quality checks cannot judge how a film looks.

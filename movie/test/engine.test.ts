@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { TimelineManager } from '../engine/TimelineManager.ts';
 import { CameraManager } from '../engine/CameraManager.ts';
 import { CharacterManager } from '../engine/CharacterManager.ts';
+import { blinkAt, Face, mouthAt, MOUTHS } from '../engine/Face.ts';
+import { SHAPES } from '../../server/src/engines/speech/sounds.js';
 import { LOOKS } from '../engine/LightingManager.ts';
 import type { Asset } from '../engine/AssetLoader.ts';
 import { LIGHTS, SceneConfig, type Movie, type Shot } from '../src/contracts.ts';
@@ -85,3 +87,30 @@ test('characters walk at a steady pace, face where they go and take steps by dis
 });
 
 test('there is a look for every kind of light', () => { for (const l of LIGHTS) assert.ok(LOOKS[l], l); });
+
+test('mouths follow the line, close between lines and give the same answer in any order', () => {
+  assert.deepEqual(Object.keys(MOUTHS).sort(), [...SHAPES].sort(), 'every shape of the sound analysis can be drawn');
+  const lines = [{ id: 'hero', at: 1, sec: 1, mouth: [[0, 'rest'], [0.2, 'open'], [0.6, 'closed'], [0.8, 'pucker']] }] as NonNullable<SceneConfig['speech']>;
+  near(mouthAt(lines, 0.5).open, 0); near(mouthAt(lines, 1.4).open, 1); near(mouthAt(lines, 1.67).open, 0); assert.ok(mouthAt(lines, 1.88).wide < 0.5); near(mouthAt(lines, 2.5).open, 0);
+  const times = Array.from({ length: 120 }, (_, i) => i / 48); const read = () => times.map((t) => mouthAt(lines, t).open); const a = read(); assert.deepEqual([...times].reverse().map((t) => mouthAt(lines, t).open).reverse(), a);
+  assert.ok(a.every((x, i) => !i || Math.abs(x - a[i - 1]) < 0.45), 'it moves instead of jumping');
+  const b = Array.from({ length: 24 * 60 }, (_, i) => blinkAt(0.3, i / 24)); const shut = b.filter((x, i) => x > 0 && !b[i - 1]).length; assert.ok(shut >= 12 && shut <= 20, `${shut} blinks in a minute`); assert.equal(Math.max(...b), 1);
+});
+
+test('a face is drawn on the head where the maker says it is, and a model without marks is left alone', () => {
+  const model = (marks: object | null) => {
+    const root = new THREE.Group(); const head = new THREE.Bone(); head.name = 'head'; head.position.set(0, 1, 0); const jaw = new THREE.Bone(); jaw.name = 'jaw'; jaw.position.set(0, 0, 0.1); head.add(jaw);
+    const g = new THREE.BoxGeometry(0.4, 0.4, 0.4); g.translate(0, 1.2, 0); const n = g.attributes.position.count;
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4), 4)); const w = new Float32Array(n * 4); for (let i = 0; i < n; i++) w[i * 4] = 1; g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+    const mesh = new THREE.SkinnedMesh(g); root.add(mesh, head); root.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton([head, jaw])); if (marks) root.userData.landmarks = JSON.stringify(marks);
+    return { root, head, jaw };
+  };
+  assert.equal(Face.of(model(null).root), null); assert.equal(Face.of(model({ hips: [0, 0, 0] }).root), null);
+  const { root, head, jaw } = model({ mouth: [0, 1.1, 0.2], mouth_L: [0.05, 1.105, 0.2], eye_L: [0.08, 1.25, 0.18], eye_L_top: [0.08, 1.3, 0.18], jaw: [0, 1, 0.1], jaw_tip: [0, 1, 0.3] });
+  const face = Face.of(root)!; const parts = () => { const l: THREE.Mesh[] = []; head.traverse((o) => { if ((o as THREE.Mesh).isMesh) l.push(o as THREE.Mesh); }); return l; }; assert.equal(parts().length, 2);
+  face.update(MOUTHS.rest, 0); assert.ok(parts().every((m) => !m.visible));
+  face.update(MOUTHS.open, 1); face.update(MOUTHS.open, 1); assert.ok(parts().every((m) => m.visible)); near(2 * Math.acos(jaw.quaternion.w), 0.5, 1e-6);
+  root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(parts()[0]); near(box.min.x, -0.0475, 1e-3); assert.ok(box.min.z > 0.2 && box.max.z < 0.21, 'on the surface'); assert.ok(box.max.y < 1.12 && box.min.y > 1.02);
+  head.position.x = 2; root.updateMatrixWorld(true); near(new THREE.Box3().setFromObject(parts()[0]).getCenter(new THREE.Vector3()).x, 2, 1e-3);
+  face.update(MOUTHS.rest, 0); near(jaw.quaternion.w, 1); face.dispose(); assert.equal(parts().length, 0);
+});

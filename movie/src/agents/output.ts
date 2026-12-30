@@ -5,7 +5,7 @@ import { briefOf } from '../brief.ts';
 import type { Brief } from '../brief.ts';
 import { castBrief } from '../cast.ts';
 import { factText, wrongOnes } from '../facts.ts';
-import { frameCount, movieDuration, sceneFrames, CLIPS } from '../contracts.ts';
+import { frameCount, movieDuration, sceneFrames, CLIPS, Speech } from '../contracts.ts';
 import type { CharacterDesign, Movie, Script } from '../contracts.ts';
 import { RenderJob } from '../db.ts';
 import { onScreen } from '../cinematography.ts';
@@ -15,8 +15,9 @@ import { ffmpeg, probe } from '../ffmpeg.ts';
 import { inspectGlb } from '../glb.ts';
 import { voiceProvider } from '../providers/voice.ts';
 import { checkMotionScene, encode, frameName, isMotion, missingFrames, onStage, renderScene, srt } from '../render.ts';
-import { ambience, EFFECTS, mixdown, music, readWav, rng, whoosh } from '../sound.ts';
+import { ambience, EFFECTS, mixdown, music, RATE, readWav, rng, whoosh } from '../sound.ts';
 import type { Layer } from '../sound.ts';
+import { mouthOf } from '../speech.ts';
 import { inside, refOf } from '../storage.ts';
 import { action, MIN, Ref } from './base.ts';
 import type { Agent, Context, Problem } from './base.ts';
@@ -24,7 +25,7 @@ import type { Line, Placed } from './staging.ts';
 import { used } from '../trace.ts';
 
 const Nothing = z.object({}).passthrough();
-const LineOut = z.object({ sceneId: z.string(), index: z.number(), speaker: z.string(), text: z.string(), file: z.string().nullable(), sec: z.number(), words: z.array(z.object({ text: z.string(), from: z.number(), to: z.number() })).optional() });
+const LineOut = z.object({ sceneId: z.string(), index: z.number(), speaker: z.string(), text: z.string(), file: z.string().nullable(), sec: z.number(), words: z.array(z.object({ text: z.string(), from: z.number(), to: z.number() })).optional(), mouth: Speech.shape.mouth.optional() });
 /** The voices of the brief. Without one the narrator is Asha, and characters get the other voices in turn. */
 export const castVoices = (s: Pick<Script, 'cast'>, b: Brief | null = null) => Object.fromEntries([['narrator', b?.narrator ?? 'Asha'], ...s.cast.map((c, i) => [c.id, b?.characters.find((x) => x.id === c.id)?.voice ?? ['Neel', 'Mohan', 'Asha'][i % 3]])]) as Record<string, string>;
 
@@ -49,10 +50,10 @@ export const audio: Agent = {
           used(p.name);
           const by = await p.speak({ text: l.text, voice: who[l.speaker], speaker, character: cast?.characters.find((c) => c.id === l.speaker)?.record, to, signal: ctx.signal });
           if (by && !by.known && !strangers.has(speaker)) { strangers.add(speaker); ctx.log(`${speaker} has no voice in the AI Voice Studio yet, so the narrator speaks these lines`, 'warn'); }
-          const { sec } = await readWav(to);
+          const { sec, pcm } = await readWav(to);
           const timed = await timing(to, l.text, { rules: by?.rules ?? [], signal: ctx.signal }); if (timed.by === 'sound') found++;
           const a = await ctx.save({ kind: 'audio', name: `${l.sceneId}-line-${l.index + 1}`, folder: 'audio', ext: 'wav', from: to, provider: p.id, label: p.label, meta: { role: 'voice', speaker: l.speaker, voice: by?.voice ?? who[l.speaker], text: l.text, sec } });
-          lines.push({ sceneId: l.sceneId, index: l.index, speaker: l.speaker, text: l.text, file: a.file, sec, ...(timed.by === 'sound' ? { words: timed.words } : {}) });
+          lines.push({ sceneId: l.sceneId, index: l.index, speaker: l.speaker, text: l.text, file: a.file, sec, ...(timed.by === 'sound' ? { words: timed.words } : {}), ...(l.speaker !== 'narrator' ? { mouth: mouthOf(timed.mouth, pcm, RATE) } : {}) });
         }
         if (found) ctx.log(`Found when each word is spoken in ${found} of ${all.length} lines, for the subtitles`);
         return { lines, provider: p.id };

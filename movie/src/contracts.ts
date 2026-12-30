@@ -3,6 +3,7 @@
  * This file runs in Node and in the browser: import only zod here.
  */
 import { z } from 'zod';
+import { SHAPES } from '../../server/src/engines/speech/sounds.js';
 
 // --- Tasks ------------------------------------------------------------------------------------------------------
 export const TASK_STATUS = ['pending', 'queued', 'running', 'waiting_for_approval', 'completed', 'failed', 'cancelled'] as const;
@@ -120,6 +121,10 @@ export const Shot = z.object({
 });
 export type Shot = z.infer<typeof Shot>;
 
+/** A line that a character speaks. `at` is seconds from the start of its scene; `mouth` says which shape begins when, in seconds from `at`. */
+export const Speech = z.object({ id, at: z.number().min(0), sec: z.number().positive(), mouth: z.array(z.tuple([z.number(), z.enum(SHAPES as [string, ...string[]])])) });
+export type Speech = z.infer<typeof Speech>;
+
 /** Model paths are relative to the project folder, for example "models/optimized/rabbit.v1.glb". */
 export const SceneConfig = z.object({
   sceneId: id, title: z.string(), duration: z.number().positive(),
@@ -128,6 +133,8 @@ export const SceneConfig = z.object({
   props: z.array(z.object({ id, model: z.string(), scale: z.number().positive() })),
   lighting: z.object({ type: z.enum(LIGHTS), shadows: z.boolean() }),
   shots: z.array(Shot).min(1),
+  /** Missing in films made before mouths could move. */
+  speech: z.array(Speech).optional(),
 }).superRefine((s, ctx) => {
   let at = 0;
   const known = new Set([...s.characters, ...s.props].map((x) => x.id));
