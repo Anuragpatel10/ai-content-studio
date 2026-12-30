@@ -10,11 +10,12 @@ import { AGENTS } from './agents/index.ts';
 import type { Context, Problem, TaskSpec } from './agents/base.ts';
 import { LANES } from './contracts.ts';
 import type { AgentId, Gate, Lane, TaskMessage } from './contracts.ts';
-import { AgentRecord, Approval, ARTIFACTS, artifactStores, Log, Memory, prepareDb, Project, RenderJob, Repair, Task } from './db.ts';
-import type { ApprovalDoc, ArtifactKind, PaidJob, ProjectDoc, TaskDoc } from './db.ts';
+import { AgentRecord, Approval, ARTIFACTS, artifactStores, Log, Memory, prepareDb, Project, RenderJob, Repair, Task, TaskRun } from './db.ts';
+import type { ApprovalDoc, ArtifactKind, PaidJob, ProjectDoc, RunDoc, TaskDoc } from './db.ts';
 import { FatalError, Lost, MovieError, messageOf } from './errors.ts';
 import { DEFAULT_LIMITS, Limits } from './media.ts';
 import type { Autonomy, Mode } from './media.ts';
+import { newTrace, traced } from './trace.ts';
 import { learnTool, recallText, remember } from './memory.ts';
 import { createQueue } from './queue.ts';
 import type { TaskQueue } from './queue.ts';
@@ -66,6 +67,8 @@ export class Orchestrator {
     await Task.updateMany({ status: 'queued' }, { status: 'pending' });
     const busy = await Task.distinct('taskId', { status: 'running' });
     await RenderJob.updateMany({ status: 'running', taskId: { $nin: busy } }, { status: 'cancelled' });
+    const alive = await Task.distinct('runId', { status: 'running' });
+    await TaskRun.updateMany({ status: 'running', runId: { $nin: alive }, startedAt: { $lt: new Date(Date.now() - LEASE) } }, STOPPED); // a younger one may belong to another worker
     await this.reopen();
     if (lanes.length) await this.queue.consume(lanes, (m) => this.work(m));
     this.timer = setInterval(() => { this.pump().catch((e) => console.error('[movie]', messageOf(e))); }, TICK);
@@ -152,7 +155,7 @@ export class Orchestrator {
     const p = await this.get(id);
     for (const t of await Task.find({ project: p._id }).lean<TaskDoc[]>()) this.running.get(t.taskId)?.stop.abort(new Lost('deleted'));
     await Project.deleteOne({ _id: p._id });
-    for (const M of [Task, Approval, Log, RenderJob, Repair, Memory, ...artifactStores()] as any[]) await M.deleteMany({ project: p._id });
+    for (const M of [Task, TaskRun, Approval, Log, RenderJob, Repair, Memory, ...artifactStores()] as any[]) await M.deleteMany({ project: p._id });
   }
 
   // --- Tasks ----------------------------------------------------------------------------------------------------
@@ -192,6 +195,7 @@ export class Orchestrator {
     for (const t of await Task.find({ status: 'running', beatAt: { $lt: new Date(now.getTime() - LEASE) } }).lean<TaskDoc[]>()) {
       if (this.running.get(t.taskId)?.runId === t.runId) continue; // ours, and alive: this process was only asleep or busy
       const back = await Task.updateOne({ _id: t._id, runId: t.runId, status: 'running' }, { status: 'pending', runId: null, note: 'Its worker stopped; starting again', $push: { history: { at: now, status: 'recovered' } } });
+      await TaskRun.updateMany({ runId: t.runId!, status: 'running' }, STOPPED).catch(() => {});
       if (back.modifiedCount) await Log.create({ project: t.project, level: 'warn', agentId: t.agentId, taskId: t.taskId, message: 'The worker stopped responding. The task goes back in line.' });
     }
     await Task.updateMany({ status: 'queued', queuedAt: { $lt: new Date(now.getTime() - LOST) } }, { status: 'pending' });
@@ -270,9 +274,12 @@ export class Orchestrator {
     const act = agent.actions[task.action];
     const stop = new AbortController();
     this.running.set(task.taskId, { runId, stop });
+    const trace = newTrace(); let ended: Pick<RunDoc, 'status' | 'error'> = { status: 'done', error: '' };
+    const record = await this.openRun(task, runId, started);
     let state = { progress: 0, note: '' };
     const beat = setInterval(async () => {
       const r = await Task.updateOne(mine, { beatAt: new Date(), ...state }).catch(() => null);
+      record({ ...trace, ms: Date.now() - started.getTime() });
       if (!r || r.matchedCount || stop.signal.aborted) return;
       // Cancelled from another process, or given to another worker while this one did not answer. That worker follows the same paid job, so it must live on.
       const now = await Task.findOne({ taskId: task.taskId }).select('status paid').lean<TaskDoc>().catch(() => undefined); // null: the film was removed
@@ -280,7 +287,7 @@ export class Orchestrator {
     }, BEAT);
     const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(act.timeoutMs)]);
     const log = (message: string, level: 'info' | 'warn' | 'error' = 'info', event = '') => this.log(project, level, task.agentId, task.taskId, message, event);
-    const spawned: TaskSpec[] = [];
+    const spawned: TaskSpec[] = []; const tooLong = `It took longer than ${Math.round(act.timeoutMs / 60000)} minutes`;
     try {
       const outputs = new Map((await Task.find({ taskId: { $in: task.dependencies } }).lean<TaskDoc[]>()).map((t) => [t.key, t.output]));
       const ctx: Context = {
@@ -289,7 +296,7 @@ export class Orchestrator {
         deps: (prefix) => [...outputs].filter(([k]) => k.startsWith(prefix)).map(([, o]) => o),
         progress: (p, note) => { state = { progress: Math.max(0, Math.min(1, p)), note: note ?? state.note }; },
         save: async (r) => { signal.throwIfAborted(); const a = await saveArtifact(project, task, r); log(`Saved ${a.name} v${a.version} (${a.label})`, 'info', 'asset.created'); return a; },
-        cost: async (c) => { await Project.updateOne({ _id: project._id }, { $inc: { 'cost.usd': c.usd ?? 0, 'cost.credits': c.credits ?? 0, 'cost.calls': c.calls ?? 0 } }); },
+        cost: async (c) => { await Project.updateOne({ _id: project._id }, { $inc: { 'cost.usd': c.usd ?? 0, 'cost.credits': c.credits ?? 0, 'cost.calls': c.calls ?? 0 } }); record({}, c); },
         spawn: (list) => { spawned.push(...list); },
         paid: {
           now: task.paid ?? null,
@@ -304,7 +311,7 @@ export class Orchestrator {
       log(`${task.title}${task.attempts > 1 ? ` (attempt ${task.attempts} of ${task.maxAttempts})` : ''}`, 'info', 'task.started');
       let output: any = planned?.output;
       if (!planned) {
-        const raw = await race(act.run(input.data, ctx), signal);
+        const raw = await race(traced(trace, () => act.run(input.data, ctx)), signal);
         const parsed = act.output.safeParse(raw);
         if (!parsed.success) throw new Error(`The result is not valid: ${issues(parsed.error)}`);
         output = parsed.data;
@@ -322,15 +329,35 @@ export class Orchestrator {
       await this.finish(project, task, runId, output, Date.now() - started.getTime());
     } catch (e) {
       const why = stop.signal.aborted ? stop.signal.reason : e;
+      ended = why instanceof Lost ? { status: why.resumes ? 'interrupted' : 'cancelled', error: '' } : { status: 'failed', error: signal.aborted && !stop.signal.aborted ? tooLong : messageOf(e) };
       if (why instanceof Lost) { // not a failure: go back in line, unless someone cancelled it
         await Task.updateOne(mine, { status: 'pending', runId: null, note: 'Interrupted; it will continue', $inc: { attempts: -1 } }).catch(() => {});
-      } else await this.fail(project, task, runId, signal.aborted ? new Error(`It took longer than ${Math.round(act.timeoutMs / 60000)} minutes`) : e, Date.now() - started.getTime());
+      } else await this.fail(project, task, runId, signal.aborted ? new Error(tooLong) : e, Date.now() - started.getTime());
     } finally {
       clearInterval(beat);
+      record({ ...trace, ...ended, finishedAt: new Date(), ms: Date.now() - started.getTime() });
       if (this.running.get(task.taskId)?.runId === runId) this.running.delete(task.taskId);
       await fsp.rm(tmp, { recursive: true, force: true }).catch(() => {});
     }
     this.pump().catch((e) => console.error('[movie]', messageOf(e)));
+  }
+  /**
+   * Begin the record of one run. The function it returns adds to the record and never throws or waits: a production does not depend on it.
+   * Costs are added one by one, because a stopped provider may still report one after the run has ended.
+   */
+  private async openRun(t: TaskDoc, runId: string, startedAt: Date) {
+    const quiet = (e: unknown) => { console.error('[movie] run', messageOf(e)); return null; };
+    const doc = await (async () => {
+      await TaskRun.updateMany({ taskId: t.taskId, status: 'running' }, STOPPED); // from a worker that died
+      const before = await Task.find({ taskId: { $in: [...t.dependencies, ...(t.spawnedBy ? [t.spawnedBy] : [])] } }).select('history').lean<TaskDoc[]>();
+      return TaskRun.create({ project: t.project, taskId: t.taskId, runId, agentId: t.agentId, action: t.action, lane: t.lane, worker: this.worker, attempt: t.attempts, startedAt, waitMs: Math.max(0, startedAt.getTime() - couldStart(t, before)) });
+    })().catch(quiet);
+    let last: Promise<unknown> = Promise.resolve(); // in order: a late sign of life must not follow the end
+    return (patch: Partial<RunDoc>, cost?: { usd?: number; credits?: number; calls?: number }) => {
+      if (!doc) return;
+      const change = cost ? { $inc: { 'cost.usd': cost.usd ?? 0, 'cost.credits': cost.credits ?? 0, 'cost.calls': cost.calls ?? 0 } } : { $set: structuredClone(patch) };
+      last = last.then(() => TaskRun.updateOne({ _id: doc._id, ...(cost ? {} : { status: 'running' }) }, change)).catch(quiet);
+    };
   }
   /**
    * Repair what a review found: do the causing task again with a note, then everything built on it, then the review.
@@ -515,6 +542,14 @@ export class Orchestrator {
   }
 }
 
+/** Its time is what the last sign of life said. */
+const STOPPED = { status: 'interrupted', error: 'The worker stopped responding' } as const;
+/** When nothing but a free place in line was missing: its own last change, the end of what it needs, and the pause after a failure. */
+function couldStart(t: TaskDoc, before: TaskDoc[]) {
+  const own = t.history.findLast((h) => !['queued', 'running'].includes(h.status));
+  if (own?.status === 'cancelled') return t.queuedAt?.getTime() ?? Date.now(); // the time it was cancelled is not waiting
+  return Math.max(+t.createdAt, own ? +own.at : 0, t.notBefore ? +t.notBefore : 0, ...before.map((b) => +(b.history.at(-1)?.at ?? 0)));
+}
 const RESET = { status: 'pending', attempts: 0, error: '', notBefore: null, runId: null, progress: 0, note: '' } as const;
 /** A task and all tasks that used its result, directly or not. */
 function usersOf(tasks: TaskDoc[], taskId: string) {

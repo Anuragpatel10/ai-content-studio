@@ -13,6 +13,7 @@ import { action, MIN, Ref } from './base.ts';
 import type { Agent, Context } from './base.ts';
 import { origin, thinkOr } from './story.ts';
 import { slidePicture } from './universal.ts';
+import { used } from '../trace.ts';
 
 const Which = z.object({ id: z.string() }).passthrough();
 export const seedOf = (s: string) => [...s].reduce((a, c) => (Math.imul(a, 31) + c.codePointAt(0)!) >>> 0, 7) % 2 ** 31;
@@ -103,6 +104,7 @@ export async function draw(ctx: Context, r: { id: string; folder: string; prompt
   const p = await imageProvider(); const s = await p.status();
   if (!s.ready) throw new FatalError(`${p.name} is not ready: ${s.note}`);
   if (p.procedural) ctx.log('No image model is available, so colour cards stand in for the pictures.', 'warn');
+  if (p.id !== 'claude') used(p.name); // the drawing notes which AI drew it
   const out = await p.generate({ subject: r.id, prompt: r.prompt, negative: r.negative, views: r.views, width: r.width, height: r.height, seed: seedOf(`${r.id}${ctx.task.history.length}`), colors: r.colors, feedback: ctx.feedback }, { signal: ctx.signal, progress: ctx.progress, log: ctx.log, cost: ctx.cost });
   const images = [];
   for (const g of out) images.push({ view: g.view, ref: refOf(await ctx.save({ kind: 'image', name: `${r.id}-${g.view}${g.variation > 1 ? `-${g.variation}` : ''}`, folder: r.folder, ext: 'png', bytes: g.png, provider: p.id, procedural: p.procedural, label: p.label, meta: { ...g.meta, view: g.view, subject: r.id, role: r.role } })) });

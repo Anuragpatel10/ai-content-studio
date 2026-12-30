@@ -2,12 +2,38 @@ import { Fragment, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Table2, Workflow } from 'lucide-react';
-import { api, useAct } from '../../api.js';
+import { api, useAct, useGet, when } from '../../api.js';
 import { Btn, Confirm, Empty, Select, toast } from '../../ui.jsx';
-import { Json, STAGES, State, namer, nice, span, stagesFor } from './shared.jsx';
+import { Json, STAGES, State, cost, namer, nice, span, stagesFor } from './shared.jsx';
 import Graph from './Graph.jsx';
 
 const FILTERS = [['', 'All tasks'], ['active', 'Working or queued'], ['waiting_for_approval', 'Needs approval'], ['failed', 'Failed'], ['completed', 'Done'], ['pending', 'Waiting']];
+
+/** Every time this task ran: how long it waited and worked, what it used and how it ended. */
+function Runs({ film, t }) {
+  const { data, error } = useGet(`/movies/${film}/tasks/${t.taskId}/runs`, { refetchInterval: ['running', 'queued', 'pending'].includes(t.status) ? 3000 : false });
+  const runs = data?.runs;
+  if (error) return <p className="err sm">{error.message}</p>;
+  if (!runs) return <p className="muted sm">Loading the runs…</p>;
+  if (!runs.length) return <p className="sm"><b>Runs</b> <span className="muted">{t.startedAt ? 'It ran before the studio kept this record.' : 'None yet'}</span></p>;
+  const spent = (c) => [(c?.usd > 0 || c?.credits > 0) && cost(c), c?.calls > 0 && `${c.calls} AI ${c.calls === 1 ? 'call' : 'calls'}`].filter(Boolean).join(', ') || '–';
+  return (
+    <div className="runs"><table>
+      <caption className="sr">Runs of {t.title}, newest first</caption>
+      <thead><tr><th>Started</th><th>Result</th><th title="From the moment nothing but a free place was missing. A pause of the film counts too.">Wait</th><th>Duration</th><th>Made with</th><th title="The most memory in use on the graphics card during this run, by all programs together">Peak video memory</th><th>Cost</th></tr></thead>
+      <tbody>{runs.map((r) => (
+        <tr key={r._id}>
+          <td data-l="Started">{when(r.startedAt, true)}{r.attempt > 1 && <small className="muted"> try {r.attempt}</small>}</td>
+          <td data-l="Result"><State s={r.status} />{r.error && <p className="err sm">{r.error}</p>}</td>
+          <td data-l="Wait" className="mono" style={{ whiteSpace: 'nowrap' }}>{span(r.waitMs)}</td>
+          <td data-l="Duration" className="mono">{span(r.ms)}{r.gpuWaitMs >= 1000 && <small className="muted"> ({span(r.gpuWaitMs)} of it waiting for the graphics card)</small>}</td>
+          <td data-l="Made with">{r.providers.join(', ') || '–'}</td>
+          <td data-l="Video memory" className="mono">{r.vram ? `${r.vram.peakGb} of ${r.vram.totalGb} GB` : '–'}</td>
+          <td data-l="Cost">{spent(r.cost)}</td>
+        </tr>))}</tbody>
+    </table></div>
+  );
+}
 
 export default function Tasks({ d, p }) {
   const [act, busy] = useAct();
@@ -76,6 +102,7 @@ export default function Tasks({ d, p }) {
                     {on && <tr className="t-more"><td colSpan={5}><div className="stack tight">
                       {t.dependencies?.length > 0 && <p className="sm"><b>Needs</b> <span className="muted">{t.dependencies.map((x) => names[x] ?? x).join(', ')}</span></p>}
                       <p className="sm"><b>Files it made</b> {files.length ? files.map((x, i) => <Fragment key={x._id}>{i > 0 && ', '}<a className="lnk" href={x.url} target="_blank" rel="noreferrer">{name(x)}{x.version > 1 && ` v${x.version}`}</a></Fragment>) : <span className="muted">None</span>}</p>
+                      <Runs film={p._id} t={t} />
                       <details className="sm"><summary>Technical details</summary><div className="split collapse"><div><h3>Input</h3><Json value={t.input ?? {}} /></div><div><h3>Output</h3>{t.output == null ? <p className="muted sm">No output yet.</p> : <Json value={t.output} />}</div></div></details>
                     </div></td></tr>}
                   </Fragment>

@@ -432,6 +432,7 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .t-acts { text-align: right; } .t-acts .btn { min-height: 30px; }
 .t-more td { background: var(--field); border-top: 0; }
 .t-more .json { background: var(--card); }
+.runs { overflow-x: auto; } .runs table { width: 100%; border-collapse: collapse; font-size: 12px; } .tasks .runs th { padding: 4px 10px 4px 0; } .tasks .runs td { padding: 5px 10px 5px 0; background: none; border-top: 1px solid var(--line); }
 .log { font-size: 12px; } .log li { display: grid; grid-template-columns: 66px 150px minmax(0, 1fr); gap: 10px; padding: 4px 0; overflow-wrap: anywhere; }
 .log time, .log-who { color: var(--muted); }
 .log [data-l='warn'] { color: var(--warn); } .log [data-l='error'] { color: var(--bad); }
@@ -444,7 +445,7 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
   .pipe .bar { grid-column: 1 / -1; width: 100%; }
   .tasks thead { display: none; } .tasks, .tasks tbody, .tasks tr, .tasks td { display: block; }
   .tasks tr { padding: 10px 12px; border-top: 1px solid var(--line); } .tasks td { border: 0; padding: 3px 0; }
-  .tasks td[data-l]::before { content: attr(data-l); display: inline-block; width: 82px; color: var(--muted); font-size: 12px; }
+  .tasks td[data-l]::before { content: attr(data-l); display: inline-block; min-width: 82px; padding-right: 8px; color: var(--muted); font-size: 12px; }
   .t-acts { text-align: left; } .t-acts .btn { min-height: 44px; margin-top: 5px; } .t-acts:empty { display: none !important; }
   .t-name button { min-height: 40px; }
   .log li { grid-template-columns: 62px minmax(0, 1fr); gap: 2px 8px; } .log li > :last-child { grid-column: 1 / -1; }

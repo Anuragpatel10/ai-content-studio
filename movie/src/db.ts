@@ -59,6 +59,19 @@ task.index({ project: 1, status: 1 });
 task.index({ status: 1, lane: 1, priority: -1, createdAt: 1 });
 export const Task = make<TaskDoc>('MovieTask', 'movie_agent_tasks', task);
 
+/** One run of a task: how long it waited and worked, what it used and how it ended. For people to read; nothing in a production depends on it. */
+export const RUN_STATUS = ['running', 'done', 'failed', 'interrupted', 'cancelled'] as const;
+export interface RunDoc {
+  _id: Id; project: Id; taskId: string; runId: string; agentId: AgentId; action: string; lane: Lane; worker: string; attempt: number; status: (typeof RUN_STATUS)[number]; error: string;
+  /** From the moment it could start. */ waitMs: number; startedAt: Date; finishedAt: Date | null; ms: number; providers: string[]; /** Part of `ms`. */ gpuWaitMs: number;
+  /** Null: this run did not use the graphics card through the lock, or it could not be measured. */ vram: { peakGb: number; totalGb: number } | null; cost: { usd: number; credits: number; calls: number };
+}
+export const TaskRun = make<RunDoc>('MovieTaskRun', 'movie_task_runs', new Schema({
+  project, taskId: { type: String, required: true }, runId: { type: String, required: true, index: true }, agentId: String, action: String, lane: String, worker: String, attempt: Number, status: { type: String, enum: RUN_STATUS, default: 'running' }, error: { type: String, default: '' },
+  waitMs: { type: Number, default: 0 }, startedAt: Date, finishedAt: { type: Date, default: null }, ms: { type: Number, default: 0 }, providers: { type: [String], default: [] }, gpuWaitMs: { type: Number, default: 0 },
+  vram: { type: new Schema({ peakGb: Number, totalGb: Number }, { _id: false }), default: null }, cost: { usd: { type: Number, default: 0 }, credits: { type: Number, default: 0 }, calls: { type: Number, default: 0 } },
+}).index({ taskId: 1, startedAt: -1 }));
+
 export interface AgentDoc { _id: string; name: string; responsibilities: string[]; tools: string[]; actions: string[]; done: number; failed: number; totalMs: number }
 export const AgentRecord = make<AgentDoc>('MovieAgent', 'movie_agents', new Schema({
   _id: { type: String, enum: AGENT_IDS }, name: String, responsibilities: [String], tools: [String], actions: [String],
@@ -135,7 +148,7 @@ export const LibraryItem = make<LibraryDoc>('MovieLibraryItem', 'movie_library',
 export interface LockDoc { _id: string; owner: string; until: Date; note: string }
 export const Lock = make<LockDoc>('MovieLock', 'movie_locks', new Schema({ _id: String, owner: String, until: Date, note: String }));
 
-const models = () => [Project, Task, AgentRecord, RenderJob, Approval, Log, Lock, Repair, Memory, LibraryItem, ...artifactStores()] as mongoose.Model<any>[];
+const models = () => [Project, Task, TaskRun, AgentRecord, RenderJob, Approval, Log, Lock, Repair, Memory, LibraryItem, ...artifactStores()] as mongoose.Model<any>[];
 /** Build the unique indexes before any work starts: versions and task ids depend on them. */
 export const prepareDb = () => Promise.all(models().map((m) => m.init()));
 export const newId = () => new Types.ObjectId();

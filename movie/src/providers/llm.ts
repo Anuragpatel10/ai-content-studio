@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { ask, madeBy, signAs, writerStatus } from '../../../server/src/engines/ai.js';
 import { config } from '../config.ts';
+import { used } from '../trace.ts';
 
 /** The chosen AI cannot be used on this computer now. Agents then use their built-in rules, and say so. */
 export class NoLlm extends Error {}
@@ -25,7 +26,8 @@ export async function think<T extends z.ZodType>(r: { task?: Task; system: strin
   const { $schema, ...schema } = plainArrays(z.toJSONSchema(r.schema, { io: 'input' })) as Record<string, unknown>;
   let prompt = r.prompt;
   for (let turn = 1; ; turn++) {
-    const raw = await ask({ task: r.task, system: r.system, prompt, schema, effort: r.effort ?? 'medium', timeoutMs: r.timeoutMs ?? 8 * 60_000, signal: r.signal });
+    const raw = await ask({ task: r.task, system: r.system, prompt, schema, effort: r.effort ?? 'medium', timeoutMs: r.timeoutMs ?? 8 * 60_000, signal: r.signal }).catch((e) => { used(state.note); throw e; });
+    used(madeBy(raw)?.name ?? state.note);
     const out = r.schema.safeParse(raw);
     const problems = out.success ? r.check?.(out.data) ?? [] : out.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
     if (out.success && !problems.length) return signAs(out.data, madeBy(raw)) as z.output<T>;

@@ -8,6 +8,7 @@ import { FatalError, sleep } from '../errors.ts';
 import { inspectGlb } from '../glb.ts';
 import type { GlbReport } from '../glb.ts';
 import { withGpu } from '../gpu.ts';
+import { used } from '../trace.ts';
 import { call, reachable } from './http.ts';
 import type { Hooks } from './image.ts';
 
@@ -129,6 +130,7 @@ export async function modelProvider(): Promise<ImageTo3DProvider> {
 }
 /** Run one job from start to a checked file. */
 export async function makeModel(p: ImageTo3DProvider, r: ModelRequest, to: string, hooks: Hooks, { pollMs = p.pollMs ?? 2000 } = {}) {
+  used(p.name);
   const run = async (signal = hooks.signal) => {
     const h = { ...hooks, signal };
     const many = p.multiView && Object.keys(r.views ?? {}).length > 1;

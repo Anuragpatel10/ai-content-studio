@@ -31,8 +31,9 @@ test('a film goes from brief to finished through the API', async () => {
   const task = done.tasks.find((t: any) => t.title === 'Write').taskId; assert.equal((await api(`/${id}/tasks/${task}/retry`, 'POST', {})).status, 409);
   const { logs } = (await api(`/${id}/logs`)).body; assert.ok(logs.length > 3); assert.equal((await api(`/${id}/logs?after=${logs.at(-1)._id}`)).body.logs.length, 0);
   const agents = (await api('/agents')).body; assert.equal(agents.agents.length, 21); assert.ok(agents.providers.length > 8);
+  const { runs } = (await api(`/${id}/tasks/${task}/runs`)).body; assert.deepEqual(runs.map((x: any) => [x.attempt, x.status, x.error]), [[1, 'done', '']]); assert.ok(runs[0].waitMs >= 0 && runs[0].ms >= 0); assert.equal((await api(`/${id}/tasks/nothing/runs`)).status, 404);
   // Another film cannot be reached through this one.
-  const other = (await api('/', 'POST', { prompt: 'Another' })).body._id; assert.equal((await api(`/${other}/tasks/${task}/retry`, 'POST', { force: true })).status, 404);
+  const other = (await api('/', 'POST', { prompt: 'Another' })).body._id; assert.equal((await api(`/${other}/tasks/${task}/retry`, 'POST', { force: true })).status, 404); assert.equal((await api(`/${other}/tasks/${task}/runs`)).status, 404);
   assert.equal((await api(`/${id}`, 'DELETE')).status, 200); assert.equal((await api(`/${id}`)).status, 404); assert.ok(fs.existsSync(path.join(process.env.MOVIE_PROJECTS_DIR!, 'my-film')), 'files stay');
 });
 test('bad requests are refused with a reason', async () => {

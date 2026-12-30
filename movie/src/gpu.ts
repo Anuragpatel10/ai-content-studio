@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { config } from './config.ts';
 import { Lock } from './db.ts';
 import { FatalError, GpuLost, sleep } from './errors.ts';
+import { sawVram, tracing, waitedForGpu } from './trace.ts';
 
 const run = promisify(execFile);
 export interface Gpu { name: string; totalGb: number; freeGb: number }
@@ -30,7 +31,7 @@ export const usedHere = (model: string) => here?.uses === model;
 export interface GpuRequest { /** A function is asked again on every look: a model that was loaded may be gone after waiting. */ vramGb: number | (() => number); note: string; signal: AbortSignal; /** Which model this process loads for it. */ uses?: string; onWait?: (why: string) => void; /** Give memory back, such as unloading ComfyUI's models. */ release?: () => Promise<void> }
 
 /** `work` must stop when its signal does: that also happens when the lock is lost, and then another job already has the card. */
-export async function withGpu<T>(r: GpuRequest, work: (signal: AbortSignal) => Promise<T>, { probe = probeGpu, pollMs = 2000, patienceMs = 20 * 60_000, leaseMs = config.gpuLeaseMs } = {}): Promise<T> {
+export async function withGpu<T>(r: GpuRequest, work: (signal: AbortSignal) => Promise<T>, { probe = probeGpu, pollMs = 2000, sampleMs = 2000, patienceMs = 20 * 60_000, leaseMs = config.gpuLeaseMs } = {}): Promise<T> {
   const need = () => (typeof r.vramGb === 'function' ? r.vramGb() : r.vramGb);
   const fits = (g: Gpu | null) => { if (g && need() > g.totalGb) throw new FatalError(`${r.note} needs about ${need()} GB of video memory and ${g.name} has ${g.totalGb.toFixed(1)} GB. Use a smaller model or a cloud provider.`); };
   fits(await probe());
@@ -52,7 +53,7 @@ export async function withGpu<T>(r: GpuRequest, work: (signal: AbortSignal) => P
   }
   here = { owner, uses: r.uses };
   const lost = new AbortController(); const signal = AbortSignal.any([r.signal, lost.signal]);
-  let renewed = Date.now();
+  let renewed = Date.now(); let waiting = true; let watch: NodeJS.Timeout | undefined;
   const beat = setInterval(async () => {
     // Only the owner matters: after a sleep the lease has run out, but when nobody took the card it is simply renewed.
     const at = Date.now(); const mine = await Lock.updateOne({ _id: 'gpu', owner }, { until: new Date(at + leaseMs) }).then((x) => x.matchedCount > 0, () => null);
@@ -69,11 +70,16 @@ export async function withGpu<T>(r: GpuRequest, work: (signal: AbortSignal) => P
       await waitFor(`needs ${need()} GB of video memory, ${g.freeGb.toFixed(1)} GB is free`);
     }
     signal.throwIfAborted();
-    return await work(signal);
+    waiting = false; waitedForGpu(Date.now() - started);
+    if (!tracing()) return await work(signal);
+    let asking = false; const look = async () => { if (asking) return; asking = true; try { sawVram(await probe()); } catch { /* only a note */ } finally { asking = false; } };
+    watch = setInterval(look, sampleMs);
+    try { return await work(signal); } finally { if (!signal.aborted) await look(); } // once more while the model is still loaded: a short job ends before the first look
   } catch (e) {
     throw lost.signal.aborted && !r.signal.aborted ? lost.signal.reason : e;
   } finally {
-    clearInterval(beat);
+    clearInterval(beat); clearInterval(watch);
+    if (waiting) waitedForGpu(Date.now() - started);
     if (here?.owner === owner) here = null;
     await r.release?.().catch(() => {});
     await Lock.updateOne({ _id: 'gpu', owner }, { until: new Date(0) }).catch(() => {});

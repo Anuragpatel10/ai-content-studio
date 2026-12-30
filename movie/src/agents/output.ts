@@ -16,6 +16,7 @@ import { inside, refOf } from '../storage.ts';
 import { action, MIN, Ref } from './base.ts';
 import type { Agent, Context, Problem } from './base.ts';
 import type { Line, Placed } from './staging.ts';
+import { used } from '../trace.ts';
 
 const Nothing = z.object({}).passthrough();
 const LineOut = z.object({ sceneId: z.string(), index: z.number(), speaker: z.string(), text: z.string(), file: z.string().nullable(), sec: z.number() });
@@ -40,6 +41,7 @@ export const audio: Agent = {
           if (p.id === 'none') { lines.push({ ...l, file: null, sec: Math.max(1, l.text.split(/\s+/).length / 2.2) }); continue; }
           const to = path.join(ctx.tmp, `${i}.wav`);
           const speaker = script.cast.find((c) => c.id === l.speaker)?.name ?? 'Narrator';
+          used(p.name);
           const by = await p.speak({ text: l.text, voice: who[l.speaker], speaker, to, signal: ctx.signal });
           if (by && !by.known && !strangers.has(speaker)) { strangers.add(speaker); ctx.log(`${speaker} has no voice in the AI Voice Studio yet, so the narrator speaks these lines`, 'warn'); }
           const { sec } = await readWav(to);

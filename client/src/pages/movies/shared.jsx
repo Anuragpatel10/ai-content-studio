@@ -35,7 +35,7 @@ export const words = (v) => (v == null || v === '' ? '' : Array.isArray(v) ? v.m
 const STATE = {
   draft: ['Draft', 'wait'], pending: ['Waiting', 'wait'], queued: ['Queued', 'wait'], running: ['Working', 'work'], working: ['Working', 'work'], paused: ['Paused', 'warn'],
   waiting: ['Needs approval', 'warn'], waiting_for_approval: ['Needs approval', 'warn'], completed: ['Done', 'ok'], done: ['Done', 'ok'], approved: ['Approved', 'ok'],
-  rejected: ['Rejected', 'bad'], failed: ['Failed', 'bad'], cancelled: ['Cancelled', 'wait'], idle: ['Idle', 'wait'],
+  rejected: ['Rejected', 'bad'], failed: ['Failed', 'bad'], cancelled: ['Cancelled', 'wait'], interrupted: ['Interrupted', 'warn'], idle: ['Idle', 'wait'],
 };
 export const State = ({ s, children }) => { const [label, tone] = STATE[s] ?? [s, 'wait']; return <span className="badge" style={{ '--t': `var(--${tone})` }}>{children ?? label}</span>; };
 export const stateName = (s) => STATE[s]?.[0] ?? s;

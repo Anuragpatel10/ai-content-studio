@@ -37,6 +37,7 @@ MongoDB holds the truth. A queue message only says that a task is ready; a worke
 - The tasks that a task adds and its own result (`planned`) are saved in one command. After a crash that task is only finished, not run again.
 - `paid` on a task is the note about a job at Runway or Gemini. It is written before the job is sent and gets the job's id from the answer. Cancelling or redoing a task that is running cancels a Runway job; closing the studio does not.
 - `test/crash.test.ts` kills a small film after every step of saving and compares the result with a film that was never stopped.
+- Each run of a task leaves a record in `movie_task_runs` (`src/trace.ts`). Provider adapters call `used(name)`, and `withGpu` adds the wait for the card and the peak memory, read every 2 seconds for the whole card. A production never waits for this record or fails because of it. The records go when the film is deleted.
 - RabbitMQ uses one durable priority queue per lane, `movie.<lane>`, and reconnects by itself.
 
 | Lane | Work | Limit per process |

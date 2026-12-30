@@ -495,6 +495,7 @@ Everything is JSON under `http://127.0.0.1:4000/api`. An error is `{ "error": "m
 | `POST /:id/tasks/:taskId/retry`, `/cancel` | Control one task |
 | `POST /:id/approvals/:approvalId` | Approve or reject |
 | `GET, PUT /:id/edit` · `POST /:id/edit/export` | Editor |
+| `GET /:id/tasks/:taskId/runs` | Every run of one task: wait, duration, provider, attempt, peak video memory, cost, error |
 | `GET /:id/logs`, `/:id/movie` | Log, and the film's scene data |
 | `POST /route` | Which mode fits a request |
 | `GET /agents`, `/modes`, `/specialists`, `/providers` | What the studio has |

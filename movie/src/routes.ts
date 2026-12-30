@@ -6,8 +6,8 @@ import { blenderBin, config } from './config.ts';
 import { LANES, STAGES } from './contracts.ts';
 import type { Stage } from './contracts.ts';
 import { frameCount, movieDuration, sceneFrames } from './contracts.ts';
-import { AgentRecord, Approval, ARTIFACTS, artifactStores, LibraryItem, Log, Memory, Project, RenderJob, Repair, Task } from './db.ts';
-import type { ArtifactDoc, LibraryDoc, MemoryDoc, ProjectDoc, TaskDoc } from './db.ts';
+import { AgentRecord, Approval, ARTIFACTS, artifactStores, LibraryItem, Log, Memory, Project, RenderJob, Repair, Task, TaskRun } from './db.ts';
+import type { ArtifactDoc, LibraryDoc, MemoryDoc, ProjectDoc, RunDoc, TaskDoc } from './db.ts';
 import { MovieError } from './errors.ts';
 import { FFMPEG } from './ffmpeg.ts';
 import { gpuHolder, probeGpu } from './gpu.ts';
@@ -168,6 +168,11 @@ export function movieRoutes(o: Orchestrator) {
   r.post('/:id/pause', async (q, s) => { await o.pause(q.params.id); did(s); });
   r.post('/:id/resume', async (q, s) => { await o.resume(q.params.id); did(s); });
   r.post('/:id/cancel', async (q, s) => { await o.cancel(q.params.id); did(s); });
+  r.get('/:id/tasks/:taskId/runs', async (q, s) => {
+    const own = { project: (await find(q))._id, taskId: q.params.taskId }; if (!(await Task.exists(own))) throw new MovieError(404, 'Task not found');
+    const runs = await TaskRun.find(own).sort({ startedAt: -1 }).limit(50).lean<RunDoc[]>();
+    s.json({ runs: runs.map((x) => ({ _id: x._id, attempt: x.attempt, status: x.status, error: x.error, lane: x.lane, waitMs: x.waitMs, startedAt: x.startedAt, finishedAt: x.finishedAt, ms: x.ms, providers: x.providers, gpuWaitMs: x.gpuWaitMs, vram: x.vram, cost: x.cost })) });
+  });
   r.post('/:id/tasks/:taskId/retry', async (q, s) => { await o.retry(q.params.id, q.params.taskId, q.body?.force === true); did(s); });
   r.post('/:id/tasks/:taskId/cancel', async (q, s) => { await o.cancelTask(q.params.id, q.params.taskId); did(s); });
   r.post('/:id/approvals/:approvalId', async (q, s) => {
