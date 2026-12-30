@@ -76,7 +76,7 @@ Keep the computer on and the app running while it works. If it stops, start it a
 ## Make your first video
 
 1. **Add a channel** under **Channels**. Give it a name, say whether it is made for kids, and write a short brief. The AI reads the brief every time it writes for this channel.
-2. **Choose New video.** Pick the channel, type a topic, and choose a video type, format and length. You can also paste your own script; leave a blank line between scenes.
+2. **Choose New video.** Type a topic or pick one of your saved ideas. The channel sets the video type, art style and narrator, and you can change them for this video. Choose the format and length. If you have your own script, choose **I have a script** and leave a blank line between scenes.
 3. **Wait for the script.** Claude writes the scenes, and also suggests a description, tags and other titles. A pasted script skips this step.
 4. **Read it.** Correct the lines and check the facts. Claude can be wrong.
 5. **Choose Produce video.** The app records the voices, draws the missing pictures and makes the MP4. Pictures take longest, about one to two minutes each.

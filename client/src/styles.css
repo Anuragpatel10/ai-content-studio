@@ -169,6 +169,15 @@ select option { background: var(--card); color: var(--text); }
 .quick:hover, .vcard:hover { border-color: color-mix(in srgb, var(--link) 55%, var(--line)); }
 .quick .icon-box { width: 29px; height: 29px; }
 .quick small { font-size: 11px; color: var(--muted); }
+/* New video */
+.input.nv-big { min-height: 48px; font-size: 16px; }
+.sm.warn { color: var(--warn); } .newvid p a { color: var(--link); }
+.nv-opt { padding: 10px 12px; min-height: 48px; width: 100%; } .nv-opt small { display: block; margin-top: 2px; font-weight: 400; font-size: 12px; color: var(--muted); }
+.nv-opt .ic { display: grid; place-items: center; width: 26px; flex: none; } .nv-opt .ic svg { margin: 0; color: var(--sec); } .nv-opt > svg { flex: none; }
+.nv-opts { display: grid; gap: 8px; } .nv-opts.two { grid-template-columns: 1fr 1fr; } .nv-opts.len { grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); }
+.nv-shape { display: block; width: 24px; height: 14px; border: 2px solid var(--sec); border-radius: 3px; } .nv-shape.tall { width: 14px; height: 24px; }
+.newvid .pick b { font-weight: 600; } .nv-look summary { color: var(--text); display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; } .nv-look summary::-webkit-details-marker { display: none; }
+.nv-look summary small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; } .nv-look[open] summary { margin-bottom: 14px; } .nv-look[open] summary > svg { rotate: 180deg; }
 .vlist { grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
 .vitem { padding: 11px; display: grid; gap: 7px; grid-template-rows: auto auto auto auto 1fr; align-content: start; } .vitem h3 { font-size: 15px; } .vitem h3 a:hover { color: var(--link); }
 .vitem .acts { margin-top: 3px; gap: 6px; } .vitem .bin { margin-left: auto; padding: 0 9px; color: var(--muted); } .vitem .bin:hover { color: var(--bad); }

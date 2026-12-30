@@ -190,7 +190,8 @@ test('drawings are checked before use, and a failed one says why', async () => {
   assert.ok(clean('<svg viewBox="0 0 1 1"><!-- sky --><g fill="url(#a)"/><g fill="url( \'#a\' )"/><use href="#b"/><use xlink:href = "#b"/></svg>'));
   for (const bad of ['', '<div/>', '<svg><image href="x"/></svg>', '<svg><script>1</script></svg>', '<svg onload="x"></svg>', '<svg><use href="http://x/#a"/></svg>', '<svg><rect fill="url(http://x)"/></svg>', '<svg><!ENTITY a "b"></svg>', '<svg><use href="&#104;ttp://x"/></svg>']) assert.equal(clean(bad), null, bad);
   assert.equal(clean('<!DOCTYPE x [<!ENTITY a "b">]><svg></svg>'), '<svg></svg>', 'declarations are cut off');
-  const { body } = await call('POST', '/api/videos', { channel: (await M.Channel.findOne()).id, title: 'NOPIC', script: 'एक\nदो' });
+  const { body } = await call('POST', '/api/videos', { channel: (await M.Channel.findOne()).id, title: 'NOPIC', script: 'एक\nदो', setup: { style: 'Gouache', voice: 'Mohan · Hindi' } });
+  assert.deepEqual([body.setup.style, body.setup.voice, body.scenes[0].voice], ['Gouache', 'Mohan · Hindi', 'Mohan'], 'chosen for this video');
   await call('POST', `/api/videos/${body._id}/produce`, {}); await run();
   const v = (await call('GET', `/api/videos/${body._id}`)).body;
   assert.equal(v.status, 'failed'); assert.match(v.error.detail, /usable picture/); assert.equal(v.job, null);

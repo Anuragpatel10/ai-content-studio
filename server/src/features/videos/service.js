@@ -1,7 +1,7 @@
 /** Videos: finding, creating, editing, copying and deleting them. Making them is in production.js. */
 import { Channel, Job, Plan, Series, Video } from '../../core/models.js';
 import { HttpError, escapeRegex, must, pick } from '../../core/lib.js';
-import { coverOf, splitScript } from '../../core/catalog.js';
+import { NARRATORS, STYLES, coverOf, splitScript } from '../../core/catalog.js';
 import { removeRender } from '../../engines/render.js';
 import { pickCast } from '../characters/cast.js';
 import { changeSlot, freeSlot } from '../plans/service.js';
@@ -62,7 +62,10 @@ export async function createVideo(input = {}) {
   const characters = await pickCast(input.characters);
   const type = str(input.type) || ch.defaultType;
   const format = input.format === 'short' ? 'short' : 'long';
-  const setup = { style: ch.defaultStyle, voice: ch.defaultVoice };
+  const setup = {
+    style: STYLES.includes(input.setup?.style) ? input.setup.style : ch.defaultStyle,
+    voice: NARRATORS.includes(input.setup?.voice) ? input.setup.voice : ch.defaultVoice,
+  };
   const scenes = str(script)?.trim() ? splitScript(script).map((s) => ({ ...s, voice: setup.voice.split(' · ')[0] })) : [];
   const target = Math.min(3600, Math.max(5, Number(input.durationSec) || (format === 'short' ? 45 : 450)));
   const name = title.trim();
