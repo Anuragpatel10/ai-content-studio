@@ -101,6 +101,8 @@ export const ActorCue = z.object({
   id, from: Vec3, to: Vec3, animation: z.enum(CLIPS),
   /** Degrees. Omit to face the way it moves, or `lookAt` if set. */
   rotationY: z.number().optional(), lookAt: id.optional(),
+  /** For whoever slept in the shot before: the share of this shot in which they still sleep. Then they open their eyes and `animation` begins. */
+  wakesAt: z.number().min(0).max(0.9).optional(),
 });
 export type ActorCue = z.infer<typeof ActorCue>;
 export const PROP_MOTION = ['none', 'flutter', 'bob', 'spin'] as const;

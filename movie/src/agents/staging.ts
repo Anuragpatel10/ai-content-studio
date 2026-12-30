@@ -111,14 +111,17 @@ export function fitLengths(scenes: { sceneId: string; duration: number }[], line
   }
   return { lengths, placed, longer: r3(lengths.reduce((a, b) => a + b, 0) - total) };
 }
-/** Whoever comes to somebody speaks when they are there, not on the way. Later lines of the scene wait too, as far as the scene has time. */
+/** Whoever comes to somebody speaks when they are there, not on the way, and nobody speaks in their sleep. Later lines of the scene wait too, as far as the scene has time. */
 function arriveFirst(s: SceneConfig, lines: Placed[], film: number) {
   const walks = (a?: { from: number[]; to: number[] }) => !!a && Math.hypot(a.to[0] - a.from[0], a.to[2] - a.from[2]) > 0.05;
   let free = film;
   for (const [i, l] of lines.entries()) {
     let from = l.at; const me = (k: number) => s.shots[k]?.actors.find((a) => a.id === l.speaker);
     for (const [k, x] of s.shots.entries()) {
-      if (film + x.end <= from || film + x.start > from || !walks(me(k))) continue;
+      if (film + x.end <= from || film + x.start > from) continue; const now = me(k);
+      if (now?.animation === 'sleep') { from = film + x.end + 0.15; continue; }
+      if (now?.wakesAt) from = Math.max(from, film + x.start + now.wakesAt * (x.end - x.start) + 0.6);
+      if (!walks(now)) continue;
       const next = me(k + 1); const meets = next && (walks(next) || s.shots[k + 1].actors.some((a) => a.id === next.lookAt)); if (meets) from = film + x.end + 0.15;
     }
     const last = film + s.duration - 0.2 - lines.slice(i).reduce((a, x) => a + x.sec, 0) - GAP * (lines.length - 1 - i);

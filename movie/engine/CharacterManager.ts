@@ -8,6 +8,7 @@ import { blinkAt, Face, feel, mouthAt } from './Face.ts';
 type ActorCue = Shot['actors'][number];
 type PropCue = Shot['props'][number];
 const BLEND = 0.28; // seconds between two clips
+const WAKE = 0.7; // seconds to open the eyes and to get up
 const TAU = Math.PI * 2;
 const v = (a: Vec3) => new THREE.Vector3(...a);
 const dist = (c: { from: Vec3; to: Vec3 }) => Math.hypot(c.to[0] - c.from[0], c.to[2] - c.from[2]);
@@ -121,15 +122,21 @@ export class CharacterManager {
       a.holder.visible = !!(found && p);
       if (!found || !p) continue;
       a.holder.position.copy(p);
-      const now = found.index === shotIndex ? this.clipOf(a, found.cue.animation, shotIndex) : 'idle';
+      const wakes = found.index === shotIndex ? found.cue.wakesAt : undefined;
+      const up = wakes === undefined ? 1 : smooth((t - shot.start - wakes * (shot.end - shot.start)) / WAKE); // 0 asleep, 1 awake
+      const awake = found.index === shotIndex ? this.clipOf(a, found.cue.animation, shotIndex) : 'idle'; const now = up > 0 ? awake : 'sleep';
       const layers: Layer[] = [{ clip: now, time: this.clipTime(a, shotIndex, t), weight: 1 }];
       let yaw = this.facing(a.id, shotIndex, t);
+      if (up < 1) {
+        yaw = turn(shotIndex > 0 ? this.facing(a.id, shotIndex - 1, shot.start) : 0, yaw, up);
+        if (up > 0) { layers[0].weight = up; layers.push({ clip: 'sleep', time: this.clipTime(a, shotIndex, t), weight: 1 - up }); }
+      }
       // Carry the pose over a cut only when the character really continues from the same spot.
       const last = shotIndex > 0 && this.scene.shots[shotIndex - 1].actors.find((c) => c.id === a.id);
       if (last) {
         const here = this.position(a.id, shotIndex, shot.start)!;
         const k = smooth((t - shot.start) / BLEND);
-        if (here.distanceTo(v(last.to)) < 0.1 && k < 1) {
+        if (here.distanceTo(v(last.to)) < 0.1 && k < 1 && (up === 0 || up === 1)) {
           const was = this.clipOf(a, last.animation, shotIndex - 1);
           if (was !== now) { layers[0].weight = k; layers.push({ clip: was, time: this.clipTime(a, shotIndex - 1, t), weight: 1 - k }); }
           yaw = turn(this.facing(a.id, shotIndex - 1, shot.start), yaw, k);

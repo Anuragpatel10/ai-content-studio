@@ -6,6 +6,35 @@ import { LightingManager, LOOKS, type LightName, type Look } from './LightingMan
 const SWAY = /leaf|leaves|foliage|grass|fern|flower|petal|bush|canopy|reed/i;
 const WATER = /water/i;
 
+const CARPET = /^(grass|(meadow_)?flowers)/i;
+type Lane = { a: [number, number]; b: [number, number]; r: number };
+/** Where plants would cover somebody: where they stand and walk, and a little of the way to the camera when it is near. */
+export function lanes(scene: Pick<SceneConfig, 'shots'>): Lane[] {
+  return scene.shots.flatMap((s) => s.actors.flatMap((a): Lane[] => {
+    const from: [number, number] = [a.from[0], a.from[2]]; const to: [number, number] = [a.to[0], a.to[2]]; const own: Lane = { a: from, b: to, r: 0.45 };
+    if (s.type === 'wide' || s.camera.follow) return [own];
+    const d = [s.camera.position[0] - to[0], s.camera.position[2] - to[1]]; const n = Math.hypot(d[0], d[1]); if (n < 0.1) return [own]; const far = Math.min(1.6, n);
+    return [own, { a: to, b: [to[0] + (d[0] / n) * far, to[1] + (d[1] / n) * far], r: 0.4 }];
+  }));
+}
+/** How much of a plant is above the ground at a place: 0 nothing, 1 as it grew. */
+export function grown(l: Lane[], x: number, z: number): number {
+  let least = 1;
+  for (const { a, b, r } of l) {
+    const [dx, dz] = [b[0] - a[0], b[1] - a[1]]; const n = dx * dx + dz * dz; const k = n ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / n)) : 0;
+    const u = Math.min(1, Math.max(0, (Math.hypot(x - a[0] - dx * k, z - a[1] - dz * k) - r) / 0.35)); least = Math.min(least, u * u * (3 - 2 * u));
+  }
+  return least;
+}
+
+/** The pieces of a mesh that hang together, as a number for each point. Points at the same place belong together. */
+export function pieces(pos: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number }, index: ArrayLike<number> | null): Int32Array {
+  const up = new Int32Array(pos.count); const root = (i: number) => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; }; const join = (a: number, b: number) => { up[root(a)] = root(b); };
+  const at = new Map<string, number>(); for (let i = 0; i < pos.count; i++) { up[i] = i; const key = [pos.getX(i), pos.getY(i), pos.getZ(i)].map((x) => Math.round(x * 2000)).join(); const same = at.get(key); if (same === undefined) at.set(key, i); else join(i, same); }
+  const n = index?.length ?? pos.count; const of = (k: number) => (index ? index[k] : k); for (let k = 0; k + 2 < n; k += 3) { join(of(k), of(k + 1)); join(of(k + 1), of(k + 2)); }
+  return up.map((_, i) => root(i));
+}
+
 /** Same numbers on every machine and every run. */
 function random(seed: number) { let a = seed; return () => { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -54,10 +83,11 @@ export class EnvironmentManager {
   private ripple = ripples();
   private copies = new Map<THREE.Material, THREE.MeshStandardMaterial>();
   private targets: THREE.WebGLRenderTarget[] = [];
+  private pressed: THREE.BufferGeometry[] = [];
 
   constructor(config: SceneConfig, asset: Asset, renderer: THREE.WebGLRenderer, pixels: number) {
     this.pmrem = new THREE.PMREMGenerator(renderer);
-    this.group.add(asset.root);
+    this.group.add(asset.root); asset.root.updateMatrixWorld(true); const ways = lanes(config);
     asset.root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -65,6 +95,7 @@ export class EnvironmentManager {
       const mine = ([mesh.material].flat() as THREE.MeshStandardMaterial[]).map((m) => { let c = this.copies.get(m); if (!c) { c = m.clone(); this.copies.set(m, c); } return c; });
       mesh.material = Array.isArray(mesh.material) ? mine : mine[0];
       const mats = mine;
+      if ([mesh.name, mesh.parent?.name ?? '', mesh.geometry.name].some((n) => CARPET.test(n))) this.press(mesh, ways);
       if (WATER.test(mesh.name) || mats.some((m) => WATER.test(m.name))) {
         mesh.material = this.makeWater(config.environment.colors.water);
         mesh.castShadow = false;
@@ -79,6 +110,20 @@ export class EnvironmentManager {
     this.sky.renderOrder = -1;
     this.motes = this.makeMotes(config, pixels);
     this.group.add(this.sky, this.motes);
+  }
+
+  /** Let the grass and the flowers in the lanes sink into the ground, each with its shape. An own copy, because other scenes use the same model. */
+  private press(mesh: THREE.Mesh, ways: Lane[]) {
+    const g = mesh.geometry.clone(); const pos = g.getAttribute('position'); const back = mesh.matrixWorld.clone().invert(); const p = new THREE.Vector3(); let any = false;
+    const of = pieces(pos, g.index?.array ?? null); const mid = new Map<number, [number, number, number]>();
+    for (let i = 0; i < pos.count; i++) { p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); const m = mid.get(of[i]) ?? [0, 0, 0]; m[0] += p.x; m[1] += p.z; m[2]++; mid.set(of[i], m); }
+    const left = new Map([...mid].map(([id, [x, z, n]]) => [id, grown(ways, x / n, z / n)]));
+    for (let i = 0; i < pos.count; i++) {
+      const k = left.get(of[i])!; if (k === 1) continue;
+      any = true; p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); p.y -= (1 - k) * 0.7; p.applyMatrix4(back); pos.setXYZ(i, p.x, p.y, p.z);
+    }
+    if (!any) { g.dispose(); return; }
+    pos.needsUpdate = true; mesh.geometry = g; this.pressed.push(g);
   }
 
   private makeWater(color: string) {
@@ -165,6 +210,7 @@ export class EnvironmentManager {
 
   dispose() {
     this.targets.forEach((t) => t.dispose()); this.pmrem.dispose(); this.ripple.dispose(); this.water.forEach((m) => m.dispose()); this.copies.forEach((m) => m.dispose());
+    this.pressed.forEach((g) => g.dispose());
     this.sky.geometry.dispose(); this.sky.material.dispose(); this.motes.geometry.dispose(); this.motes.material.dispose();
   }
 }

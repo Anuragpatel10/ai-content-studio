@@ -44,9 +44,11 @@ const SWINGS = [0, 12, -12, 24, -24, 36, -36, 50, -50];
 /** The camera of a shot. When somebody would hide another, it moves as little to the side as is needed to see both. */
 export function planCamera(shot: Board, heights: Record<string, number>, index: number, faces: Record<string, number> = {}): Camera {
   const plain = cameraAt(shot, heights, index, faces, 0); if (shot.type === 'over-the-shoulder') return plain;
-  const lost = (camera: Camera) => [0.1, 0.9].some((u) => { const p = onScreen({ ...shot, camera }, shot.subject, heights[shot.subject] ?? 1, u, faces[shot.subject]); return !p || Math.abs(p[0]) > 1 || Math.abs(p[1]) > 1.05; });
+  const lost = (camera: Camera) => [0.1, 0.9].some((u) => { const p = onScreen({ ...shot, camera }, shot.subject, heights[shot.subject] ?? 1, u, faces[shot.subject]); return !p || Math.abs(p[0]) > 1 || Math.abs(p[1]) > 1.05; })
+    // Whoever is the subject of a wide shot is in it from head to foot, all the way.
+    || (shot.type === 'wide' && shot.actors.some((a) => a.id === shot.subject) && [0, 0.5, 1].some((u) => { const p = onScreen({ ...shot, camera }, shot.subject, heights[shot.subject] ?? 1, u, 0); return !p || p[1] < -1; }));
   let best = plain; let least = Infinity;
-  for (const [back, swing] of [1, 1.4].flatMap((b) => SWINGS.map((x) => [b, x]))) {
+  for (const [back, swing] of [1, 1.15, 1.4].flatMap((b) => SWINGS.map((x) => [b, x]))) {
     if (back > 1 && least < 2) break; // a step back is only for a subject that is outside the picture
     const camera = swing || back > 1 ? cameraAt(shot, heights, index, faces, swing, back) : plain;
     if (swing && !camera.follow && (camera.position[2] < Math.min(-4, plain.position[2]) || Math.abs(camera.position[0]) > Math.max(7, Math.abs(plain.position[0])))) continue; // not into the trees around the stage
@@ -179,7 +181,13 @@ export function settle(boards: Board[], sceneSec: number, heights: Record<string
       const from = where.get(c.id) ?? keep(c.from, prop); const to = keep(c.to, prop); const l = led.get(c.id);
       return { ...c, from, to: l && flat(l.asked, to) < 0.15 ? l.got : to };
     };
-    const props = b.props.map((p) => walk(p, true)); const ways = b.actors.map((x) => walk(x, false));
+    const props = b.props.map((p) => walk(p, true));
+    const ways = b.actors.map((x) => walk(x, false)).map((x, i, all) => {
+      // Whoever comes to somebody for the first time comes from the side, so that their face is seen and not their back.
+      const [dx, dz] = [x.from[0] - x.to[0], x.from[2] - x.to[2]]; const n = Math.hypot(dx, dz); if (where.has(x.id) || dz < 0.5 * n || n < 0.5) return x;
+      const host = all.find((o, k) => k !== i && flat(o.from, o.to) <= 0.05 && flat(o.to, x.to) < 2.5); if (!host) return x;
+      const side = Math.sign(x.to[0] - host.to[0]) || Math.sign(dx) || 1; const way = Math.min(n, 3); return { ...x, from: keep([x.to[0] + side * way * 0.97, 0, x.to[2] + way * 0.24], false) }; // a short way, so that the camera can be near
+    });
     for (const [i, a] of ways.entries()) {
       const way = around(a, [...ways.filter((_, k) => k !== i), ...props], heights, !where.has(a.id)); if (way === a) continue;
       led.set(a.id, { asked: keep(b.actors[i].to, false), got: way.to }); ways[i] = way;
@@ -262,7 +270,10 @@ export function sleepOn(shots: Board[], asleep: Set<string>): Board[] {
     const comes = (me: ActorCue) => b.actors.some((o) => o.id !== me.id && flat(o.from, o.to) > 0.3 && flat(o.to, me.to) < flat(o.from, me.to) && flat(o.to, me.to) < 2.5);
     const actors = b.actors.map((a) => {
       if (!asleep.has(a.id) || a.animation === 'sleep' || a.animation === 'talk' || flat(a.from, a.to) > 0.05 || !shots[k + 1]?.actors.some((x) => x.id === a.id) || !comes(a)) return a;
-      const { lookAt: _, ...lies } = a; return { ...lies, animation: 'sleep' as const };
+      const { lookAt: _, wakesAt: __, ...lies } = a; return { ...lies, animation: 'sleep' as const };
+    }).map((a) => { // whoever wakes is first seen asleep, and opens their eyes in the picture
+      const { wakesAt, ...plain } = a; const wakes = asleep.has(a.id) && a.animation !== 'sleep' && flat(a.from, a.to) <= 0.05 && b.duration >= 1.5;
+      return wakes ? { ...plain, wakesAt: Math.min(wakesAt ?? 0.45, 0.6) } : plain;
     });
     for (const a of actors) if (a.animation === 'sleep') asleep.add(a.id); else asleep.delete(a.id);
     return { ...b, actors };

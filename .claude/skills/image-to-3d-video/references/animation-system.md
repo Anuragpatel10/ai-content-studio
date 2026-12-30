@@ -9,7 +9,8 @@ Clips in every new character GLB: `idle walk run jump talk look sit dance wave p
 - **Between clips** the engine blends for a moment.
 - **Paths:** a figure walks in a straight line. When shots are planned, whoever would walk through another or through a tree stops in front, or takes a lane beside them (`around` in `cinematography.ts`).
 - **Hiding:** when somebody or a trunk hides another, `planCamera` swings the camera up to 50 degrees to the side (`hidden` in `cinematography.ts`). A sleeper always faces the front.
-- **Coming and waking:** a sleeper goes on sleeping until the visitor has arrived (`sleepOn`), and a visitor speaks after arriving (`arriveFirst` in `staging.ts`).
+- **Coming and waking:** a sleeper goes on sleeping until the visitor has arrived (`sleepOn`), and a visitor speaks after arriving (`arriveFirst` in `staging.ts`). `wakesAt` on an actor is the share of the shot in which they still sleep; then the eyes open in the picture. A visitor who would come from the front comes from the side (`settle`).
+- **Plants:** grass and flowers sink into the ground where somebody stands or walks, and before a near camera (`lanes` in `engine/EnvironmentManager.ts`). The set model itself is not changed.
 - **Cheer, clap and dance** are turned half to the viewer, because raised arms do not show from the side.
 - **Trees and rocks** stay where they are in all scenes of a place, as long as somebody begins the scene where they ended the last one (`keepStanding` in `story.ts`, `stay` in `cinematography.ts`).
 - **Pointing** goes straight ahead, so set `lookAt` to the thing. **Sleeping** is done sitting. **Waving** uses the left arm, or `wave_r` when the right one is nearer the camera; the engine chooses.

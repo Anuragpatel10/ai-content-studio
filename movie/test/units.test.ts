@@ -8,6 +8,7 @@ import { newestSteps } from '../src/steps.ts';
 import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
 import { faceAt, hidden, onScreen, outOfSight, planCamera, settle, sleepOn, sleepsAway, stay, turnedAway, walksThrough } from '../src/cinematography.ts';
+import { grown, lanes, pieces } from '../engine/EnvironmentManager.ts';
 import { closest, RIGHT_ARM, rightIsNear } from '../src/clips.ts';
 import { AGENT_IDS, CLIPS, MOVES, SceneConfig, Script, sceneFrames, frameCount } from '../src/contracts.ts';
 import type { Shot } from '../src/contracts.ts';
@@ -134,6 +135,24 @@ test('whoever comes to greet speaks when they are there', () => {
   s.shots = [shot(1, 0, 3, [rabbit, walk]), shot(2, 3, 7, [rabbit, cue('fox', [0.2, 0, 0], { animation: 'wave', lookAt: 'rabbit' })])]; const l = (speaker: string, sec: number) => ({ sceneId: s.sceneId, index: 0, speaker, text: 'नमस्ते', file: null, sec }); const at = (...x: any[]) => fitVoices([s], x).placed.map((p) => p.at);
   assert.deepEqual(at(l('fox', 1)), [3.15]); assert.ok(at(l('narrator', 1))[0] < 1, 'the narrator need not wait'); assert.ok(at(l('rabbit', 1))[0] < 1);
   const two = at(l('fox', 1), l('rabbit', 2.4)); assert.ok(two[0] > 2.9 && two[1] >= two[0] + 1.25 && two[1] + 2.4 <= 6.85, `${two}`); const tight = at(l('fox', 5)); assert.ok(tight[0] + 5 <= 6.85, `${tight}`);
+});
+// As in the fifth test film.
+test('whoever wakes is first seen asleep, and says nothing in their sleep', () => {
+  const lies = cue('rabbit', [-1, 0, 0], { animation: 'sleep' }); const up = cue('rabbit', [-1, 0, 0], { animation: 'sit', lookAt: 'fox' }); const waves = cue('fox', [0.2, 0, 0], { animation: 'wave', lookAt: 'rabbit' }); const w = (...a: any[]) => plan('two-shot', 'rabbit', a);
+  const wakes = (l: any[]) => sleepOn(l, new Set()).map((b) => b.actors[0].wakesAt); assert.deepEqual(wakes([w(lies, waves), w(up, waves), w(up, waves)]), [undefined, 0.45, undefined], 'once'); assert.deepEqual(wakes([w({ ...up, wakesAt: 0.5 }, waves)]), [undefined], 'who did not sleep does not wake');
+  const [, woke] = settle(sleepOn([w(lies, waves), w(up, waves)], new Set()), 6, sizes); assert.equal(woke.actors[0].wakesAt, 0.45); assert.equal(woke.actors[0].lookAt, 'fox');
+  const s = structuredClone(film[0]); s.characters = [{ id: 'rabbit', model: 'a.glb', scale: 1 }, { id: 'fox', model: 'a.glb', scale: 1 }]; s.props = []; s.duration = 8; const shot = (n: number, start: number, end: number, a: any) => ({ ...film[0].shots[0], shotId: `s${n}`, start, end, actors: [a, waves], props: [], transition: { type: 'cut', duration: 0 } }) as any;
+  s.shots = [shot(1, 0, 3, lies), shot(2, 3, 8, { ...up, wakesAt: 0.4 })]; const [l] = fitVoices([SceneConfig.parse(s)], [{ sceneId: s.sceneId, index: 0, speaker: 'rabbit', text: 'नमस्ते', file: null, sec: 1 }]).placed; assert.ok(l.at >= 5.6 && l.at + 1 <= 7.85, `${l.at}`);
+});
+test('a visitor comes in from the side and is in the picture from head to foot', () => {
+  const come = (from: number[], to: number[]) => settle([plan('wide', 'fox', [cue('rabbit', [-1, 0, -2]), { ...cue('fox', from, { animation: 'walk' }), to }])], 3, sizes)[0]; const b = come([3, 0, 2], [0.5, 0, -2]); const fox = b.actors[1];
+  assert.ok(fox.from[0] > 2.5 && fox.from[2] < -1, `${fox.from}`); assert.deepEqual(fox.to, [0.5, 0, -2]); for (const i of [0, 1, 2, 3]) for (const u of [0, 0.5, 1]) { const s = film3(b, i); const [head, feet] = [onScreen(s, 'fox', 1.1, u, 1)!, onScreen(s, 'fox', 1.1, u, 0)!]; assert.ok(Math.abs(head[0]) < 1 && head[1] < 1 && feet[1] > -1.001, `${i} ${u} ${head} ${feet}`); }
+  assert.deepEqual(come([3, 0, -2], [0.5, 0, -2]).actors[1].from, [3, 0, -2], 'from the side already'); assert.deepEqual(come([3, 0, 3], [4, 0, -3]).actors[1].from, [3, 0, 3], 'who comes to nobody goes as written');
+});
+test('no plant grows where somebody stands, and plants keep their shape', () => {
+  const l = lanes({ shots: [{ ...film3(plan('medium', 'rabbit', [cue('rabbit', [0, 0, 0])])), camera: { position: [0, 1, 4], target: [0, 0.5, 0], toPosition: [0, 1, 4], toTarget: [0, 0.5, 0], focalLength: 45 } }] } as any);
+  assert.equal(grown(l, 0, 0), 0); assert.equal(grown(l, 0, 1.3), 0, 'towards the camera'); assert.equal(grown(l, 0, -1), 1); assert.equal(grown(l, 2, 0), 1); const edge = grown(l, 0.6, 0); assert.ok(edge > 0 && edge < 1);
+  const at = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [5, 0, 0], [6, 0, 0], [5, 1, 0]]; const pos = { count: at.length, getX: (i: number) => at[i][0], getY: (i: number) => at[i][1], getZ: (i: number) => at[i][2] }; const p = pieces(pos, null); assert.equal(new Set(p.slice(0, 6)).size, 1); assert.equal(new Set(p).size, 2);
 });
 test('a tree stays where it is while the story stays at the same spot', () => {
   const one = structuredClone(script); one.places = [one.places[0], { ...one.places[0], id: 'other' }]; one.props = [{ ...one.props[0], id: 'tree', kind: 'tree' }, one.props[0]]; const at = one.places[0].id;
