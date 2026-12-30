@@ -95,3 +95,14 @@ node .claude/skills/film-review/scripts/review.mjs projects/SLUG
 ```
 
 This prepares the pictures: three for each shot, on one or more sheets per scene, with a text beside them in `renders/review/`. It changes nothing else in the film. It works on 3D films, explainers and adverts, with or without a finished video. Claude cannot hear the film, so listen to voices and music yourself.
+
+# The dashboard-test skill
+
+`.claude/skills/dashboard-test/` lets Claude Code try the dashboard in a real browser after a change. Type `/dashboard-test`, or run it yourself:
+
+```bash
+node .claude/skills/dashboard-test/scripts/dashboard.mjs pages
+node .claude/skills/dashboard-test/scripts/dashboard.mjs run .claude/skills/dashboard-test/tests/delete.mjs
+```
+
+The first command opens every page on a large and a small screen and reports what is broken. The second one clicks. Both start a studio of their own with an empty temporary database and temporary folders, so your videos and films are never touched.

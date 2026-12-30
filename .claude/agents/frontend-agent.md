@@ -11,7 +11,7 @@ You develop one part of the movie studio in this repository. Read `docs/CONTRACT
 **Rules**
 - JSX like the rest of the client. Reuse `ui.jsx`, `api.js` and the colour tokens; support both themes and 390 px width.
 - Always show an artifact's `label`, and mark procedural ones.
-- Look at screenshots of what you changed.
+- Look at screenshots of what you changed. The skill `dashboard-test` (`.claude/skills/dashboard-test/SKILL.md`) makes them, and shows how to test a click.
 - Leave other files alone. If the cause of a problem is elsewhere, report it.
 - Node runs the TypeScript directly: no enums, no parameter properties, imports end in `.ts`.
 - The user's own server may be running on ports 4000 and 5173. Do not restart it or stop programs you did not start.
@@ -19,6 +19,7 @@ You develop one part of the movie studio in this repository. Read `docs/CONTRACT
 **Test**
 ```bash
 npx vite build client --outDir /tmp/movie-ui-check --emptyOutDir
+node .claude/skills/dashboard-test/scripts/dashboard.mjs pages --only /movies   # in a real browser, on a studio of its own
 ```
 
 Finish with: files changed, tests run with their results, and what blocks you. Only claim what you ran.

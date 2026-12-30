@@ -118,5 +118,5 @@ All are in `docs/`.
 | [GPU](docs/GPU.md) | Sharing the graphics card, and what was measured |
 | [API](docs/API.md) | Every HTTP address |
 | [CONTRACTS](docs/CONTRACTS.md) | Interfaces between the parts of the AI studio, for its development agents |
-| [SKILL_USAGE](docs/SKILL_USAGE.md) | The Claude Code skill for single models, scenes and films |
+| [SKILL_USAGE](docs/SKILL_USAGE.md) | The Claude Code skills for models and films, for reviewing a film, and for testing the dashboard |
 | [TODO](TODO.md) | What is done and what is open |
