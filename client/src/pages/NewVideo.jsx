@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Blocks, BookOpen, Check, Flame, Ghost, Leaf, Lightbulb, Moon, PencilLine, Smartphone } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useAct, useGet } from '../api.js';
+import { TYPES } from '../looks.js';
 import CastPicker from '../CastPicker.jsx';
 import { Area, Art, Btn, Field, Input, Load, NeedChannel, Page, Select } from '../ui.jsx';
 
-const TYPES = [['Sleep and bedtime', Moon, 'indigo'], ['Short story', BookOpen, 'orange'], ['Kids cartoon 3D', Blocks, 'pink'], ['Horror and mystery', Ghost, 'violet'], ['YouTube Short', Smartphone, 'red'], ['Facts and explainers', Lightbulb, 'amber'], ['Devotional', Flame, 'orange'], ['Relax and nature', Leaf, 'green'], ['Hand-drawn story', PencilLine, 'teal']];
 const day = (key) => new Date(`${key}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 const LENGTHS = { long: [[150, '2–3 minutes'], [270, '4–5 minutes'], [450, '6–9 minutes'], [720, '10–14 minutes']], short: [[30, '30 seconds'], [45, '45 seconds'], [60, '60 seconds']] };
 
@@ -46,13 +46,13 @@ function Form({ channels }) {
         <div><Btn kind="link" onClick={() => setPaste(!paste)}>{paste ? 'Write it for me instead' : 'Paste your own script'}</Btn></div>
       </section>
       <h2 className="sect">Video type</h2>
-      <div className="grid">
-        {TYPES.map(([t, icon, tone]) => {
+      <div className="grid looks two-up">
+        {TYPES.map(([t, icon, tone, art]) => {
           const on = f.type === t;
           return (
             <button type="button" key={t} className={`pick ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { set({ type: t }); if (t === 'YouTube Short') format('short'); }}>
-              <Art icon={icon} tone={tone} h={73} />
-              <span className="row lbl">{on && <Check size={16} color="var(--red)" style={{ marginRight: 2 }} />}<span><b className="h3" style={{ fontSize: 14 }}>{t}</b>{on && <span className="muted sm" style={{ display: 'block' }}>Selected</span>}</span></span>
+              <Art art={art} icon={icon} tone={tone} ratio="16/9" />
+              <span className="row lbl">{on && <Check size={16} color="var(--red)" style={{ marginRight: 2 }} />}<b style={{ fontSize: 13 }}>{t}</b></span>
             </button>
           );
         })}

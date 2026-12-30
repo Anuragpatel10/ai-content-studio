@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Wand2 } from 'lucide-react';
+import { Film, Wand2 } from 'lucide-react';
 import { api, useAct, useGet } from '../../api.js';
-import { Area, Btn, Field, Input, Page, Select } from '../../ui.jsx';
+import { Area, Btn, Field, Input, Page, Select, Thumb } from '../../ui.jsx';
+import { FILM_PICS } from '../../looks.js';
 import LimitFields, { asText, fromText } from './Limits.jsx';
 import { AUTONOMY, MODES, Origin, Pill, modeName } from './shared.jsx';
 
 const LENGTHS = [[10, '10 seconds'], [20, '20 seconds'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes']];
 const SIZES = [[360, '360p, quick draft'], [720, '720p'], [1080, '1080p'], [2160, '4K, very slow']];
 
-const Radio = ({ name, value, now, set, title, sub, badge }) => (
+const Radio = ({ name, value, now, set, title, sub, badge, art, icon }) => (
   <label className={`choice ${now === value ? 'on' : ''}`}><input type="radio" name={name} value={value} checked={now === value} onChange={() => set(value)} />
-    <span><b>{title}{badge}</b>{sub && <small className="muted">{sub}</small>}</span></label>
+    {(art || icon) && <Thumb art={art} icon={icon} size={96} />}<span><b>{title}{badge}</b>{sub && <small className="muted">{sub}</small>}</span></label>
 );
 
 /** Asks the server which kind of film fits. Only when the person wants to know: it may use an AI call. */
@@ -67,8 +68,8 @@ export default function NewProduction() {
 
         <section className="card stack">
           <fieldset className="choices"><legend>Kind of film</legend>
-            <Radio name="mode" value="auto" now={f.mode} set={set('mode')} title="Let the studio choose" sub="It reads your idea and picks the kind that fits." />
-            {list.map((m) => <Radio key={m.id} name="mode" value={m.id} now={f.mode} set={set('mode')} title={m.name ?? MODES[m.id]} badge={m.ready === false && <Pill tone="warn">Limited</Pill>} sub={[m.description, m.note].filter(Boolean).join(' ')} />)}
+            <Radio name="mode" value="auto" now={f.mode} set={set('mode')} icon={Wand2} title="Let the studio choose" sub="It reads your idea and picks the kind that fits." />
+            {list.map((m) => <Radio key={m.id} name="mode" value={m.id} now={f.mode} set={set('mode')} art={FILM_PICS[m.id]} icon={Film} title={m.name ?? MODES[m.id]} badge={m.ready === false && <Pill tone="warn">Limited</Pill>} sub={[m.description, m.note].filter(Boolean).join(' ')} />)}
           </fieldset>
           {modes.isError && <p className="muted sm">The list of kinds could not load, so the studio will choose. {modes.error.message}</p>}
           <Suggest prompt={prompt} pick={set('mode')} />

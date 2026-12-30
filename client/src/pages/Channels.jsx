@@ -1,16 +1,16 @@
 import { useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, useAct, useGet, when } from '../api.js';
-import { Area, Art, Badge, Banner, Btn, Confirm, Field, Input, Load, Modal, Page, Select, Tabs, Text, toast, useForm } from '../ui.jsx';
+import { Area, Art, Badge, Banner, Btn, Confirm, Field, Input, Load, Modal, Page, Select, Tabs, Text, Thumb, toast, useForm } from '../ui.jsx';
+import { TYPE_NAMES, typePic } from '../looks.js';
 
 const FILTERS = { all: ['All', () => true], needs: ['Not linked', (c) => !c.connected], connected: ['Linked', (c) => c.connected], kids: ['Made for kids', (c) => c.madeForKids] };
-const TYPES = ['Short story', 'Sleep and bedtime', 'Kids cartoon 3D', 'Horror and mystery', 'YouTube Short', 'Facts and explainers', 'Devotional', 'Relax and nature', 'Hand-drawn story'];
 const KIDS = [['no', 'Not made for kids'], ['yes', 'Made for kids']];
 const Linked = ({ c }) => <Badge s={c.connected ? 'connected' : 'off'}>{c.connected ? 'Linked' : 'Not linked'}</Badge>;
 
 /** Add a channel to the studio. It does not create anything on YouTube. */
 function AddChannel({ onClose }) {
-  const [f, setF] = useState({ name: '', blurb: '', defaultType: TYPES[0], madeForKids: false });
+  const [f, setF] = useState({ name: '', blurb: '', defaultType: 'Short story', madeForKids: false });
   const [act, busy] = useAct();
   const go = useNavigate();
   const set = (k) => (x) => setF({ ...f, [k]: x });
@@ -20,7 +20,7 @@ function AddChannel({ onClose }) {
       <form className="stack tight" onSubmit={submit}>
         <Field label="Name"><Input value={f.name} onChange={set('name')} required maxLength={80} autoFocus /></Field>
         <Field label="What it is about" hint="One sentence. The script writer reads it."><Input value={f.blurb} onChange={set('blurb')} maxLength={300} /></Field>
-        <Field label="Usual video type"><Select value={f.defaultType} onChange={set('defaultType')} options={TYPES} /></Field>
+        <Field label="Usual video type"><span className="row"><Thumb art={typePic(f.defaultType)} label={f.defaultType} /><Select value={f.defaultType} onChange={set('defaultType')} options={TYPE_NAMES} /></span></Field>
         <Field label="Audience"><Select value={f.madeForKids ? 'yes' : 'no'} onChange={(x) => set('madeForKids')(x === 'yes')} options={KIDS} /></Field>
         <p className="muted sm">You can link it to YouTube next.</p>
         <div><Btn kind="primary" type="submit" disabled={busy || !f.name.trim()}>Add channel</Btn></div>
@@ -116,7 +116,7 @@ function Detail({ c }) {
             </div>
             <Field label="What it is about"><Input value={v.blurb ?? ''} onChange={set('blurb')} maxLength={300} /></Field>
             <Field label="Brief for the writer" hint="Tone, rules and habits that every script on this channel should follow."><Area value={v.brief ?? ''} onChange={set('brief')} /></Field>
-            <Field label="Default video type"><Select value={v.defaultType} onChange={set('defaultType')} options={TYPES} /></Field>
+            <Field label="Default video type"><span className="row"><Thumb art={typePic(v.defaultType)} label={v.defaultType} /><Select value={v.defaultType} onChange={set('defaultType')} options={TYPE_NAMES} /></span></Field>
             <Field label="Look"><Input value={v.look ?? ''} onChange={set('look')} /></Field>
             <Field label="Sound"><Input value={v.sound ?? ''} onChange={set('sound')} /></Field>
             <div className="split" style={{ gap: 10 }}>

@@ -170,12 +170,15 @@ select option { background: var(--card); color: var(--text); }
 .vcard .meta { font-size: 11px; color: var(--muted); }
 
 /* pickers */
+.grid.looks { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .pick { text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 8px; display: block; width: 100%; align-self: start; }
 .pick:hover { border-color: var(--muted); }
 .pick.on { border-color: var(--red); background: var(--sel); }
 .pick .lbl { padding-top: 6px; }
 .opt { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--field); border-radius: 8px; padding: 7px; font-weight: 600; text-align: left; }
 .opt .art { width: 61px; height: 43px; flex: none; }
+.opt.tall { display: grid; gap: 7px; align-content: start; }
+.opt.tall .art { width: 100%; height: auto; }
 .opt.on { border-color: var(--red); background: var(--sel); }
 .opt svg { color: var(--red); margin-left: auto; }
 .setup { display: grid; grid-template-columns: 125px minmax(0, 1fr); gap: 10px; padding: 10px; }
@@ -394,6 +397,7 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .choice input { width: 17px; height: 17px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
 .choice > span { min-width: 0; overflow-wrap: anywhere; } .choice b { display: flex; flex-wrap: wrap; gap: 6px; } .choice small { display: block; font-size: 12px; }
 .choice img { width: 54px; height: 54px; object-fit: contain; border-radius: 7px; background: var(--btn); flex: none; }
+.choice .art img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
 .suggest { display: grid; gap: 8px; justify-items: start; }
 /* task graph */
 .dag { overflow: auto; max-height: 72dvh; border: 1px solid var(--line); border-radius: 9px; background: var(--field); }
