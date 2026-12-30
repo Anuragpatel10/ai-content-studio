@@ -51,6 +51,13 @@ test('the universal studio routes answer, validate and protect', async () => {
   assert.equal((await api(`/${id}`, 'PATCH', { limits: { calls: -1 } })).status, 400); assert.equal((await api(`/${id}/edit`)).status, 404); assert.equal((await api(`/${id}/edit/export`, 'POST', {})).status, 404);
   assert.deepEqual((await api('/library')).body.items, []); assert.equal((await api('/library', 'POST', { projectId: id, id: 'hero' })).status, 404); assert.equal((await api('/library/64b000000000000000000000/model.glb')).status, 404); assert.ok(Array.isArray((await api('/memory')).body.items));
 });
+test('the library says what an item is and which films use it', async () => {
+  const { LibraryItem } = await import('../src/db.ts');
+  const x = await LibraryItem.create({ kind: 'character', key: 'hero', name: 'Hero', version: 1, dir: 'characters/hero.v1', model: 'model.glb', design: { name: 'Hero', species: 'rabbit', description: 'A white rabbit', prompt: 'long' }, meta: { clips: [{ name: 'walk', sec: 1 }] }, label: 'Kit', procedural: true, source: { title: 'Old film' } } as any);
+  const made = await api('/', 'POST', { prompt: 'x', title: 'Uses it', library: [String(x._id)] }); assert.equal(made.status, 201);
+  const [it] = (await api('/library')).body.items; assert.equal(it.design.description, 'A white rabbit'); assert.equal(it.design.prompt, undefined); assert.deepEqual(it.clips, ['walk']); assert.deepEqual(it.films, [{ _id: made.body._id, title: 'Uses it', status: 'draft' }]);
+  await LibraryItem.deleteOne({ _id: x._id });
+});
 test('an edit is checked against the film, saved as a new version, and never replaces the film', async () => {
   const { saveArtifact } = await import('../src/storage.ts'); const { Project } = await import('../src/db.ts');
   const id = (await api('/', 'POST', { prompt: 'x', title: 'Edited' })).body._id; const p = (await Project.findById(id).lean())!; const by = { taskId: 't', authorized: false };

@@ -471,6 +471,9 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .fm-voice { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px) auto; gap: 6px 14px; align-items: center; } .fm-voice audio { width: 100%; height: 38px; }
 .t-group td { padding: 0; background: var(--field); } .t-group button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 11px 12px; border: 0; background: none; text-align: left; } .t-group button:hover { background: var(--hover); }
 .log-day { padding-top: 8px !important; } .log-day b { grid-column: 1 / -1; }
+.lib-pic { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--field); } .lib-pic:hover { border-color: var(--muted); } .lib-pic .art { border-radius: 0; } .lib-pic[data-kind='character'] img { object-fit: contain; }
+.lib-pic > span { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; background: #0b1020cc; color: #fff; font-size: 12px; }
+.lib-item.on { border-color: var(--sec); } .lib-item .btn.on { border-color: var(--sec); color: var(--sec); } .lib-item details { font-size: 12px; } .lib-item details li { padding: 4px 0; }
 /* editor */
 .edit-stage { max-height: none; }
 .tl { display: grid; grid-template-columns: 66px minmax(0, 1fr); }

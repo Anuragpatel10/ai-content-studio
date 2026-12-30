@@ -64,7 +64,7 @@ const TOPICS = [
     ['Overview', 'Watch the film, download it, edit it, or make a similar one with the same idea and settings.'],
     ['Editor', 'Cut, reorder and fade scenes, and change subtitles and volume. The original film stays as it is.'],
     ['Tall or square', 'Export 9:16 or 1:1 from the editor. The sides of the picture are cut off.'],
-    ['Library', 'Keep a 3D character or place, and use it in another film.', '/movies/library', 'Open Library'],
+    ['Library', 'Keep 3D characters and places. Choose one or more, and make a new film with them.', '/movies/library', 'Open Library'],
     ['Remove', 'Takes the film out of the studio. Its files stay in the projects folder.'],
   ] },
   { tab: 'plan', title: 'Plan', rows: [

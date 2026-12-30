@@ -33,7 +33,7 @@ function ScriptView({ s }) {
     </div>
   );
 }
-function DesignView({ v }) {
+export function DesignView({ v }) {
   const rows = [['Clothing', v.clothing], ['Materials', v.materials], ['Atmosphere', v.atmosphere], ['Lighting', v.lighting], ['Height', v.height && `${v.height} m`]].filter(([, x]) => x);
   return (
     <div className="stack tight"><p>{v.description}</p>

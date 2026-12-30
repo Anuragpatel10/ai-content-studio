@@ -209,7 +209,9 @@ With money and credits at 0, no paid service can run.
 - The editor makes a new version. It never changes the original film.
 - **Remove** takes a film out of the app, but its files stay in `projects/`.
 
-The other AI studio pages are **Library** (characters and places to use again), **Studio team** and **Agents at work** (who does what), **Providers** (tools and their cost) and **Memory** (what the studio remembers; you can delete any of it).
+**Library** keeps 3D characters and places, so that they look the same in every film. Choose one or more, then **Make a film with these**. Select a picture to turn the model around, read its description and see which films used it. Saving the same character again keeps the earlier version too.
+
+The other AI studio pages are **Studio team** and **Agents at work** (who does what), **Providers** (tools and their cost) and **Memory** (what the studio remembers; you can delete any of it).
 
 ## Planning
 

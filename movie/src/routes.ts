@@ -100,8 +100,13 @@ export function movieRoutes(o: Orchestrator) {
   r.get('/providers', async (_q, s) => { s.json({ providers: await providerList() }); });
   const fileOf = (x: LibraryDoc, name: string | null) => name && `/api/movies/library/${x._id}/${name}`;
   const itemView = (x: LibraryDoc) => ({ _id: x._id, kind: x.kind, key: x.key, name: x.name, version: x.version, source: { title: x.source.title }, url: fileOf(x, x.model), preview: fileOf(x, x.preview), label: x.label, procedural: x.procedural, createdAt: x.createdAt });
+  /** What the library page shows beside the model. The prompts stay out: they are long and only for the agents. */
+  const aboutItem = ({ design: d, meta }: LibraryDoc) => ({ design: { description: d?.description, clothing: d?.clothing, materials: d?.materials, atmosphere: d?.atmosphere, lighting: d?.lighting, height: d?.height, colors: d?.colors }, clips: (meta?.clips ?? []).map((c: { name: string }) => c.name) });
   const itemOf = async (id: string) => { const x = await LibraryItem.findById(id).lean<LibraryDoc>(); if (!x) throw new MovieError(404, 'Not in the library'); return x; };
-  r.get('/library', async (_q, s) => { s.json({ items: (await LibraryItem.find().sort({ createdAt: -1 }).lean<LibraryDoc[]>()).map(itemView) }); });
+  r.get('/library', async (_q, s) => {
+    const [items, films] = await Promise.all([LibraryItem.find().sort({ createdAt: -1 }).lean<LibraryDoc[]>(), Project.find({ 'library.0': { $exists: true } }).sort({ createdAt: -1 }).select('title status library').lean<ProjectDoc[]>()]);
+    s.json({ items: items.map((x) => ({ ...itemView(x), ...aboutItem(x), films: films.filter((p) => p.library.some((id) => String(id) === String(x._id))).map((p) => ({ _id: p._id, title: p.title, status: p.status })) })) });
+  });
   r.post('/library', async (q, s) => { s.status(201).json(itemView(await keepInLibrary(q.body?.projectId, String(q.body?.id ?? '')))); });
   r.get('/library/:item/:name', async (q, s) => { const x = await itemOf(q.params.item); if (![x.model, x.preview].includes(q.params.name)) throw new MovieError(404, 'Not found'); s.sendFile(libraryFile(x, q.params.name)); });
   r.delete('/library/:item', async (q, s) => { const x = await itemOf(q.params.item); await LibraryItem.deleteOne({ _id: x._id }); did(s); }); // films made with it have their own copy; the files stay on disk
