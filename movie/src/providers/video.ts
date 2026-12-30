@@ -6,11 +6,12 @@ import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { config, MOVIE } from '../config.ts';
-import { FatalError, sleep } from '../errors.ts';
+import { FatalError, Lost, sleep } from '../errors.ts';
 import { ffmpeg, probe } from '../ffmpeg.ts';
 import { withGpu } from '../gpu.ts';
 import type { Limits } from '../media.ts';
 import { call, reachable } from './http.ts';
+import type { PaidJob } from '../db.ts';
 import { fillWorkflow } from './image.ts';
 import type { Hooks } from './image.ts';
 
@@ -91,6 +92,33 @@ async function paidDownload(name: string, url: string, part: string, h: Hooks, h
   }
 }
 const fatal = (e: unknown, signal: AbortSignal) => { if (signal.aborted) throw signal.reason; throw new FatalError(`${(e as Error).message}. It was already charged, so it is not made again automatically.`); };
+
+/**
+ * The note about one paid job. It is written before the job is sent. After a crash, a job with an id is followed; one without may or may not have been
+ * charged, so its price is counted and it is not sent again until a person asks for it.
+ */
+function ledger(provider: string, price: PaidJob['price'], h: Hooks) {
+  let job: PaidJob | null = h.paid?.now?.provider === provider ? h.paid.now : null;
+  const save = async (j: PaidJob | null) => { job = j; await h.paid?.save(j); };
+  const count = async (cost = job?.price ?? price) => { // a crash right between the two counts it twice: too much is safer than too little
+    if (job?.counted) return; if (cost.usd || cost.credits) await h.cost(cost); if (job) await save({ ...job, counted: true }); };
+  return {
+    /** The id of the job from before a restart, or null when a new one has to be sent. */
+    async open(name: string): Promise<string | null> {
+      if (!job) return null;
+      if (job.state === 'started') { h.log(`Going on with the clip that ${name} was already making`); return job.id; }
+      await count(); await save(null);
+      throw new FatalError(`The studio stopped while it sent this clip to ${name}. It may have been charged, so it is not sent again automatically. Retry to send it again.`);
+    },
+    sending: () => save({ token: randomUUID(), provider, state: 'sending', id: '', price, counted: false }),
+    started: (id: string) => save({ ...job!, state: 'started', id }),
+    count, forget: () => save(null),
+    /** The studio is only closing: the job goes on, and so does this task after the next start. */
+    /** The service cannot be reached for a while. The next attempt follows the same job. */
+    follows: (e: unknown) => !!h.paid && job?.state === 'started' && !h.signal.aborted && !(e instanceof FatalError),
+    get waits() { return !!h.paid && !!job && h.signal.aborted && h.signal.reason instanceof Lost && h.signal.reason.resumes; },
+  };
+}
 
 const typeOf = (b: Buffer) => (b.subarray(1, 4).toString('latin1') === 'PNG' ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : null);
 /** A picture for a cloud request. Anything large or unusual becomes a JPEG: Runway takes at most 5 MB after base64. */
@@ -235,23 +263,27 @@ export const runway: VideoProvider = {
     return { usd: 0, credits: rate * wholeSeconds(runway, r) };
   },
   async generate(r, h) {
-    mustBeChosen(runway);
-    const price = runway.estimate(r).credits;
+    const price = runway.estimate(r).credits; const book = ledger('runway', { credits: price }, h); const before = await book.open('Runway');
+    if (!before) mustBeChosen(runway);
     sayLength(runway, r, h);
     return withPart(r, async (part) => {
-      if (r.prompt.length > 1000) h.log('Runway reads at most 1,000 characters, so the end of the description is left out', 'warn');
+      if (r.prompt.length > 1000 && !before) h.log('Runway reads at most 1,000 characters, so the end of the description is left out', 'warn');
       const body: Record<string, unknown> = { model: config.runwayModel, promptText: r.prompt.slice(0, 1000).toWellFormed(), ratio: r.height > r.width ? '720:1280' : '1280:720', duration: wholeSeconds(runway, r), seed: r.seed >>> 0 };
-      if (r.image) { const p = await picture(r.image, part, h.signal); body.promptImage = `data:${p.mime};base64,${p.data}`; }
-      h.progress(0.02, 'Sending the clip to Runway');
+      if (r.image && !before) { const p = await picture(r.image, part, h.signal); body.promptImage = `data:${p.mime};base64,${p.data}`; }
       h.signal.throwIfAborted();
-      let made: any;
-      try { made = await (await runwayCall(r.image ? '/v1/image_to_video' : '/v1/text_to_video', { ...json(body), signal: h.signal })).json(); } catch (e) {
+      let made: any = { id: before };
+      if (!before) try {
+        h.progress(0.02, 'Sending the clip to Runway'); await book.sending();
+        made = await (await runwayCall(r.image ? '/v1/image_to_video' : '/v1/text_to_video', { ...json(body), signal: h.signal })).json();
+      } catch (e) {
         // The answer is lost but the job may exist: count it, and do not send it again.
-        if (h.signal.aborted || lost(e)) { await h.cost({ credits: price }); h.log('Runway may have started this clip. Its full price is counted', 'warn'); }
+        const waits = book.waits; if (h.signal.aborted || lost(e)) { await book.count(); h.log('Runway may have started this clip. Its full price is counted', 'warn'); }
+        if (!waits) await book.forget();
         if (lost(e)) throw new FatalError(`${(e as Error).message}. It may have been charged, so it is not sent again automatically.`);
         throw e;
       }
-      if (typeof made.id !== 'string') throw new FatalError('Runway did not return a task');
+      if (typeof made.id !== 'string') { await book.forget(); throw new FatalError('Runway did not return a task'); }
+      if (!before) await book.started(made.id);
       const route = `/v1/tasks/${encodeURIComponent(made.id)}`;
       let state = 'PENDING'; let ended = false;
       try {
@@ -266,20 +298,23 @@ export const runway: VideoProvider = {
           state = t.status;
           if (!['SUCCEEDED', 'FAILED', 'CANCELLED'].includes(state)) { h.progress(0.05 + 0.85 * (Number(t.progress) || 0), `Runway: ${state === 'RUNNING' ? 'working' : 'waiting in its queue'}`); continue; }
           ended = true;
-          await h.cost({ credits: Number(t.cost?.credits ?? (state === 'SUCCEEDED' ? price : 0)) });
+          await book.count({ credits: Number(t.cost?.credits ?? (state === 'SUCCEEDED' ? price : 0)) });
           if (state !== 'SUCCEEDED') {
+            await book.forget();
             const text = `Runway could not make the clip: ${t.failure ?? state.toLowerCase()}${t.failureCode ? ` (${t.failureCode})` : ''}`;
             throw /SAFETY|ASSET\.INVALID/.test(t.failureCode ?? '') ? new FatalError(text) : new Error(text); // the docs say not to repeat these
           }
           const url = t.output?.[0];
-          if (typeof url !== 'string' || !URL.canParse(url) || (new URL(url).protocol !== 'https:' && new URL(url).origin !== new URL(config.runwayUrl).origin)) throw new FatalError('Runway finished without a video');
+          if (typeof url !== 'string' || !URL.canParse(url) || (new URL(url).protocol !== 'https:' && new URL(url).origin !== new URL(config.runwayUrl).origin)) { await book.forget(); throw new FatalError('Runway finished without a video'); }
           await paidDownload('Runway', url, part, h);
-          return await accept('Runway', part, r, { provider: 'runway', model: config.runwayModel, job: made.id, seed: body.seed, prompt: body.promptText, credits: t.cost?.credits ?? price }, h.signal).catch((e) => fatal(e, h.signal));
+          return await accept('Runway', part, r, { provider: 'runway', model: config.runwayModel, job: made.id, seed: body.seed, prompt: body.promptText, credits: t.cost?.credits ?? price }, h.signal).catch(async (e) => { if (!h.signal.aborted) await book.forget(); return fatal(e, h.signal); });
         }
       } catch (e) {
+        if (book.waits || (!ended && book.follows(e))) throw e;
+        if (ended && h.signal.aborted) await book.forget(); // cancelled by a person
         if (!ended) { // stop the paid job. Runway gives nothing back once it is running, and a cancelled task cannot be read again
           await runwayCall(route, { method: 'DELETE', timeoutMs: 10_000 }).catch(() => h.log(`Runway task ${made.id} could not be cancelled. Look at it in the Runway portal`, 'warn'));
-          await h.cost({ credits: price });
+          await book.count(); await book.forget();
           h.log('The clip was cancelled at Runway. Its full price is counted, because Runway may still charge it', 'warn');
         }
         throw e;
@@ -326,41 +361,51 @@ export const gemini: VideoProvider = {
     return { usd: ceil((wholeSeconds(gemini, r) * p.perSec[geminiSize(r)] * p.video + input * p.input) / 1e6), credits: 0 };
   },
   async generate(r, h) {
-    mustBeChosen(gemini);
-    const price = gemini.estimate(r).usd;
+    const price = gemini.estimate(r).usd; const book = ledger('gemini', { usd: price }, h); const before = await book.open('Gemini');
+    if (!before) mustBeChosen(gemini);
     sayLength(gemini, r, h);
     return withPart(r, async (part) => {
       const text = `${r.prompt}\n\n${r.image ? 'Start from the given picture as the first frame. ' : ''}In a single continuous shot, with no scene cuts. No dialogue.`;
-      const p = r.image ? await picture(r.image, part, h.signal) : null;
+      const p = r.image && !before ? await picture(r.image, part, h.signal) : null;
       const input = p ? [{ type: 'image', data: p.data, mime_type: p.mime }, { type: 'text', text }] : text;
       const format = { type: 'video', aspect_ratio: r.height > r.width ? '9:16' : '16:9', resolution: geminiSize(r), duration: `${wholeSeconds(gemini, r)}s`, delivery: 'uri' };
       h.progress(0.05, 'Gemini is making the clip');
       h.signal.throwIfAborted();
-      let j: any;
-      try { j = await (await geminiCall('/interactions', { ...json({ model: config.geminiVideoModel, input, response_format: format }), signal: h.signal, timeoutMs: 15 * 60_000 })).json(); } catch (e) {
-        if (h.signal.aborted || lost(e)) { await h.cost({ usd: price }); h.log('Gemini may still charge this clip. Its estimated price is counted', 'warn'); }
-        if (lost(e)) throw new FatalError(`${(e as Error).message}. It may have been charged, so it is not sent again automatically.`);
-        throw e;
+      let j: any = null; let usd = price; let id = before; let data: string | null = null;
+      if (!before) {
+        await book.sending();
+        try { j = await (await geminiCall('/interactions', { ...json({ model: config.geminiVideoModel, input, response_format: format }), signal: h.signal, timeoutMs: 15 * 60_000 })).json(); } catch (e) {
+          const waits = book.waits; if (h.signal.aborted || lost(e)) { await book.count(); h.log('Gemini may still charge this clip. Its estimated price is counted', 'warn'); }
+          if (!waits) await book.forget();
+          if (lost(e)) throw new FatalError(`${(e as Error).message}. It may have been charged, so it is not sent again automatically.`);
+          throw e;
+        }
+        usd = geminiCost(j.usage) ?? (j.status === 'completed' ? price : 0);
+        const clip = (j.steps ?? []).filter((s: any) => s.type === 'model_output').flatMap((s: any) => s.content ?? []).findLast((c: any) => c.type === 'video');
+        if (j.status === 'completed') id = String(clip?.uri ?? '').match(/files\/([a-zA-Z0-9_-]+)/)?.[1] ?? null; // only the id is used: the key goes to Google's address and nowhere else
+        data = clip?.data ? String(clip.data) : null;
+        if (id) await book.started(id);
+        await book.count({ usd }); if (!id) await book.forget();
+        if (j.status !== 'completed' || !clip) throw new FatalError(`Gemini did not make the clip: ${hide(j.errors?.[0]?.message ?? j.error?.message ?? `status ${j.status}, no video`)}`);
       }
-      const usd = geminiCost(j.usage) ?? (j.status === 'completed' ? price : 0);
-      if (usd) await h.cost({ usd });
-      const clip = (j.steps ?? []).filter((s: any) => s.type === 'model_output').flatMap((s: any) => s.content ?? []).findLast((c: any) => c.type === 'video');
-      if (j.status !== 'completed' || !clip) throw new FatalError(`Gemini did not make the clip: ${hide(j.errors?.[0]?.message ?? j.error?.message ?? `status ${j.status}, no video`)}`);
-      if (clip.data) await fsp.writeFile(part, Buffer.from(String(clip.data), 'base64'));
+      if (data) await fsp.writeFile(part, Buffer.from(data, 'base64'));
       else {
-        const id = String(clip.uri ?? '').match(/files\/([a-zA-Z0-9_-]+)/)?.[1]; // only the id is used: the key goes to Google's address and nowhere else
         if (!id) throw new FatalError('Gemini finished without a video file');
         for (let failures = 0, until = Date.now() + 10 * 60_000; ;) {
           let state = '';
-          try { state = ((await (await geminiCall(`/files/${id}`, { signal: h.signal })).json()) as any).state; failures = 0; } catch (e) { if (h.signal.aborted || e instanceof FatalError || ++failures > 5) fatal(e, h.signal); }
+          try { state = ((await (await geminiCall(`/files/${id}`, { signal: h.signal })).json()) as any).state; failures = 0; } catch (e) {
+            if (!h.signal.aborted && e instanceof FatalError) await book.forget(); // the file is gone
+            if (h.signal.aborted || e instanceof FatalError || ++failures > 5) fatal(e, h.signal);
+          }
           if (state === 'ACTIVE') break;
+          if (state === 'FAILED') await book.forget();
           if (state === 'FAILED' || Date.now() > until) throw new FatalError('Gemini could not prepare the finished clip for download. It was already charged, so it is not made again automatically.');
           h.progress(0.8, 'Gemini is preparing the file');
           await sleep(pollMs(), h.signal);
         }
         await paidDownload('Gemini', `${config.geminiUrl}/files/${id}:download?alt=media`, part, h, { 'x-goog-api-key': config.geminiKey });
       }
-      return accept('Gemini', part, r, { provider: 'gemini', model: config.geminiVideoModel, job: j.id, prompt: text, usd }, h.signal).catch((e) => fatal(e, h.signal));
+      return accept('Gemini', part, r, { provider: 'gemini', model: config.geminiVideoModel, job: j?.id ?? id, prompt: text, usd }, h.signal).catch(async (e) => { if (!h.signal.aborted) await book.forget(); return fatal(e, h.signal); });
     });
   },
 };

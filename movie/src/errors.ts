@@ -1,5 +1,7 @@
 /** Trying again cannot help: bad input, a missing tool, a refused request. */
 export class FatalError extends Error {}
+/** A run was interrupted: that is no failure of the task. `resumes`: the studio is only closing, and the same task goes on after the next start. */
+export class Lost extends Error { resumes: boolean; constructor(why: string, resumes = false) { super(why); this.resumes = resumes; } }
 /** The graphics card went to another job, because this one gave no sign of life for too long. The work is stopped and can be done again. */
 export class GpuLost extends Error { override name = 'GpuLost'; }
 /** Carries an HTTP status, like HttpError in the server. */

@@ -525,7 +525,8 @@ See [API_REFERENCE.md](ai-voice-studio/API_REFERENCE.md).
 |---|---|
 | Server | Crashes are written to `server/.data/crash.log`. Jobs continue at the next start |
 | Video without a job | Returned to draft after 30 seconds |
-| Film task | Given out again after 45 seconds without a sign of life |
+| Film task | Given out again after 45 seconds without a sign of life. What it had saved is used again when the content is the same, and tasks it had added keep their work |
+| Clip at Runway or Gemini | A job that was accepted is followed after the restart and not paid for again. If the stop came while the clip was being sent, its price is counted and the task stops: press Retry to send it again |
 | Speech process | Started again, and the line is tried once more |
 
 **Backups**

@@ -8,6 +8,7 @@ import { clean } from '../../../server/src/engines/pictures.js';
 import { config, MOVIE } from '../config.ts';
 import { FatalError, sleep } from '../errors.ts';
 import { withGpu } from '../gpu.ts';
+import type { PaidJobs } from '../agents/base.ts';
 import { rasterize } from '../raster.ts';
 import { call, reachable } from './http.ts';
 import { llmReady, think } from './llm.ts';
@@ -19,7 +20,7 @@ export interface ImageRequest {
   references?: string[]; colors: string[]; feedback?: string;
 }
 export interface GeneratedImage { view: string; variation: number; png: Buffer; meta: Record<string, unknown> }
-export interface Hooks { signal: AbortSignal; progress(p: number, note?: string): void; log(m: string, level?: 'info' | 'warn'): void; cost(c: { usd?: number; credits?: number; calls?: number }): Promise<void> }
+export interface Hooks { signal: AbortSignal; progress(p: number, note?: string): void; log(m: string, level?: 'info' | 'warn'): void; cost(c: { usd?: number; credits?: number; calls?: number }): Promise<void>; /** Where a paid job is written down, so that a crash does not pay for it twice. */ paid?: PaidJobs }
 export interface ImageProvider {
   id: string; name: string; procedural: boolean; label: string; usesGpu(): boolean;
   capabilities: { references: boolean; variations: boolean; negativePrompt: boolean };

@@ -1,7 +1,7 @@
 /** What every agent is made of. An agent is code that runs a task: typed input, typed output, tools, limits and checks. */
 import { z } from 'zod';
 import type { AgentId, Gate, Lane, Stage } from '../contracts.ts';
-import type { ArtifactDoc, ProjectDoc, TaskDoc } from '../db.ts';
+import type { ArtifactDoc, PaidJob, ProjectDoc, TaskDoc } from '../db.ts';
 import type { Limits } from '../media.ts';
 import type { SaveRequest } from '../storage.ts';
 
@@ -11,6 +11,8 @@ export interface TaskSpec {
   /** Keys of the tasks that must be completed first. */
   after?: string[]; gate?: Gate; priority?: number;
 }
+/** `save` keeps the job in the database; null forgets it. */
+export interface PaidJobs { now: PaidJob | null; save(j: PaidJob | null): Promise<void> }
 export interface Context {
   project: ProjectDoc; task: TaskDoc; signal: AbortSignal; dir: string; tmp: string;
   /** Output of a finished task this one depends on, by key. */
@@ -21,6 +23,8 @@ export interface Context {
   progress(p: number, note?: string): void;
   save(r: SaveRequest): Promise<ArtifactDoc>;
   cost(c: { usd?: number; credits?: number; calls?: number }): Promise<void>;
+  /** The paid job this task has open, also from a run before a crash. */
+  paid: PaidJobs;
   /** What may still be spent in this film. */
   budget(): Promise<Limits>;
   /** What was decided earlier in this film, as text for a prompt. Empty when nothing was. */

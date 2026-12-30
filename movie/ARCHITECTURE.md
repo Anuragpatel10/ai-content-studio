@@ -32,7 +32,11 @@ The server starts the orchestrator and mounts the API in `server/src/index.js` a
 MongoDB holds the truth. A queue message only says that a task is ready; a worker must still claim it with an atomic `queued` → `running` update. A lost or doubled message is therefore harmless.
 
 - A running task writes a heartbeat every 4 seconds. After 45 seconds of silence it goes back in line.
-- A clean stop puts running tasks back without using up an attempt.
+- A clean stop puts running tasks back without using up an attempt. A killed run counts as one attempt.
+- A file is written under a temporary name (`.<id>.part`), gets its real name in one step, and then its record. Each record has the `runId` of the run that saved it. A run that repeats an unfinished one takes over the same content instead of making a second version; `finishedRuns` on the task tells them apart.
+- The tasks that a task adds and its own result (`planned`) are saved in one command. After a crash that task is only finished, not run again.
+- `paid` on a task is the note about a job at Runway or Gemini. It is written before the job is sent and gets the job's id from the answer. Cancelling or redoing a task that is running cancels a Runway job; closing the studio does not.
+- `test/crash.test.ts` kills a small film after every step of saving and compares the result with a film that was never stopped.
 - RabbitMQ uses one durable priority queue per lane, `movie.<lane>`, and reconnects by itself.
 
 | Lane | Work | Limit per process |

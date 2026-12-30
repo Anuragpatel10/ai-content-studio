@@ -22,7 +22,7 @@ The roadmap asks for these, and the code has them: a task graph in MongoDB with 
 |---|---|---|---|
 | P0-1 | One lock and one set of limits for all heavy work | 🧪 | A job that lost the card stops; a waiting voice job holds no video memory; films keep to heat, disk and battery limits. *Left: one real run each of VoxCPM2 and a film* |
 | P0-2 | Backup of database and files, with a check and a way back | ✅ | Files are saved once each; a check restores for real; lost files come back; nothing is overwritten. *Left: automatic weekly check, copy to another drive* |
-| P0-3 | Safe to retry: a crash at any point leaves no double or lost result | 🔨 | A test stops a film at every step of saving, and the result is the same as without a stop. *Known gap: a crash between writing a file and its record leaves an unlisted file* |
+| P0-3 | Safe to retry: a crash at any point leaves no double or lost result | 🧪 | A test stops a film at every step of saving, and the result is the same as without a stop. Paid clips are followed after a restart. *Left: one real restart during a Runway or Gemini clip (needs a key). An AI step that answers differently the second time still leaves its first file as an older version* |
 | P0-4 | Job tracing | 🔨 | Each run of a task shows its wait, duration, provider, attempts, peak video memory and error, on the film's page. *Now: one log and totals for each agent* |
 | P0-5 | Cancelled 3D jobs keep the lock until their server is idle; GPU rendering takes the lock | ⬜ | The next job never starts while Hunyuan3D or TRELLIS still works |
 | P0-6 | Tests against real services, started by hand | 🔑 | ComfyUI, Hunyuan3D, TRELLIS, Runway and Gemini each have one small real test that is skipped when the service is absent |

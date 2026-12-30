@@ -32,11 +32,14 @@ export const Project = make<ProjectDoc>('MovieProject', 'movie_projects', new Sc
   cost: { usd: { type: Number, default: 0 }, credits: { type: Number, default: 0 }, calls: { type: Number, default: 0 } }, elapsedMs: { type: Number, default: 0 },
 }, { timestamps: true }));
 
+/** Written down before a paid job is sent, so that after a crash it is followed and not paid for again. `sending`: whether it arrived is not known. */
+export interface PaidJob { token: string; provider: string; state: 'sending' | 'started'; id: string; price: { usd?: number; credits?: number }; /** The price is in the film's costs already. */ counted: boolean }
 export interface TaskDoc {
   _id: Id; project: Id; taskId: string; key: string; agentId: AgentId; action: string; title: string; stage: Stage; gate: Gate | null; status: TaskStatus;
   input: Record<string, any>; output: any; error: string; dependencies: string[]; spawnedBy: string | null; superseded: boolean;
   priority: number; attempts: number; maxAttempts: number; notBefore: Date | null; authorized: boolean;
   lane: Lane; runId: string | null; queuedBy: string | null; queuedAt: Date | null; worker: string | null; beatAt: Date | null; progress: number; note: string;
+  /** Runs that ended well. What another run saved is a leftover of a crash or a failure. */ finishedRuns?: string[]; /** A job at a paid service that this task has started. */ paid?: PaidJob | null; /** The tasks it adds are in the film; only finishing it is left. */ planned?: { runId: string; output: any } | null;
   startedAt: Date | null; finishedAt: Date | null; elapsedMs: number; history: { at: Date; status: string; note?: string }[]; createdAt: Date;
 }
 const task = new Schema({
@@ -49,6 +52,7 @@ const task = new Schema({
   authorized: { type: Boolean, default: false },
   lane: { type: String, enum: LANES, default: 'cpu' }, runId: { type: String, default: null }, queuedBy: { type: String, default: null }, queuedAt: { type: Date, default: null }, worker: { type: String, default: null }, beatAt: { type: Date, default: null },
   progress: { type: Number, default: 0 }, note: { type: String, default: '' }, startedAt: Date, finishedAt: Date, elapsedMs: { type: Number, default: 0 },
+  finishedRuns: { type: [String], default: [] }, paid: { type: Schema.Types.Mixed, default: null }, planned: { type: Schema.Types.Mixed, default: null },
   history: [{ _id: false, at: Date, status: String, note: String }],
 }, { timestamps: true, minimize: false });
 task.index({ project: 1, status: 1 });
@@ -66,12 +70,12 @@ export const ARTIFACT_KINDS = ['script', 'storyboard', 'character', 'environment
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 export interface ArtifactDoc {
   _id: Id; project: Id; kind: ArtifactKind; name: string; version: number; file: string | null; data: any; bytes: number; sha256: string;
-  approved: boolean; provider: string; procedural: boolean; label: string; meta: Record<string, any>; taskId: string; createdAt: Date;
+  approved: boolean; provider: string; procedural: boolean; label: string; meta: Record<string, any>; taskId: string; /** The run of the task that saved it. */ runId?: string | null; createdAt: Date;
 }
 const artifactSchema = () => new Schema({
   project, kind: { type: String, enum: ARTIFACT_KINDS, required: true }, name: { type: String, required: true }, version: { type: Number, required: true },
   file: { type: String, default: null }, data: { type: Schema.Types.Mixed, default: null }, bytes: Number, sha256: String, approved: { type: Boolean, default: false },
-  provider: { type: String, required: true }, procedural: { type: Boolean, default: false }, label: { type: String, required: true }, meta: { type: Schema.Types.Mixed, default: {} }, taskId: { type: String, index: true },
+  provider: { type: String, required: true }, procedural: { type: Boolean, default: false }, label: { type: String, required: true }, meta: { type: Schema.Types.Mixed, default: {} }, taskId: { type: String, index: true }, runId: { type: String, default: null },
 }, { timestamps: true, minimize: false }).index({ project: 1, kind: 1, name: 1, version: -1 }, { unique: true });
 const store = (name: string, collection: string) => make<ArtifactDoc>(name, collection, artifactSchema());
 const Scripts = store('MovieScript', 'movie_scripts');

@@ -143,7 +143,7 @@ export function movieRoutes(o: Orchestrator) {
 
   r.get('/:id', async (q, s) => {
     const p = await find(q); const own = { project: p._id };
-    const [tasks, approvals, renders, files, repairs] = await Promise.all([Task.find({ ...own, superseded: false }).sort({ createdAt: 1, _id: 1 }).lean<TaskDoc[]>(), Approval.find(own).sort({ createdAt: 1 }).lean(), RenderJob.find(own).sort({ first: 1 }).lean(), Promise.all(artifactStores().map((M) => M.find(own).select('-data').lean<ArtifactDoc[]>())), Repair.find(own).sort({ at: 1 }).lean()]);
+    const [tasks, approvals, renders, files, repairs] = await Promise.all([Task.find({ ...own, superseded: false }).select('-paid -planned -finishedRuns').sort({ createdAt: 1, _id: 1 }).lean<TaskDoc[]>(), Approval.find(own).sort({ createdAt: 1 }).lean(), RenderJob.find(own).sort({ first: 1 }).lean(), Promise.all(artifactStores().map((M) => M.find(own).select('-data').lean<ArtifactDoc[]>())), Repair.find(own).sort({ at: 1 }).lean()]);
     const artifacts = files.flat().sort((a, b) => +b.createdAt - +a.createdAt).map((a) => ({ _id: a._id, kind: a.kind, name: a.name, version: a.version, file: a.file, url: urlOf(p, a.file), bytes: a.bytes, approved: a.approved, provider: a.provider, procedural: a.procedural, label: a.label, meta: a.meta, createdAt: a.createdAt, taskId: a.taskId }));
     const qa = tasks.find((t) => t.agentId === 'quality-assurance');
     const report = qa?.output ?? (qa?.status === 'failed' ? (await latest(p._id, 'report', 'quality'))?.data : null);

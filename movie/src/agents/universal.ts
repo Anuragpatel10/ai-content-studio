@@ -16,7 +16,7 @@ import { libraryFile } from '../library.ts';
 import { DEFAULT_LIMITS, Edit, MODES, MotionFilm, MotionScene, Slide } from '../media.ts';
 import type { MotionScript } from '../media.ts';
 import { think } from '../providers/llm.ts';
-import { videoProvider } from '../providers/video.ts';
+import { VIDEO_PROVIDERS, videoProvider } from '../providers/video.ts';
 import { chooseMode } from '../router.ts';
 import { inside, refOf } from '../storage.ts';
 import { action, MIN, Ref } from './base.ts';
@@ -121,7 +121,9 @@ export const videoGeneration: Agent = {
     'generate-clip': action({
       input: Which, output: z.object({ media: MediaOut, provider: z.string(), fallback: z.boolean(), ref: Ref }), timeoutMs: 60 * MIN,
       async run({ id }, ctx) {
-        const sc = sceneOf(ctx, id); const p = await videoProvider(await ctx.budget());
+        // A clip that was already being made before a restart is fetched, whatever is left of the limits: it is paid.
+        const open = ctx.paid.now ? VIDEO_PROVIDERS[ctx.paid.now.provider] : null;
+        const sc = sceneOf(ctx, id); const p = open ?? await videoProvider(await ctx.budget());
         if (!p) {
           ctx.log(`"${sc.title}": no video model can be used, so this shot is a still picture with a slow camera move. It is not AI video.`, 'warn');
           const { provider, images } = await slidePicture(ctx, id);
@@ -129,8 +131,8 @@ export const videoGeneration: Agent = {
         }
         const out = path.join(ctx.tmp, 'clip.mp4'); const { width, height } = { width: Math.round((ctx.project.height * 16) / 9 / 2) * 2, height: ctx.project.height };
         const request = { prompt: `${sc.slide.visual}${ctx.feedback ? ` ${ctx.feedback}` : ''}`, seconds: Math.max(p.capabilities.seconds[0], Math.min(p.capabilities.seconds[1], Math.ceil(sc.duration))), width, height, fps: ctx.project.fps, seed: seedOf(`${id}${ctx.task.history.length}`), to: out };
-        const hooks = { signal: ctx.signal, progress: ctx.progress, log: ctx.log, cost: ctx.cost }; // the provider reports what it really cost
-        const made = await (p.local ? p.generate(request, hooks) : oneByOne(async () => { ctx.signal.throwIfAborted(); const now = await videoProvider(await ctx.budget()); if (!now) throw new Error('The video model is no longer available'); return now.generate(request, hooks); }));
+        const hooks = { signal: ctx.signal, progress: ctx.progress, log: ctx.log, cost: ctx.cost, paid: ctx.paid }; // the provider reports what it really cost
+        const made = await (p.local ? p.generate(request, hooks) : oneByOne(async () => { ctx.signal.throwIfAborted(); const now = open ?? await videoProvider(await ctx.budget()); if (!now) throw new Error('The video model is no longer available'); return now.generate(request, hooks); }));
         const a = await ctx.save({ kind: 'clip', name: id, folder: 'clips', ext: 'mp4', from: out, provider: p.id, procedural: p.procedural, label: p.label, meta: { ...made.meta, prompt: request.prompt, sec: made.sec, role: 'clip' } });
         const dir = `clips/${id}.v${a.version}-frames`; await fsp.mkdir(inside(ctx.project, dir), { recursive: true });
         await ffmpeg(['-i', inside(ctx.project, a.file!), '-vf', `fps=${ctx.project.fps},scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`, '-start_number', '0', path.join(inside(ctx.project, dir), 'f%06d.png')], { signal: ctx.signal });

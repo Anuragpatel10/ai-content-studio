@@ -11,8 +11,8 @@ import type { Context, Problem, TaskSpec } from './agents/base.ts';
 import { LANES } from './contracts.ts';
 import type { AgentId, Gate, Lane, TaskMessage } from './contracts.ts';
 import { AgentRecord, Approval, ARTIFACTS, artifactStores, Log, Memory, prepareDb, Project, RenderJob, Repair, Task } from './db.ts';
-import type { ApprovalDoc, ArtifactKind, ProjectDoc, TaskDoc } from './db.ts';
-import { FatalError, MovieError, messageOf } from './errors.ts';
+import type { ApprovalDoc, ArtifactKind, PaidJob, ProjectDoc, TaskDoc } from './db.ts';
+import { FatalError, Lost, MovieError, messageOf } from './errors.ts';
 import { DEFAULT_LIMITS, Limits } from './media.ts';
 import type { Autonomy, Mode } from './media.ts';
 import { learnTool, recallText, remember } from './memory.ts';
@@ -26,7 +26,6 @@ const LEASE = 45_000;
 const TICK = 2000;
 /** A message that nobody picked up for this long is sent again. */
 const LOST = 10 * 60_000;
-class Lost extends Error {}
 /** Lanes that make the computer hot or fill its disk. They wait while it needs a rest. */
 const HEAVY: readonly Lane[] = ['gpu', 'blender', 'render'];
 
@@ -67,16 +66,23 @@ export class Orchestrator {
     await Task.updateMany({ status: 'queued' }, { status: 'pending' });
     const busy = await Task.distinct('taskId', { status: 'running' });
     await RenderJob.updateMany({ status: 'running', taskId: { $nin: busy } }, { status: 'cancelled' });
+    await this.reopen();
     if (lanes.length) await this.queue.consume(lanes, (m) => this.work(m));
     this.timer = setInterval(() => { this.pump().catch((e) => console.error('[movie]', messageOf(e))); }, TICK);
     this.timer.unref();
     await this.pump();
   }
+  /** A crash can fall between redoing a step of a finished film and saying that the film runs again. */
+  private async reopen() {
+    const open = await Task.distinct('project', { superseded: false, status: { $in: ['pending', 'queued', 'running', 'waiting_for_approval'] } });
+    await Project.updateMany({ _id: { $in: open }, status: 'completed' }, { status: 'running', error: '' });
+    for (const a of await Approval.find({ status: 'pending' }).lean()) if (!(await Task.exists({ taskId: a.taskId, runId: a.runId, status: 'waiting_for_approval' }))) await Approval.deleteOne({ _id: a._id, status: 'pending' }); // its step was redone
+  }
   /** Stop cleanly: running tasks are interrupted and go back in line without losing an attempt. */
   async stop() {
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
-    for (const r of this.running.values()) r.stop.abort(new Lost('shutting down'));
+    for (const r of this.running.values()) r.stop.abort(new Lost('shutting down', true));
     await this.queue.close();
     await this.pumping?.catch(() => {});
     await Task.updateMany({ status: 'queued', queuedBy: this.worker }, { status: 'pending' }); // for whoever is still running
@@ -108,13 +114,12 @@ export class Orchestrator {
     const p = await this.get(id);
     if (!['draft', 'cancelled'].includes(p.status)) throw new MovieError(409, 'This movie has already been started');
     if (p.status === 'cancelled') {
-      await Project.updateOne({ _id: p._id }, { status: 'running', error: '' });
       await Task.updateMany({ project: p._id, status: 'cancelled', superseded: false }, { status: 'pending', attempts: 0, error: '', notBefore: null });
     } else {
-      await Project.updateOne({ _id: p._id }, { status: 'running', error: '' });
       const route: TaskSpec[] = p.mode ? [] : [{ key: 'route', agentId: 'media-router', action: 'choose-mode', title: 'Choose how to make it', stage: 'script', priority: 9 }];
       await this.addTasks(p, [...route, { key: 'plan', agentId: 'director', action: 'plan-production', title: 'Plan the production', stage: 'script', priority: 9, after: route.map((x) => x.key) }], null);
     }
+    await Project.updateOne({ _id: p._id }, { status: 'running', error: '' }); // last: a film that runs always has its tasks
     this.log(p, 'info', 'director', '', 'Production started', 'production.started');
     await this.pump();
   }
@@ -152,19 +157,27 @@ export class Orchestrator {
 
   // --- Tasks ----------------------------------------------------------------------------------------------------
   private taskId = (p: ProjectDoc, key: string) => `${p.slug}.${key}`; // safe in a URL
-  private async addTasks(p: ProjectDoc, list: TaskSpec[], spawnedBy: string | null) {
-    const keys = new Set([...list.map((s) => s.key), ...(await Task.find({ project: p._id, superseded: false }).distinct('key'))]);
-    for (const s of list) {
+  /**
+   * Add tasks to a film. It is one command that ends with the result of the task that adds them (`by`), so after a crash either nothing was added, or that
+   * task is not run again and the ones it added keep what they have done.
+   */
+  private async addTasks(p: ProjectDoc, list: TaskSpec[], by: { taskId: string; runId: string; output: unknown } | null) {
+    const ids = list.map((s) => this.taskId(p, s.key));
+    const [known, replaced] = await Promise.all([Task.find({ project: p._id, superseded: false }).distinct('key'), Task.find({ taskId: { $in: ids }, superseded: true }).distinct('taskId')]);
+    if (replaced.length) for (const M of artifactStores()) await M.updateMany({ project: p._id, taskId: { $in: replaced }, approved: true }, { approved: false }); // in case a crash cut the redo short
+    const keys = new Set([...list.map((s) => s.key), ...known]);
+    const writes: any[] = list.map((s, i) => {
       const agent = this.agents[s.agentId];
       if (!agent?.actions[s.action]) throw new FatalError(`The ${s.agentId} agent cannot do "${s.action}"`);
       for (const k of s.after ?? []) if (!keys.has(k)) throw new FatalError(`"${s.key}" waits for "${k}", which does not exist`);
-      await Task.updateOne({ taskId: this.taskId(p, s.key) }, {
-        $set: {
-          project: p._id, key: s.key, agentId: s.agentId, action: s.action, title: s.title, stage: s.stage, gate: s.gate ?? null, input: s.input ?? {}, dependencies: (s.after ?? []).map((k) => this.taskId(p, k)),
-          status: 'pending', superseded: false, spawnedBy, priority: s.priority ?? 5, maxAttempts: agent.retry.attempts, attempts: 0, output: null, error: '', notBefore: null, progress: 0, note: '', startedAt: null, finishedAt: null, elapsedMs: 0, runId: null,
-        },
-      }, { upsert: true });
-    }
+      return { updateOne: { filter: { taskId: ids[i] }, upsert: true, update: { $set: {
+        project: p._id, key: s.key, agentId: s.agentId, action: s.action, title: s.title, stage: s.stage, gate: s.gate ?? null, input: s.input ?? {}, dependencies: (s.after ?? []).map((k) => this.taskId(p, k)),
+        status: 'pending', superseded: false, spawnedBy: by?.taskId ?? null, priority: s.priority ?? 5, maxAttempts: agent.retry.attempts, attempts: 0, output: null, error: '', notBefore: null, progress: 0, note: '', startedAt: null, finishedAt: null, elapsedMs: 0, runId: null, paid: null, planned: null,
+        ...(replaced.includes(ids[i]) ? { authorized: true } : {}), // a redo took the old one away, so new versions are allowed
+      } } } };
+    });
+    if (by) writes.push({ updateOne: { filter: { taskId: by.taskId, runId: by.runId, status: 'running' }, update: { $set: { planned: { runId: by.runId, output: by.output } } } } });
+    await Task.bulkWrite(writes);
   }
 
   /** Send every task that can run now to its lane. */
@@ -234,7 +247,9 @@ export class Orchestrator {
   // --- Doing the work -------------------------------------------------------------------------------------------
   private async work(m: TaskMessage) {
     if (this.stopped) return;
-    const runId = randomUUID();
+    // The run before a crash had added its tasks already: this one only finishes it, under the same name.
+    const planned = (await Task.findOne({ taskId: m.taskId, status: 'queued' }).select('planned').lean<TaskDoc>())?.planned;
+    const runId = planned?.runId ?? randomUUID();
     const started = new Date();
     const task = await Task.findOneAndUpdate({ taskId: m.taskId, status: 'queued' }, {
       status: 'running', runId, worker: this.worker, beatAt: started, startedAt: started, finishedAt: null, progress: 0, note: '', error: '', $inc: { attempts: 1 }, $push: { history: { at: started, status: 'running' } },
@@ -258,7 +273,10 @@ export class Orchestrator {
     let state = { progress: 0, note: '' };
     const beat = setInterval(async () => {
       const r = await Task.updateOne(mine, { beatAt: new Date(), ...state }).catch(() => null);
-      if (r && !r.matchedCount) stop.abort(new Lost('cancelled')); // cancelled from another process
+      if (!r || r.matchedCount || stop.signal.aborted) return;
+      // Cancelled from another process, or given to another worker while this one did not answer. That worker follows the same paid job, so it must live on.
+      const now = await Task.findOne({ taskId: task.taskId }).select('status paid').lean<TaskDoc>().catch(() => undefined); // null: the film was removed
+      stop.abort(new Lost('cancelled', now === undefined || (!!now && now.status !== 'cancelled' && !!now.paid)));
     }, BEAT);
     const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(act.timeoutMs)]);
     const log = (message: string, level: 'info' | 'warn' | 'error' = 'info', event = '') => this.log(project, level, task.agentId, task.taskId, message, event);
@@ -273,26 +291,35 @@ export class Orchestrator {
         save: async (r) => { signal.throwIfAborted(); const a = await saveArtifact(project, task, r); log(`Saved ${a.name} v${a.version} (${a.label})`, 'info', 'asset.created'); return a; },
         cost: async (c) => { await Project.updateOne({ _id: project._id }, { $inc: { 'cost.usd': c.usd ?? 0, 'cost.credits': c.credits ?? 0, 'cost.calls': c.calls ?? 0 } }); },
         spawn: (list) => { spawned.push(...list); },
+        paid: {
+          now: task.paid ?? null,
+          // A run that was stopped still has to note what became of its job, so later changes go by the job and not by the run.
+          async save(j: PaidJob | null) { const old = this.now; const r = await Task.updateOne(old ? { taskId: task.taskId, 'paid.token': old.token } : mine, { paid: j }); if (j && !old && !r.matchedCount) throw new Lost('cancelled'); this.now = j; },
+        },
         budget: async () => { const now = await this.get(project._id); const l = now.limits ?? { ...DEFAULT_LIMITS, calls: null, minutes: null }; const u = usageOf(now); const left = (max: number | null, used: number) => (max == null ? null : Math.max(0, max - used)); return { usd: left(l.usd, u.usd), credits: left(l.credits, u.credits), calls: left(l.calls, u.calls), minutes: left(l.minutes, u.minutes), repairs: Math.max(0, l.repairs - now.repairsUsed) }; },
         recall: () => recallText(project),
       };
       const input = act.input.safeParse(task.input);
       if (!input.success) throw new FatalError(`The input is not valid: ${issues(input.error)}`);
       log(`${task.title}${task.attempts > 1 ? ` (attempt ${task.attempts} of ${task.maxAttempts})` : ''}`, 'info', 'task.started');
-      const raw = await race(act.run(input.data, ctx), signal);
-      const parsed = act.output.safeParse(raw);
-      if (!parsed.success) throw new Error(`The result is not valid: ${issues(parsed.error)}`);
-      const problems = (await act.validate?.(parsed.data, ctx)) ?? [];
-      if (problems.length) throw new Error(`The result did not pass its checks: ${problems.join('; ')}`);
-      if (spawned.length) {
-        if (!(await Task.exists(mine))) throw new Lost('cancelled');
-        await this.addTasks(project, spawned, task.taskId);
+      let output: any = planned?.output;
+      if (!planned) {
+        const raw = await race(act.run(input.data, ctx), signal);
+        const parsed = act.output.safeParse(raw);
+        if (!parsed.success) throw new Error(`The result is not valid: ${issues(parsed.error)}`);
+        output = parsed.data;
+        const problems = (await act.validate?.(output, ctx)) ?? [];
+        if (problems.length) throw new Error(`The result did not pass its checks: ${problems.join('; ')}`);
+        if (spawned.length) {
+          if (!(await Task.exists(mine))) throw new Lost('cancelled');
+          await this.addTasks(project, spawned, { taskId: task.taskId, runId, output });
+        }
       }
-      const found = act.problems?.(parsed.data);
+      const found = act.problems?.(output);
       if (found && await this.repair(project, task, found, Date.now() - started.getTime())) { setImmediate(() => { this.pump().catch((e) => console.error('[movie]', messageOf(e))); }); return; } // in line again, after the repaired work
       const stuck = found?.filter((x) => x.critical) ?? [];
       if (stuck.length) throw new FatalError(stuck.map((x) => `${x.check}: ${x.problem}`).join('; '));
-      await this.finish(project, task, runId, parsed.data, Date.now() - started.getTime());
+      await this.finish(project, task, runId, output, Date.now() - started.getTime());
     } catch (e) {
       const why = stop.signal.aborted ? stop.signal.reason : e;
       if (why instanceof Lost) { // not a failure: go back in line, unless someone cancelled it
@@ -341,7 +368,7 @@ export class Orchestrator {
   private async finish(p: ProjectDoc, t: TaskDoc, runId: string, output: any, ms: number) {
     const done = { output, progress: 1, note: '', finishedAt: new Date(), elapsedMs: t.elapsedMs + ms, authorized: false };
     const status = t.gate ? 'waiting_for_approval' : 'completed';
-    const r = await Task.updateOne({ taskId: t.taskId, runId, status: 'running' }, { ...done, status, $push: { history: { at: new Date(), status } } });
+    const r = await Task.updateOne({ taskId: t.taskId, runId, status: 'running' }, { ...done, status, paid: null, planned: null, $push: { history: { at: new Date(), status }, finishedRuns: runId } });
     if (!r.modifiedCount) return; // cancelled or redone meanwhile
     await Project.updateOne({ _id: p._id }, { $inc: { elapsedMs: ms } });
     await AgentRecord.updateOne({ _id: t.agentId }, { $inc: { done: 1, totalMs: ms } });
@@ -350,7 +377,7 @@ export class Orchestrator {
     if (t.gate) await this.openApproval(p, { ...t, runId });
   }
   private async openApproval(p: ProjectDoc, t: TaskDoc) {
-    const files = (await Promise.all(artifactStores().map((M) => M.find({ project: p._id, taskId: t.taskId, createdAt: { $gte: t.startedAt! } }).select('_id').lean()))).flat().map((a) => String(a._id));
+    const files = (await Promise.all(artifactStores().map((M) => M.find({ project: p._id, taskId: t.taskId, $or: [{ runId: t.runId }, { runId: null, createdAt: { $gte: t.startedAt! } }] }).select('_id').lean()))).flat().map((a) => String(a._id));
     if (!(await Task.exists({ taskId: t.taskId, runId: t.runId, status: 'waiting_for_approval' }))) return; // cancelled or redone meanwhile
     await Approval.deleteMany({ taskId: t.taskId, status: 'pending', runId: { $ne: t.runId } });
     const approval = await Approval.create({ project: p._id, taskId: t.taskId, runId: t.runId!, gate: t.gate!, artifacts: files }).catch((e: any) => { if (e.code === 11000) return null; throw e; }); // another worker opened it
@@ -369,7 +396,7 @@ export class Orchestrator {
     const again = !(e instanceof FatalError) && t.attempts < t.maxAttempts;
     const backoff = this.agents[t.agentId].retry.backoffMs * 2 ** (t.attempts - 1);
     const r = await Task.updateOne({ taskId: t.taskId, runId, status: 'running' }, {
-      status: again ? 'pending' : 'failed', error, elapsedMs: t.elapsedMs + ms, finishedAt: new Date(), notBefore: again ? new Date(Date.now() + backoff) : null, runId: null, $push: { history: { at: new Date(), status: 'failed', note: error } },
+      status: again ? 'pending' : 'failed', error, elapsedMs: t.elapsedMs + ms, finishedAt: new Date(), notBefore: again ? new Date(Date.now() + backoff) : null, runId: null, planned: null, $push: { history: { at: new Date(), status: 'failed', note: error } },
     });
     if (!r.modifiedCount) return;
     await Project.updateOne({ _id: p._id }, { $inc: { elapsedMs: ms } });
@@ -400,7 +427,7 @@ export class Orchestrator {
       await Task.updateOne(mine, { status: 'completed', $push: { history: { at: new Date(), status: 'approved', note: a.note } } });
       return;
     }
-    const again = { attempts: 0, error: '', output: null, 'input.feedback': a.note, $push: { history: { at: new Date(), status: 'rejected', note: a.note } } };
+    const again = { attempts: 0, error: '', output: null, paid: null, planned: null, 'input.feedback': a.note, $push: { history: { at: new Date(), status: 'rejected', note: a.note } } };
     const key = await this.cause(p, t);
     const source = key ? await Task.findOne({ project: p._id, key, superseded: false }).lean<TaskDoc>() : null;
     if (source) {
@@ -465,8 +492,11 @@ export class Orchestrator {
     const tasks = await Task.find({ project: p._id, superseded: false }).lean<TaskDoc[]>();
     const hit = usersOf(tasks, taskId);
     const gone = tasks.filter((x) => x.taskId !== taskId && x.spawnedBy && hit.has(x.spawnedBy)).map((x) => x.taskId); // planned again by the task that made them
-    await Task.updateMany({ taskId: { $in: gone } }, { status: 'cancelled', superseded: true, runId: null });
-    await Task.updateMany({ taskId: { $in: [...hit].filter((x) => !gone.includes(x)) } }, { ...RESET, output: null, authorized: true, $push: { history: { at: new Date(), status: 'redo' } } });
+    // First the steps that run again, then the ones that are gone: after a crash between the two the film still has work to do, and never looks finished.
+    await Task.bulkWrite([
+      { updateMany: { filter: { taskId: { $in: [...hit].filter((x) => !gone.includes(x)) } }, update: { $set: { ...RESET, output: null, authorized: true, paid: null, planned: null }, $push: { history: { at: new Date(), status: 'redo' } } } } },
+      { updateMany: { filter: { taskId: { $in: gone } }, update: { $set: { status: 'cancelled', superseded: true, runId: null } } } },
+    ]);
     for (const x of hit) this.running.get(x)?.stop.abort(new Lost('replaced'));
     await Approval.deleteMany({ project: p._id, status: 'pending', taskId: { $in: [...hit] } });
     if (gone.length) for (const M of artifactStores()) await M.updateMany({ project: p._id, taskId: { $in: gone } }, { approved: false });
