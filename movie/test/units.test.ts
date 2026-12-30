@@ -7,7 +7,7 @@ import { fitScenes, checkScript, ruleBoards, ruleScript, keepStanding, missingMo
 import { newestSteps } from '../src/steps.ts';
 import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
-import { faceAt, hidden, onScreen, outOfSight, planCamera, settle, sleepsAway, stay, turnedAway, walksThrough } from '../src/cinematography.ts';
+import { faceAt, hidden, onScreen, outOfSight, planCamera, settle, sleepOn, sleepsAway, stay, turnedAway, walksThrough } from '../src/cinematography.ts';
 import { closest, RIGHT_ARM, rightIsNear } from '../src/clips.ts';
 import { AGENT_IDS, CLIPS, MOVES, SceneConfig, Script, sceneFrames, frameCount } from '../src/contracts.ts';
 import type { Shot } from '../src/contracts.ts';
@@ -113,6 +113,27 @@ test('the camera moves to the side when somebody hides another who does somethin
   for (let k = 0; k < 600; k++) { const p = () => [r() * 6 - 3, 0, r() * 4 - 2]; const [a, c, t] = [p(), p(), p()]; const far = (x: number[], y: number[]) => Math.hypot(x[0] - y[0], x[2] - y[2]); if (far(a, c) < 0.7 || far(a, t) < 0.9 || far(c, t) < 0.9) continue; n++;
     const s = film3(plan(['wide', 'medium', 'two-shot', 'close-up'][k % 4], 'rabbit', [cue('rabbit', a, { animation: 'wave', lookAt: 'fox' }), cue('fox', c, { animation: 'laugh', lookAt: 'rabbit' })], [thing('tree', t)]), k); blocked += outOfSight(s, sizes).length ? 1 : 0; const q = onScreen(s, 'rabbit', 0.8, 0.5, faceAt('rabbit'))!; assert.ok(q && Math.abs(q[0]) < 1 && Math.abs(q[1]) < 1.05, `case ${k}: ${q}`); }
   assert.ok(n > 300 && blocked / n < 0.02, `${blocked} of ${n}`);
+});
+// As in the fourth test film.
+test('friends who watch a butterfly are filmed from the front, and closer when they cheer', () => {
+  const fly = thing('butterfly', [1.5, 1.2, -0.5], 'flutter'); const pair = (a: string, b: string) => settle([plan('two-shot', 'rabbit', [cue('rabbit', [-1, 0, 0], { animation: a, lookAt: 'butterfly' }), cue('fox', [0.2, 0, 0], { animation: b, lookAt: 'butterfly' })], [fly])], 3, sizes)[0];
+  const far = (s: Shot) => Math.hypot(...s.camera.position.map((x, i) => x - s.camera.target[i])); const point = film3(pair('point', 'look')); const cheer = film3(pair('cheer', 'cheer'));
+  for (const s of [point, cheer]) { assert.ok(s.camera.position[2] > 1, `${s.camera.position}`); for (const id of ['rabbit', 'fox']) { const p = onScreen(s, id, sizes[id as 'fox'], 0.5)!; assert.ok(Math.abs(p[0]) < 1 && Math.abs(p[1]) < 1, `${id} ${p}`); } assert.ok(onScreen(s, 'rabbit', 1, 0.5)![0] < onScreen(s, 'fox', 1, 0.5)![0], 'they keep their sides'); }
+  const p = onScreen(point, 'butterfly', 0.35, 0.5)!; assert.ok(Math.abs(p[0]) < 1 && Math.abs(p[1]) < 1, `${p}`); assert.ok(far(cheer) < far(point) * 0.9); assert.deepEqual(cheer.actors.map((a) => a.rotationY), [35, 35]); assert.deepEqual(point.actors.map((a) => a.lookAt), ['butterfly', 'butterfly']);
+});
+test('a sleeper wakes when the visitor is there, not before', () => {
+  const lies = cue('rabbit', [-1, 0, 0], { animation: 'sleep' }); const up = cue('rabbit', [-1, 0, 0], { animation: 'sit', lookAt: 'fox' }); const comes = { ...cue('fox', [3, 0, 0], { animation: 'walk' }), to: [0.2, 0, 0] }; const waves = cue('fox', [0.2, 0, 0], { animation: 'wave', lookAt: 'rabbit' });
+  const does = (l: any[], asleep: string[] = []) => sleepOn(l, new Set(asleep)).map((b) => b.actors.find((a) => a.id === 'rabbit')!.animation); const w = (...a: any[]) => plan('wide', 'rabbit', a);
+  assert.deepEqual(does([w(lies), w(up, comes), w(up, waves)]), ['sleep', 'sleep', 'sit']); assert.deepEqual(does([w(up, comes), w(up, waves)], ['rabbit']), ['sleep', 'sit']);
+  assert.deepEqual(does([w(up, comes), w(up, waves)]), ['sit', 'sit'], 'who was awake stays awake'); assert.deepEqual(does([w(lies), w(up), w(up, comes), w(up, waves)]), ['sleep', 'sit', 'sit', 'sit'], 'woke alone'); assert.deepEqual(does([w(lies), w(up, comes)]), ['sleep', 'sit'], 'there must be a shot to wake in');
+  const all = stay([{ place: 'a', stands: [], shots: [w(lies)] }, { place: 'a', stands: [], shots: [w(up, comes), w(up, waves)] }], sizes, (l) => l); assert.equal(all[1][0].actors[0].animation, 'sleep', 'also over a change of scene');
+});
+test('whoever comes to greet speaks when they are there', () => {
+  const s = structuredClone(film[0]); s.characters = [{ id: 'rabbit', model: 'a.glb', scale: 1 }, { id: 'fox', model: 'a.glb', scale: 1 }]; s.props = []; s.duration = 7; const cut = { type: 'cut' as const, duration: 0 }; const rabbit = cue('rabbit', [-1, 0, 0]);
+  const shot = (n: number, start: number, end: number, actors: any[]) => ({ ...film[0].shots[0], shotId: `s${n}`, start, end, actors, props: [], transition: cut }) as any; const walk = { ...cue('fox', [3, 0, 0], { animation: 'walk' }), to: [0.2, 0, 0] };
+  s.shots = [shot(1, 0, 3, [rabbit, walk]), shot(2, 3, 7, [rabbit, cue('fox', [0.2, 0, 0], { animation: 'wave', lookAt: 'rabbit' })])]; const l = (speaker: string, sec: number) => ({ sceneId: s.sceneId, index: 0, speaker, text: 'नमस्ते', file: null, sec }); const at = (...x: any[]) => fitVoices([s], x).placed.map((p) => p.at);
+  assert.deepEqual(at(l('fox', 1)), [3.15]); assert.ok(at(l('narrator', 1))[0] < 1, 'the narrator need not wait'); assert.ok(at(l('rabbit', 1))[0] < 1);
+  const two = at(l('fox', 1), l('rabbit', 2.4)); assert.ok(two[0] > 2.9 && two[1] >= two[0] + 1.25 && two[1] + 2.4 <= 6.85, `${two}`); const tight = at(l('fox', 5)); assert.ok(tight[0] + 5 <= 6.85, `${tight}`);
 });
 test('a tree stays where it is while the story stays at the same spot', () => {
   const one = structuredClone(script); one.places = [one.places[0], { ...one.places[0], id: 'other' }]; one.props = [{ ...one.props[0], id: 'tree', kind: 'tree' }, one.props[0]]; const at = one.places[0].id;

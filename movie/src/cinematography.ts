@@ -64,8 +64,9 @@ function cameraAt(shot: Board, heights: Record<string, number>, index: number, f
   const h = heights[cue.id] ?? 1; const travel = flat(cue.from, cue.to);
   // The other one in a shot of two: whoever the subject looks at, else the nearest character, else the nearest thing.
   const gap = (c: { from: Vec3; to: Vec3 }) => flat(mix(c.from, c.to, 0.5), mix(cue.from, cue.to, 0.5)); const near = <T extends { id: string; from: Vec3; to: Vec3 }>(l: T[]) => l.filter((c) => c.id !== cue.id).sort((a, b) => gap(a) - gap(b))[0];
-  // Two friends who watch the same thing are the two, and the thing stays in the picture with them.
+  // Two friends who watch the same thing are the two. While one of them points at it, it is in the picture too; for a feeling the camera comes closer.
   const watched = shot.type === 'two-shot' ? shot.props.find((c) => c.id === actor?.lookAt) : undefined; const friend = watched && near(shot.actors.filter((a) => a.lookAt === watched.id));
+  const shown = friend && [actor, friend].some((a) => a?.animation === 'point') ? watched : undefined;
   const other = shot.type !== 'two-shot' ? undefined : friend ?? cues.find((c) => c.id !== cue.id && c.id === actor?.lookAt) ?? near(shot.actors) ?? near(shot.props);
   const type = shot.type === 'two-shot' && !other ? 'medium' as const : shot.type;
   const [mm, share, usual] = FRAME[type]; const down = lowered(actor?.animation, faces[cue.id]);
@@ -88,13 +89,13 @@ function cameraAt(shot: Board, heights: Record<string, number>, index: number, f
   if (!actor) { height = Math.max(height * 1.6, 0.8); aimAt = [0, 0, 0]; } // a small flying thing needs air around it
   let target = add(mix(cue.from, cue.to, 0.5), aimAt);
   if (other) { // stand beside the line between the two, on the side that sees their faces
-    const at2 = (c: { from: Vec3; to: Vec3 }) => (follows ? [mix(c.from, c.to, 0.5)] : [c.from, c.to]); const ends = [...at2(cue), ...at2(other), ...(friend ? at2(watched) : [])];
+    const at2 = (c: { from: Vec3; to: Vec3 }) => (follows ? [mix(c.from, c.to, 0.5)] : [c.from, c.to]); const ends = [...at2(cue), ...at2(other), ...(shown ? [mix(shown.from, shown.to, 0.5)] : [])];
     const line = sub(mix(other.from, other.to, 0.5), mix(cue.from, cue.to, 0.5)); const n = Math.hypot(line[0], line[2]);
     if (n > 0.05) {
       const v = turn([line[0] / n, 0, line[2] / n], 90); const seen = shot.actors.filter((a) => a === actor || a.id === other.id).reduce((a, c) => { const f = heading(facing(c, at)); return a + f[0] * v[0] + f[2] * v[2]; }, 0);
-      view = turn(v, (Math.abs(seen) > 0.3 ? seen : v[2]) < 0 ? 180 : 0); view = turn(view, lean * 0.4);
+      view = turn(v, (Math.abs(seen) > 0.3 && !friend ? seen : v[2]) < 0 ? 180 : 0); view = turn(view, lean * 0.4);
     }
-    const tall = Math.max(...[cue, other, ...(friend ? [watched] : [])].map((c) => { const isActor = shot.actors.some((a) => a === c); return Math.max(c.from[1], c.to[1]) + (heights[c.id] ?? 1) * (isActor ? 1 : 0.5); }));
+    const tall = Math.max(...[cue, other, ...(shown ? [shown] : [])].map((c) => { const isActor = shot.actors.some((a) => a === c); return Math.max(c.from[1], c.to[1]) + (heights[c.id] ?? 1) * (isActor ? 1 : 0.5); }));
     const side2 = turn(view, 90); const along = ends.map((p) => p[0] * side2[0] + p[2] * side2[2]);
     height = Math.max(share * tall, (Math.max(...along) - Math.min(...along) + 1.1 * tall) / ASPECT);
     const [xs, zs] = [ends.map((p) => p[0]), ends.map((p) => p[2])]; target = [(Math.max(...xs) + Math.min(...xs)) / 2, usual * tall, (Math.max(...zs) + Math.min(...zs)) / 2];
@@ -198,9 +199,11 @@ export function settle(boards: Board[], sceneSec: number, heights: Record<string
       const goal = x.lookAt && x.lookAt !== x.id ? at(x.lookAt) : null; const goes = flat(x.from, x.to) > 0.05; const { rotationY: _, ...free } = x;
       const a: ActorCue = goes || (goal && flat(goal, x.to) > 0.05) ? free : x;
       const last = faced.get(a.id); const open = a.rotationY === undefined && flat(a.from, a.to) <= 0.05 && !(a.lookAt && a.lookAt !== a.id && at(a.lookAt));
-      let c = open && last !== undefined ? { ...a, rotationY: Math.round(last) } : a;
+      let c: ActorCue = open && last !== undefined ? { ...a, rotationY: Math.round(last) } : a;
       if (c.animation === 'sleep') { // sees nothing, so what it looks at does not matter, but the viewer must see its face
         const now = ((facing(c, at) + 540) % 360) - 180; const { lookAt: __, ...lies } = c; if (Math.abs(now) > 75) c = { ...lies, rotationY: now < 0 ? -45 : 45 };
+      } else if (['cheer', 'clap', 'dance'].includes(c.animation) && !goes && c.lookAt && at(c.lookAt)) { // raised arms do not show from the side, so they turn half to the viewer
+        const now = ((facing(c, at) + 540) % 360) - 180; const { lookAt: __, ...glad } = c; if (Math.abs(now) > 40) c = { ...glad, rotationY: now < 0 ? -35 : 35 };
       }
       faced.set(a.id, facing(c, at)); return c;
     });
@@ -253,12 +256,24 @@ export function sleepsAway(shot: Shot): string[] {
   const at = (id: string) => { const c = [...shot.actors, ...shot.props].find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; }; const eye = eyeAt(shot, 0.5);
   return shot.actors.filter((a) => { if (a.animation !== 'sleep') return false; const d = sub(eye, a.to); const n = Math.hypot(d[0], d[2]); const f = heading(facing(a, at)); return n > 0.05 && (f[0] * d[0] + f[2] * d[2]) / n < -0.35; }).map((a) => `${shot.shotId}: ${a.id} sleeps with their back to the camera`);
 }
+/** Whoever sleeps goes on sleeping while somebody comes to them, and wakes when that one is there. `asleep`: who sleeps already, and afterwards who still does. */
+export function sleepOn(shots: Board[], asleep: Set<string>): Board[] {
+  return shots.map((b, k) => {
+    const comes = (me: ActorCue) => b.actors.some((o) => o.id !== me.id && flat(o.from, o.to) > 0.3 && flat(o.to, me.to) < flat(o.from, me.to) && flat(o.to, me.to) < 2.5);
+    const actors = b.actors.map((a) => {
+      if (!asleep.has(a.id) || a.animation === 'sleep' || a.animation === 'talk' || flat(a.from, a.to) > 0.05 || !shots[k + 1]?.actors.some((x) => x.id === a.id) || !comes(a)) return a;
+      const { lookAt: _, ...lies } = a; return { ...lies, animation: 'sleep' as const };
+    });
+    for (const a of actors) if (a.animation === 'sleep') asleep.add(a.id); else asleep.delete(a.id);
+    return { ...b, actors };
+  });
+}
 /**
  * Things that stand, such as a tree, stay where they are: in every shot of a scene, and in later scenes at the same spot. It is the same spot
  * when somebody begins the scene where they were at the end of the last one in that place. `stands`: the ids of such things in the scene.
  */
 export function stay(scenes: { place: string; stands: string[]; shots: Board[] }[], heights: Record<string, number>, settled: (shots: Board[], i: number) => Board[]): Board[][] {
-  const known = new Map<string, { things: Map<string, Vec3>; people: Map<string, Vec3> }>();
+  const known = new Map<string, { things: Map<string, Vec3>; people: Map<string, Vec3>; asleep: Set<string> }>();
   return scenes.map((s, i) => {
     const was = known.get(s.place); const same = !!was && s.shots[0].actors.some((a) => was.people.has(a.id) && flat(was.people.get(a.id)!, a.from) < 0.6);
     const things = new Map<string, Vec3>(same ? was.things : []); let shots = s.shots;
@@ -268,8 +283,8 @@ export function stay(scenes: { place: string; stands: string[]; shots: Board[] }
       if (inside && !own) continue; // somebody has their place there now
       things.set(id, at); shots = shots.map((b) => ({ ...b, props: [...b.props.filter((p) => p.id !== id), cue] }));
     }
-    const done = settled(shots, i); const people = new Map(same ? was.people : []); for (const b of done) for (const a of b.actors) people.set(a.id, a.to);
-    known.set(s.place, { things, people }); return done;
+    const asleep = new Set(same ? was.asleep : []); const done = settled(sleepOn(shots, asleep), i); const people = new Map(same ? was.people : []); for (const b of done) for (const a of b.actors) people.set(a.id, a.to);
+    known.set(s.place, { things, people, asleep }); return done;
   });
 }
 /** Where the subject's head is in the picture at a moment, as −1…1 across and up; null when it is behind the camera. */

@@ -111,9 +111,24 @@ export function fitLengths(scenes: { sceneId: string; duration: number }[], line
   }
   return { lengths, placed, longer: r3(lengths.reduce((a, b) => a + b, 0) - total) };
 }
+/** Whoever comes to somebody speaks when they are there, not on the way. Later lines of the scene wait too, as far as the scene has time. */
+function arriveFirst(s: SceneConfig, lines: Placed[], film: number) {
+  const walks = (a?: { from: number[]; to: number[] }) => !!a && Math.hypot(a.to[0] - a.from[0], a.to[2] - a.from[2]) > 0.05;
+  let free = film;
+  for (const [i, l] of lines.entries()) {
+    let from = l.at; const me = (k: number) => s.shots[k]?.actors.find((a) => a.id === l.speaker);
+    for (const [k, x] of s.shots.entries()) {
+      if (film + x.end <= from || film + x.start > from || !walks(me(k))) continue;
+      const next = me(k + 1); const meets = next && (walks(next) || s.shots[k + 1].actors.some((a) => a.id === next.lookAt)); if (meets) from = film + x.end + 0.15;
+    }
+    const last = film + s.duration - 0.2 - lines.slice(i).reduce((a, x) => a + x.sec, 0) - GAP * (lines.length - 1 - i);
+    l.at = r3(Math.max(l.at, free, Math.min(from, last))); free = l.at + l.sec + GAP;
+  }
+}
 export function fitVoices(scenes: SceneConfig[], lines: Line[]): { scenes: SceneConfig[]; placed: Placed[]; longer: number } {
   const { lengths, placed } = fitLengths(scenes, lines); const total = scenes.reduce((a, s) => a + s.duration, 0);
   const out = scenes.map((s, i) => { const k = lengths[i] / s.duration; const shots = s.shots.map((x) => ({ ...x, start: r3(x.start * k), end: r3(x.end * k) })); return { ...s, shots, duration: shots.at(-1)!.end }; });
+  let film = 0; for (const s of out) { arriveFirst(s, placed.filter((l) => l.sceneId === s.sceneId), film); film += s.duration; }
   return { scenes: out, placed, longer: r3(out.reduce((a, s) => a + s.duration, 0) - total) };
 }
 /** Cut a sentence into pieces of similar length, at a comma when there is one near, so that no single word is left over. */
