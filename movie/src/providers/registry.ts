@@ -9,22 +9,24 @@ import { chromium } from 'playwright-core';
 import { blenderBin, config } from '../config.ts';
 import { messageOf } from '../errors.ts';
 import { FFMPEG } from '../ffmpeg.ts';
-import { IMAGE_PROVIDERS } from './image.ts';
+import { choose, measured, NAMED, QUALITY } from './choose.ts';
+import type { Candidate, Choice, Choosable, Measured } from './choose.ts';
+import { imageCandidate, IMAGE_PROVIDERS } from './image.ts';
 import { llmReady } from './llm.ts';
-import { MODEL_PROVIDERS } from './model3d.ts';
-import { isPaid, VIDEO_PROVIDERS } from './video.ts';
+import { modelCandidate, MODEL_PROVIDERS } from './model3d.ts';
+import { comfyVideo, isPaid, VIDEO_PROVIDERS } from './video.ts';
 import { VOICE_PROVIDERS } from './voice.ts';
 
 export const CATEGORIES = ['llm', 'image', 'image-edit', 'video', 'image-to-3d', 'video-to-3d', 'voice', 'music', 'sound-effects', 'render'] as const;
 export type Category = (typeof CATEGORIES)[number];
 /** run: has worked for real on this computer. fake-server: only tested against a copy of its protocol. never: not tested at all. */
 export type Verified = 'run' | 'fake-server' | 'never';
-export interface ProviderInfo { category: Category; id: string; name: string; capabilities: string[]; ready: boolean; note: string; needs: string; cost: string; paid: boolean; local: boolean; verified: Verified; /** the one a new film uses now */ active: boolean }
-/** What `auto` tries, best first. A paid one is never in here. The same order as in image.ts, model3d.ts and video.ts. */
-const AUTO: Partial<Record<Category, string[]>> = { image: ['comfyui', 'claude', 'card'], video: ['comfyui'], 'image-to-3d': ['hunyuan3d', 'trellis', 'procedural'] };
+export interface ProviderInfo { category: Category; id: string; name: string; capabilities: string[]; ready: boolean; note: string; needs: string; cost: string; paid: boolean; local: boolean; verified: Verified; /** the one a new film uses now */ active: boolean; /** Why this one, for the one in use where there is a choice. */ why?: string; /** Its last jobs in films, at most 20. */ measured?: Measured }
+/** What `auto` tries, best first. A paid one is never in here. */
+const AUTO: Partial<Record<Category, string[]>> = Object.fromEntries(Object.entries(QUALITY).map(([c, q]) => [c, Object.keys(q)]));
 /** Marks the provider that a film would use now. One that is chosen by name stays the choice when it is not ready. */
-export function markActive(list: Omit<ProviderInfo, 'active'>[], want: Partial<Record<Category, string>>): ProviderInfo[] {
-  const pick = (c: Category) => { const w = want[c]; return w && w !== 'auto' ? w : AUTO[c]?.find((id) => list.some((p) => p.category === c && p.id === id && p.ready)); };
+export function markActive(list: Omit<ProviderInfo, 'active'>[], want: Partial<Record<Category, string>>, chosen: Partial<Record<Category, Choice | null>> = {}): ProviderInfo[] {
+  const pick = (c: Category) => { const w = want[c]; return w && w !== 'auto' ? w : chosen[c]?.id ?? AUTO[c]?.find((id) => list.some((p) => p.category === c && p.id === id && p.ready)); };
   return list.map((p) => ({ ...p, active: AUTO[p.category] || want[p.category] ? pick(p.category) === p.id : true }));
 }
 
@@ -91,5 +93,16 @@ export async function providerList(): Promise<ProviderInfo[]> {
     row({ category: 'render', id: 'blender', name: 'Blender', capabilities: ['building, cleaning, rigging and animating 3D models'], needs: 'Blender', ...free, verified: 'run' }, blender),
     row({ category: 'render', id: 'ffmpeg', name: 'ffmpeg', capabilities: ['MP4 export', 'checking media files'], needs: '', ...free, verified: 'run' }, ffmpegStatus),
   ]);
-  return markActive(list, { image: config.imageProvider, video: config.videoProvider, 'image-to-3d': config.modelProvider, voice: config.voiceProvider });
+  const want: Partial<Record<Category, string>> = { image: config.imageProvider, video: config.videoProvider, 'image-to-3d': config.modelProvider, voice: config.voiceProvider };
+  const ready = (c: Category, id: string) => !!list.find((p) => p.category === c && p.id === id)?.ready;
+  const from: Record<Choosable, Candidate[]> = {
+    image: Object.values(IMAGE_PROVIDERS).map((p) => imageCandidate(p, ready('image', p.id))), 'image-to-3d': Object.values(MODEL_PROVIDERS).map((p) => modelCandidate(p, ready('image-to-3d', p.id))),
+    video: [{ id: comfyVideo.id, name: comfyVideo.name, ready: ready('video', comfyVideo.id), gpuGb: comfyVideo.usesGpu() ? config.comfyVideoVramGb : 0 }],
+  };
+  const known = await Promise.all((Object.keys(from) as Choosable[]).map(async (c) => {
+    const ids = list.filter((p) => p.category === c).map((p) => p.id);
+    return [c, want[c] === 'auto' ? await choose(c, from[c]) : { id: want[c]!, why: NAMED, passed: false }, await measured(c, ids).catch((): Record<string, Measured> => ({}))] as const;
+  }));
+  const chosen: Partial<Record<Category, Choice | null>> = Object.fromEntries(known.map(([c, x]) => [c, x])); const past: Partial<Record<Category, Record<string, Measured>>> = Object.fromEntries(known.map(([c, , m]) => [c, m]));
+  return markActive(list, want, chosen).map((p) => ({ ...p, ...(p.active && chosen[p.category] ? { why: chosen[p.category]!.why } : {}), ...(past[p.category]?.[p.id] ? { measured: past[p.category]![p.id] } : {}) }));
 }

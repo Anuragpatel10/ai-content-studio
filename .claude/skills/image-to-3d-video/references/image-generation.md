@@ -1,6 +1,6 @@
 # Image generation
 
-`MOVIE_IMAGE_PROVIDER` = `auto` (default), `comfyui`, `claude` or `card`. `auto` takes ComfyUI when it answers and has a checkpoint, then Claude, then the colour card. A provider chosen by name is never replaced.
+`MOVIE_IMAGE_PROVIDER` = `auto` (default), `comfyui`, `claude` or `card`. `auto` takes ComfyUI when it answers and has a checkpoint, then Claude, then the colour card. A provider chosen by name is never replaced. `auto` passes over a tool that failed twice in a row or does not fit on the card, and a film keeps its tool (`src/providers/choose.ts`).
 
 | Provider | Result | Label |
 |---|---|---|

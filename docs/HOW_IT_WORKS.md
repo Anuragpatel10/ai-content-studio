@@ -386,7 +386,7 @@ The **Team** page shows 52 specialist roles that are mapped to these agents. It 
 
 ### When a tool is missing
 
-`auto` takes the first one that is ready:
+`auto` takes the best one that is ready:
 
 | Step | Order | Last resort |
 |---|---|---|
@@ -394,6 +394,8 @@ The **Team** page shows 52 specialist roles that are mapped to these agents. It 
 | 3D models | Hunyuan3D → TRELLIS | Figure built from code in Blender |
 | Video clips | Wan 2.2 in ComfyUI | A still picture with a slow camera move |
 | Text | Claude or Codex | Built-in rules |
+
+Measurements can change this order. A tool that failed twice in a row, or needs more memory than the card has, is passed over. Hunyuan3D and TRELLIS count as equal, so heat, free memory and past speed decide between them. A film keeps the tool it began with. A tool you named is never replaced, and the last resort is only used when nothing better is ready. The rules are in [PROVIDER_CONFIGURATION.md](../movie/PROVIDER_CONFIGURATION.md).
 
 Every file stores who made it, and results from code are labelled as such. They are never presented as AI work. The **Providers** page shows what is ready and what a film would use now.
 
@@ -533,7 +535,7 @@ Everything is JSON under `http://127.0.0.1:4000/api`. An error is `{ "error": "m
 | `POST /:id/tasks/:taskId/retry`, `/cancel` | Control one task |
 | `POST /:id/approvals/:approvalId` | Approve or reject |
 | `GET, PUT /:id/edit` · `POST /:id/edit/export` | Editor |
-| `GET /:id/tasks/:taskId/runs` | Every run of one task: wait, duration, provider, attempt, peak video memory, cost, error |
+| `GET /:id/tasks/:taskId/runs` | Every run of one task: wait, duration, provider and why it was chosen, attempt, peak video memory, cost, error |
 | `GET /:id/logs`, `/:id/movie` | Log, and the film's scene data |
 | `POST /route` | Which mode fits a request |
 | `GET /agents`, `/modes`, `/specialists`, `/providers` | What the studio has |

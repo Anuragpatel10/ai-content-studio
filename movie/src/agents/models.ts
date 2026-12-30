@@ -5,12 +5,13 @@ import { blender } from '../blender.ts';
 import { CLIPS } from '../contracts.ts';
 import type { CharacterDesign } from '../contracts.ts';
 import { inspectGlb } from '../glb.ts';
-import { makeModel, modelProvider } from '../providers/model3d.ts';
+import { makeModel, modelChoice, modelProvider } from '../providers/model3d.ts';
 import type { ViewName } from '../providers/model3d.ts';
 import { FatalError } from '../errors.ts';
 import { inside, refOf } from '../storage.ts';
 import { action, MIN, Ref } from './base.ts';
 import type { Agent, Context } from './base.ts';
+import { choseTool } from '../trace.ts';
 
 const Which = z.object({ id: z.string() }).passthrough();
 const Loose = z.record(z.string(), z.unknown());
@@ -28,17 +29,19 @@ async function portrait(ctx: Context, id: string, name: string, input: string, e
 export const imageTo3D: Agent = {
   id: 'image-to-3d', name: 'Image to 3D', tools: ['Hunyuan3D', 'TRELLIS', 'Built-in model kit', 'GLB checker'],
   responsibilities: ['Turn pictures into 3D models', 'Use several views where the model supports it', 'Follow generation jobs', 'Check every model file'],
-  retry: { attempts: 3, backoffMs: 10_000 }, lane: async () => { const p = await modelProvider(); return p.usesGpu() ? 'gpu' : p.id === 'procedural' ? 'blender' : 'cpu'; },
+  retry: { attempts: 3, backoffMs: 10_000 }, lane: async (_a, film) => { const p = await modelProvider(film._id); return p.usesGpu() ? 'gpu' : p.id === 'procedural' ? 'blender' : 'cpu'; },
   actions: {
     'generate-character': action({
       input: Which, output: z.object({ ref: Ref, provider: z.string(), landmarks: Loose.nullable() }), timeoutMs: 45 * MIN,
       async run({ id }, ctx) {
-        const p = await modelProvider(); const s = await p.status();
+        const { provider: p, why, passed } = await modelChoice(ctx.project._id); const s = await p.status();
         if (!s.ready) throw new FatalError(`${p.name} is not ready: ${s.note}`);
         const pictures = ctx.dep<{ images: { view: string; ref: { file: string; procedural: boolean } }[] }>(`images.${id}`).images;
         const file = (v: string) => { const x = pictures.find((k) => k.view === v); return x && inside(ctx.project, x.ref.file); };
         if (p.procedural) ctx.log('No image-to-3D model is available. The built-in kit makes this figure from the design; it is not AI-generated.', 'warn');
         else if (pictures.some((x) => x.ref.procedural)) throw new FatalError('The pictures are only colour cards. An image-to-3D model needs real pictures: start ComfyUI or sign in to Claude.');
+        if (passed) ctx.log(`${p.name} makes the model. ${why}`, 'warn');
+        choseTool({ category: 'image-to-3d', id: p.id, why });
         // A figure that faces the right edge of the picture shows its own right side.
         const views = Object.fromEntries((([['front', file('front')], ['right', file('side')], ['back', file('back')]] as [ViewName, string | undefined][])).filter(([, f]) => f));
         const to = path.join(ctx.tmp, 'model.glb');

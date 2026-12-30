@@ -1,6 +1,7 @@
 /** MongoDB models of the movie studio. Collections start with `movie_`, because the app already has its own `characters` and `videos`. */
 import mongoose from 'mongoose';
 import { AGENT_IDS, GATES, LANES, PROJECT_STATUS, STAGES, TASK_STATUS } from './contracts.ts';
+import type { ToolNote } from './trace.ts';
 import type { AgentId, Gate, Lane, ProjectStatus, Stage, TaskStatus } from './contracts.ts';
 import { AUTONOMY, MODES } from './media.ts';
 import type { Autonomy, Limits, Mode } from './media.ts';
@@ -63,14 +64,14 @@ export const Task = make<TaskDoc>('MovieTask', 'movie_agent_tasks', task);
 export const RUN_STATUS = ['running', 'done', 'failed', 'interrupted', 'cancelled'] as const;
 export interface RunDoc {
   _id: Id; project: Id; taskId: string; runId: string; agentId: AgentId; action: string; lane: Lane; worker: string; attempt: number; status: (typeof RUN_STATUS)[number]; error: string;
-  /** From the moment it could start. */ waitMs: number; startedAt: Date; finishedAt: Date | null; ms: number; providers: string[]; /** Part of `ms`. */ gpuWaitMs: number;
+  /** From the moment it could start. */ waitMs: number; startedAt: Date; finishedAt: Date | null; ms: number; providers: string[]; /** Null: the task had no choice of tools, or it ran before this was kept. */ tool: ToolNote | null; /** Part of `ms`. */ gpuWaitMs: number;
   /** Null: this run did not use the graphics card through the lock, or it could not be measured. */ vram: { peakGb: number; totalGb: number } | null; cost: { usd: number; credits: number; calls: number };
 }
 export const TaskRun = make<RunDoc>('MovieTaskRun', 'movie_task_runs', new Schema({
   project, taskId: { type: String, required: true }, runId: { type: String, required: true, index: true }, agentId: String, action: String, lane: String, worker: String, attempt: Number, status: { type: String, enum: RUN_STATUS, default: 'running' }, error: { type: String, default: '' },
-  waitMs: { type: Number, default: 0 }, startedAt: Date, finishedAt: { type: Date, default: null }, ms: { type: Number, default: 0 }, providers: { type: [String], default: [] }, gpuWaitMs: { type: Number, default: 0 },
+  waitMs: { type: Number, default: 0 }, startedAt: Date, finishedAt: { type: Date, default: null }, ms: { type: Number, default: 0 }, providers: { type: [String], default: [] }, tool: { type: new Schema({ category: String, id: String, why: String }, { _id: false }), default: null }, gpuWaitMs: { type: Number, default: 0 },
   vram: { type: new Schema({ peakGb: Number, totalGb: Number }, { _id: false }), default: null }, cost: { usd: { type: Number, default: 0 }, credits: { type: Number, default: 0 }, calls: { type: Number, default: 0 } },
-}).index({ taskId: 1, startedAt: -1 }));
+}).index({ taskId: 1, startedAt: -1 }).index({ 'tool.category': 1, 'tool.id': 1, startedAt: -1 }));
 
 export interface AgentDoc { _id: string; name: string; responsibilities: string[]; tools: string[]; actions: string[]; done: number; failed: number; totalMs: number }
 export const AgentRecord = make<AgentDoc>('MovieAgent', 'movie_agents', new Schema({

@@ -10,6 +10,8 @@ import type { GlbReport } from '../glb.ts';
 import { withGpu } from '../gpu.ts';
 import type { Card } from '../gpu.ts';
 import { used } from '../trace.ts';
+import { choose, NAMED } from './choose.ts';
+import type { Candidate, Choice } from './choose.ts';
 import { ask, call, reachable, unanswered } from './http.ts';
 import type { Hooks } from './image.ts';
 
@@ -134,12 +136,15 @@ export const modelKit: ImageTo3DProvider = {
 };
 
 export const MODEL_PROVIDERS: Record<string, ImageTo3DProvider> = { hunyuan3d, trellis, procedural: modelKit };
-export async function modelProvider(): Promise<ImageTo3DProvider> {
+export const modelCandidate = (p: ImageTo3DProvider, ready: boolean): Candidate => ({ id: p.id, name: p.name, ready, gpuGb: p.usesGpu() ? p.vramGb : 0 });
+/** The provider to use now, and why. An explicit choice is never replaced. `film` keeps the models of one film with one tool. */
+export async function modelChoice(film?: unknown): Promise<Choice & { provider: ImageTo3DProvider }> {
   const want = config.modelProvider;
-  if (want !== 'auto') { const p = MODEL_PROVIDERS[want]; if (!p) throw new FatalError(`Unknown image-to-3D provider "${want}"`); return p; }
-  for (const p of [hunyuan3d, trellis]) if ((await p.status()).ready) return p;
-  return modelKit;
+  if (want !== 'auto') { const p = MODEL_PROVIDERS[want]; if (!p) throw new FatalError(`Unknown image-to-3D provider "${want}"`); return { provider: p, id: p.id, why: NAMED, passed: false }; }
+  const c = (await choose('image-to-3d', await Promise.all(Object.values(MODEL_PROVIDERS).map(async (p) => modelCandidate(p, (await p.status()).ready))), film))!; // the model kit always says that it is ready
+  return { provider: MODEL_PROVIDERS[c.id], ...c };
 }
+export const modelProvider = async (film?: unknown) => (await modelChoice(film)).provider;
 /** Run one job from start to a checked file. */
 export async function makeModel(p: ImageTo3DProvider, r: ModelRequest, to: string, hooks: Hooks, { pollMs = p.pollMs ?? 2000 } = {}) {
   used(p.name);

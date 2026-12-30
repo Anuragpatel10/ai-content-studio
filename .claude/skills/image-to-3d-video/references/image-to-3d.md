@@ -1,6 +1,6 @@
 # Image to 3D
 
-`MOVIE_MODEL3D_PROVIDER` = `auto` (default), `hunyuan3d`, `trellis` or `procedural`. `auto` uses a running Hunyuan3D or TRELLIS server, otherwise the built-in kit.
+`MOVIE_MODEL3D_PROVIDER` = `auto` (default), `hunyuan3d`, `trellis` or `procedural`. `auto` uses a running Hunyuan3D or TRELLIS server, otherwise the built-in kit. When both servers run, failures, heat, free memory and past speed decide (`src/providers/choose.ts`).
 
 | Provider | Views | Runs | Settings |
 |---|---|---|---|

@@ -181,7 +181,7 @@ export function movieRoutes(o: Orchestrator) {
   r.get('/:id/tasks/:taskId/runs', async (q, s) => {
     const own = { project: (await find(q))._id, taskId: q.params.taskId }; if (!(await Task.exists(own))) throw new MovieError(404, 'Task not found');
     const runs = await TaskRun.find(own).sort({ startedAt: -1 }).limit(50).lean<RunDoc[]>();
-    s.json({ runs: runs.map((x) => ({ _id: x._id, attempt: x.attempt, status: x.status, error: x.error, lane: x.lane, waitMs: x.waitMs, startedAt: x.startedAt, finishedAt: x.finishedAt, ms: x.ms, providers: x.providers, gpuWaitMs: x.gpuWaitMs, vram: x.vram, cost: x.cost })) });
+    s.json({ runs: runs.map((x) => ({ _id: x._id, attempt: x.attempt, status: x.status, error: x.error, lane: x.lane, waitMs: x.waitMs, startedAt: x.startedAt, finishedAt: x.finishedAt, ms: x.ms, providers: x.providers, tool: x.tool ?? null, gpuWaitMs: x.gpuWaitMs, vram: x.vram, cost: x.cost })) });
   });
   r.post('/:id/tasks/:taskId/retry', async (q, s) => { await o.retry(q.params.id, q.params.taskId, q.body?.force === true); did(s); });
   r.post('/:id/tasks/:taskId/cancel', async (q, s) => { await o.cancelTask(q.params.id, q.params.taskId); did(s); });

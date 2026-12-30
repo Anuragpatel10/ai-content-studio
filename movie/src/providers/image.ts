@@ -12,6 +12,8 @@ import type { Card } from '../gpu.ts';
 import type { PaidJobs } from '../agents/base.ts';
 import { rasterize } from '../raster.ts';
 import { ask, call, reachable } from './http.ts';
+import { choose, NAMED } from './choose.ts';
+import type { Candidate, Choice } from './choose.ts';
 import { llmReady, think } from './llm.ts';
 
 export interface View { name: string; prompt: string }
@@ -23,7 +25,7 @@ export interface ImageRequest {
 export interface GeneratedImage { view: string; variation: number; png: Buffer; meta: Record<string, unknown> }
 export interface Hooks { signal: AbortSignal; progress(p: number, note?: string): void; log(m: string, level?: 'info' | 'warn'): void; cost(c: { usd?: number; credits?: number; calls?: number }): Promise<void>; /** Where a paid job is written down, so that a crash does not pay for it twice. */ paid?: PaidJobs }
 export interface ImageProvider {
-  id: string; name: string; procedural: boolean; label: string; usesGpu(): boolean;
+  id: string; name: string; procedural: boolean; label: string; usesGpu(): boolean; /** Needed on the card of this computer. */ vramGb?(): number;
   capabilities: { references: boolean; variations: boolean; negativePrompt: boolean };
   status(): Promise<{ ready: boolean; note: string }>;
   generate(r: ImageRequest, h: Hooks): Promise<GeneratedImage[]>;
@@ -43,7 +45,7 @@ export function fillWorkflow(template: unknown, values: Record<string, string | 
 const workflow = async (name: string) => JSON.parse(await fsp.readFile(path.join(process.env.COMFYUI_WORKFLOWS || path.join(MOVIE, 'workflows'), `${name}.json`), 'utf8'));
 
 export const comfyui: ImageProvider = {
-  id: 'comfyui', name: 'ComfyUI', procedural: false, label: 'AI image from ComfyUI', usesGpu: () => !config.comfyRemote,
+  id: 'comfyui', name: 'ComfyUI', procedural: false, label: 'AI image from ComfyUI', usesGpu: () => !config.comfyRemote, vramGb: () => Number(process.env.COMFYUI_VRAM_GB) || 6,
   capabilities: { references: true, variations: true, negativePrompt: true },
   async status() {
     if (!(await reachable(`${config.comfyUrl}/system_stats`))) return { ready: false, note: `Not running at ${config.comfyUrl}` };
@@ -72,7 +74,7 @@ export const comfyui: ImageProvider = {
       return out;
     };
     if (config.comfyRemote) return run();
-    return withGpu({ vramGb: Number(process.env.COMFYUI_VRAM_GB) || 6, note: `Images of ${r.subject}`, signal: hooks.signal, onWait: (w) => hooks.progress(0, w), release: freeComfy }, run);
+    return withGpu({ vramGb: comfyui.vramGb!(), note: `Images of ${r.subject}`, signal: hooks.signal, onWait: (w) => hooks.progress(0, w), release: freeComfy }, run);
   },
 };
 async function checkpoints(): Promise<string[]> {
@@ -169,10 +171,12 @@ export const colourCard: ImageProvider = {
 };
 
 export const IMAGE_PROVIDERS: Record<string, ImageProvider> = { comfyui, claude: claudeDrawing, card: colourCard };
-/** The provider to use now. An explicit choice is never replaced by another one. */
-export async function imageProvider(): Promise<ImageProvider> {
+export const imageCandidate = (p: ImageProvider, ready: boolean): Candidate => ({ id: p.id, name: p.name, ready, gpuGb: p.usesGpu() ? p.vramGb?.() ?? 0 : 0 });
+/** The provider to use now, and why. An explicit choice is never replaced by another one. `film` keeps the pictures of one film with one tool. */
+export async function imageChoice(film?: unknown): Promise<Choice & { provider: ImageProvider }> {
   const want = config.imageProvider;
-  if (want !== 'auto') { const p = IMAGE_PROVIDERS[want]; if (!p) throw new FatalError(`Unknown image provider "${want}"`); return p; }
-  for (const p of [comfyui, claudeDrawing]) if ((await p.status()).ready) return p;
-  return colourCard;
+  if (want !== 'auto') { const p = IMAGE_PROVIDERS[want]; if (!p) throw new FatalError(`Unknown image provider "${want}"`); return { provider: p, id: p.id, why: NAMED, passed: false }; }
+  const c = (await choose('image', await Promise.all(Object.values(IMAGE_PROVIDERS).map(async (p) => imageCandidate(p, (await p.status()).ready))), film))!; // the colour card is always ready
+  return { provider: IMAGE_PROVIDERS[c.id], ...c };
 }
+export const imageProvider = async (film?: unknown) => (await imageChoice(film)).provider;

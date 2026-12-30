@@ -2,7 +2,7 @@ import { AudioLines, Box, Clapperboard, Copy, FileText, Film, Images, Mic, Music
 import { Link } from 'react-router';
 import { useGet } from '../../api.js';
 import { Banner, Btn, Empty, Load, Page, toast } from '../../ui.jsx';
-import { Pill, Section, nice, words } from './shared.jsx';
+import { Pill, Section, nice, span, words } from './shared.jsx';
 
 /** The parts of a film, in order: icon, title, and what happens when nothing makes it. */
 const JOBS = {
@@ -34,8 +34,14 @@ const SETUP = {
   'voice/command': ['Use any program that writes a 16-bit WAV file.', <Env>{'MOVIE_VOICE_PROVIDER=command\nMOVIE_VOICE_COMMAND=\'["my-tts","--voice","{voice}","--out","{out}","{text}"]\''}</Env>, RESTART],
 };
 
+/** What the last jobs in films showed. Nothing is said before the first one. */
+const past = (m) => m && [
+  `${m.done + m.failed} ${m.done + m.failed === 1 ? 'job' : 'jobs'}, ${m.failed ? `${m.failed} failed` : 'none failed'}`,
+  m.typicalMs != null && `usually ${span(m.typicalMs)}`,
+  m.peakGb != null && `up to ${m.peakGb} of ${m.totalGb} GB of graphics memory in use, other programs included`,
+].filter(Boolean).join('; ');
 const Facts = ({ p }) => {
-  const list = [['Makes', words((p.capabilities ?? []).map(nice))], ['Cost', words(p.cost)], ['Runs', p.local ? 'On this computer' : p.paid ? 'Online. Your descriptions and pictures are sent to the company.' : 'Online, with your own sign-in']].filter(([, v]) => v);
+  const list = [['Makes', words((p.capabilities ?? []).map(nice))], ['Cost', words(p.cost)], ['Runs', p.local ? 'On this computer' : p.paid ? 'Online. Your descriptions and pictures are sent to the company.' : 'Online, with your own sign-in'], ['Lately', past(p.measured)]].filter(([, v]) => v);
   return <dl className="facts sm">{list.flatMap(([a, b]) => [<dt key={a}>{a}</dt>, <dd key={`${a}v`}>{b}</dd>])}</dl>;
 };
 const Badges = ({ p }) => <span className="row wrap pills">{p.active && <Pill tone={p.ready ? 'ok' : 'bad'}>{p.ready ? 'In use' : 'Chosen, but not ready'}</Pill>}{!p.active && <Pill tone="wait">{p.ready ? 'Ready' : 'Not set up'}</Pill>}{p.paid && <Pill tone="warn">Paid</Pill>}</span>;
@@ -44,6 +50,7 @@ function Tool({ p }) {
   const steps = SETUP[`${p.category}/${p.id}`];
   return (
     <li className="stack tight"><div className="row wrap between"><h3>{p.name}</h3><Badges p={p} /></div>
+      {p.why && <p className="sm"><b>Why this one:</b> {p.why}</p>}
       <Facts p={p} />
       {!p.ready && <p className="muted sm">{p.note}</p>}
       {PROOF[p.verified] && <p className="sm">{PROOF[p.verified]}</p>}
@@ -84,7 +91,7 @@ export default function Providers() {
           <div className="stack">
             {broken.length ? <Banner tone="bad" icon={TriangleAlert} title={`Not ready: ${broken.map((p) => p.name).join(', ')}`} sub="Films that need this will stop or use something simpler. The steps are below." /> : <Banner title="Everything in use is ready" sub={cost} />}
             {keys.map((k) => <Job key={k} k={k} list={groups.get(k)} />)}
-            <p className="muted sm">The studio never starts using a paid tool by itself. You have to choose it in the settings file first.</p>
+            <p className="muted sm">The studio never starts using a paid tool by itself. You have to choose it in the settings file first. A film keeps the tool it began with, unless that tool stops working.</p>
           </div>
         );
       }}</Load>

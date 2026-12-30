@@ -27,7 +27,7 @@ function Runs({ film, t }) {
           <td data-l="Result"><State s={r.status} />{r.error && <p className="err sm">{r.error}</p>}</td>
           <td data-l="Wait" className="mono" style={{ whiteSpace: 'nowrap' }}>{span(r.waitMs)}</td>
           <td data-l="Duration" className="mono">{span(r.ms)}{r.gpuWaitMs >= 1000 && <small className="muted"> ({span(r.gpuWaitMs)} of it waiting for the graphics card)</small>}</td>
-          <td data-l="Made with">{r.providers.join(', ') || '–'}</td>
+          <td data-l="Made with">{r.providers.join(', ') || '–'}{r.tool?.why && <small className="muted" style={{ display: 'block' }}>{r.tool.why}</small>}</td>
           <td data-l="Video memory" className="mono">{r.vram ? `${r.vram.peakGb} of ${r.vram.totalGb} GB` : '–'}</td>
           <td data-l="Cost">{spent(r.cost)}</td>
         </tr>))}</tbody>

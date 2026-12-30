@@ -46,7 +46,7 @@ export interface Agent {
   id: AgentId; name: string; responsibilities: string[]; tools: string[];
   retry: { attempts: number; backoffMs: number };
   /** Where the work runs. It can depend on the provider in use: a local model needs the GPU lane, a cloud one does not. */
-  lane(action: string, project: Pick<ProjectDoc, 'voice'>): Lane | Promise<Lane>;
+  lane(action: string, project: Pick<ProjectDoc, 'voice'> & { _id?: ProjectDoc['_id'] }): Lane | Promise<Lane>;
   actions: Record<string, Action>;
 }
 /** Keeps input and output types connected inside one action. */

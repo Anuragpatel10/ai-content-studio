@@ -12,14 +12,14 @@ import { FatalError, GpuLost, sleep } from './errors.ts';
 import { sawVram, tracing, waitedForGpu } from './trace.ts';
 
 const run = promisify(execFile);
-export interface Gpu { name: string; totalGb: number; freeGb: number }
+export interface Gpu { name: string; totalGb: number; freeGb: number; /** In °C, when the driver says it. */ temp?: number | null }
 export type GpuProbe = () => Promise<Gpu | null>;
 export const probeGpu: GpuProbe = async () => {
   for (const bin of ['nvidia-smi', '/usr/lib/wsl/lib/nvidia-smi']) {
     try {
-      const { stdout } = await run(bin, ['--query-gpu=name,memory.total,memory.free', '--format=csv,noheader,nounits'], { timeout: 5000 });
-      const [name, total, free] = stdout.trim().split('\n')[0].split(',').map((s) => s.trim());
-      if (Number(total) > 0) return { name, totalGb: Number(total) / 1024, freeGb: Number(free) / 1024 };
+      const { stdout } = await run(bin, ['--query-gpu=name,memory.total,memory.free,temperature.gpu', '--format=csv,noheader,nounits'], { timeout: 5000 });
+      const [name, total, free, temp] = stdout.trim().split('\n')[0].split(',').map((s) => s.trim());
+      if (Number(total) > 0) return { name, totalGb: Number(total) / 1024, freeGb: Number(free) / 1024, temp: Number(temp) || null };
     } catch { /* try the next path */ }
   }
   return null;

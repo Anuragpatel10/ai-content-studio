@@ -7,7 +7,7 @@ import { CharacterDesign, EnvironmentDesign } from '../contracts.ts';
 import type { Script } from '../contracts.ts';
 import { FatalError } from '../errors.ts';
 import { inspectGlb } from '../glb.ts';
-import { imageProvider } from '../providers/image.ts';
+import { imageChoice, imageProvider } from '../providers/image.ts';
 import type { View } from '../providers/image.ts';
 import { think } from '../providers/llm.ts';
 import { refOf } from '../storage.ts';
@@ -15,7 +15,7 @@ import { action, MIN, Ref } from './base.ts';
 import type { Agent, Context } from './base.ts';
 import { origin, thinkOr } from './story.ts';
 import { slidePicture } from './universal.ts';
-import { used } from '../trace.ts';
+import { choseTool, used } from '../trace.ts';
 
 const Which = z.object({ id: z.string() }).passthrough();
 export const seedOf = (s: string) => [...s].reduce((a, c) => (Math.imul(a, 31) + c.codePointAt(0)!) >>> 0, 7) % 2 ** 31;
@@ -106,9 +106,11 @@ const VIEWS: View[] = [
 ];
 const Pictures = z.object({ provider: z.string(), images: z.array(z.object({ view: z.string(), ref: Ref })).min(1) });
 export async function draw(ctx: Context, r: { id: string; folder: string; prompt: string; negative: string; colors: string[]; views: View[]; width: number; height: number; role: string; references?: string[] }) {
-  const p = await imageProvider(); const s = await p.status();
+  const { provider: p, why, passed } = await imageChoice(ctx.project._id); const s = await p.status();
   if (!s.ready) throw new FatalError(`${p.name} is not ready: ${s.note}`);
   if (p.procedural) ctx.log('No image model is available, so colour cards stand in for the pictures.', 'warn');
+  if (passed) ctx.log(`${p.name} makes the pictures. ${why}`, 'warn');
+  choseTool({ category: 'image', id: p.id, why });
   if (p.id !== 'claude') used(p.name); // the drawing notes which AI drew it
   if (r.references?.length && !p.capabilities.references) ctx.log(`${p.name} cannot look at pictures, so it follows the description and not the reference pictures.`, 'warn');
   const out = await p.generate({ ...(r.references?.length ? { references: r.references } : {}), subject: r.id, prompt: r.prompt, negative: r.negative, views: r.views, width: r.width, height: r.height, seed: seedOf(`${r.id}${ctx.task.history.length}`), colors: r.colors, feedback: ctx.feedback }, { signal: ctx.signal, progress: ctx.progress, log: ctx.log, cost: ctx.cost });
@@ -119,7 +121,7 @@ export async function draw(ctx: Context, r: { id: string; folder: string; prompt
 export const imageGeneration: Agent = {
   id: 'image-generation', name: 'Image Generation', tools: ['ComfyUI', 'AI drawing', 'Colour card'],
   responsibilities: ['Run ComfyUI workflows', 'Draw every view of a character', 'Use approved pictures as references', 'Make variations', 'Keep the settings of every picture'],
-  retry: { attempts: 3, backoffMs: 8000 }, lane: async () => { const p = await imageProvider(); return p.usesGpu() ? 'gpu' : p.id === 'claude' ? 'llm' : 'cpu'; },
+  retry: { attempts: 3, backoffMs: 8000 }, lane: async (_a, film) => { const p = await imageProvider(film._id); return p.usesGpu() ? 'gpu' : p.id === 'claude' ? 'llm' : 'cpu'; },
   actions: {
     'character-references': action({
       input: Which, output: Pictures, timeoutMs: 40 * MIN,

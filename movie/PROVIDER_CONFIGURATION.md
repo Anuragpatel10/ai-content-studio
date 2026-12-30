@@ -18,6 +18,19 @@ Settings go in `server/.env`; the server, the CLI and extra workers all read it.
 
 A provider you name is never replaced by another one; if it is not ready, the task fails and says why. `auto` never picks Runway or Gemini, because they cost money.
 
+### How `auto` chooses
+
+[src/providers/choose.ts](src/providers/choose.ts) decides between the tools that are ready, in this order:
+
+1. **It must work.** A tool is passed over when it needs more video memory than the card has, or when its last 2 jobs failed and the last failure is less than 6 hours old.
+2. **A film keeps its tool**, so that its pictures match. If you start ComfyUI while a film is being made with AI drawings, that film goes on with drawings. To change it, name the tool and redo the pictures.
+3. **The best quality wins.** For pictures, ComfyUI comes before the AI drawing. Hunyuan3D and TRELLIS count as equal.
+4. **Between equal tools**, one that would have to wait gives way: the card is within 5 °C of its limit, or too little memory is free. Then speed counts, when both finished at least 3 jobs and one is 1.5 times faster.
+
+The colour card and the model kit only stand in when no real tool is ready, never because of a measurement. With one real tool there is nothing to choose, so it is used even after failures.
+
+The numbers come from the last 20 jobs of each tool in `movie_task_runs`. They go when their film is deleted. The needed memory is the `*_VRAM_GB` setting, not the measured peak, because the driver only tells what all programs use together. The reason is on the Providers page, with each run of a task, and in the log when a tool was passed over.
+
 Only characters go through image-to-3D. Sets and props are always built in Blender. An image-to-3D model refuses colour cards as input.
 
 ## Claude
