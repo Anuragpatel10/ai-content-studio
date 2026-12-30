@@ -331,7 +331,6 @@ Browser (React)  ──►  Server (Express)  ──►  MongoDB
 | `client/` | The pages, built with React and Vite |
 | `server/` | The API, the worker and everything for **Videos** |
 | `movie/` | AI studio: orchestrator, agents, providers and drawing engines |
-| `videos/` | Films made from code outside the app. The app does not use this folder |
 | `.claude/` | Agents and skills for working on this repository with Claude Code |
 
 The server, the worker and the orchestrator run in one process. If AI studio cannot start, the rest still works.
