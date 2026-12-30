@@ -155,8 +155,9 @@ async function make(job, signal) {
           await go();
           const [, scene] = next;
           const art = await drawScene({ video, scene, characters, look, signal });
-          signal.throwIfAborted();
+          // Store it before looking at the signal: a picture that is finished is kept, also when the job was stopped meanwhile.
           await Video.updateOne({ _id: video._id, scenes: { $elemMatch: { _id: scene._id, art: { $in: ['', null] } } } }, { 'scenes.$.art': art });
+          signal.throwIfAborted();
           done++;
           await progress('Visuals', done / todo.length, done, Math.round((((Date.now() - t0) / done) * (todo.length - done)) / 1000));
         }

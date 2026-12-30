@@ -723,6 +723,23 @@ test('a scene with nothing to say stays silent, and a job without its video free
   assert.equal((await fetch(`${base}/api/videos/${body._id}/voice.wav`)).status, 200);
 });
 
+test('a picture that is finished just as the job stops is kept', async (t) => {
+  const { body } = await call('POST', '/api/videos', { channel: (await M.Channel.findOne()).id, title: 'Stopped while drawing', script: 'एक\nदो\nतीन' });
+  await call('POST', `/api/videos/${body._id}/produce`, {});
+  // Stop the job in the short moment after a picture is stored on the disk and before its scene knows about it.
+  const write = fs.promises.writeFile; const drawn = [];
+  t.mock.method(fs.promises, 'writeFile', async (file, ...rest) => {
+    await write.call(fs.promises, file, ...rest);
+    if (path.dirname(String(file)) === process.env.UPLOADS_DIR) { drawn.push(`/uploads/${path.basename(file)}`); stopMakers(); }
+  });
+  await tick(1000, noon); await makersDone();
+  t.mock.restoreAll();
+  const arts = (await M.Video.findById(body._id)).scenes.map((s) => s.art).filter(Boolean);
+  assert.ok(drawn.length, 'the job was stopped while drawing'); assert.deepEqual(arts.toSorted(), drawn.toSorted());
+  assert.equal((await M.Job.findOne({ video: body._id })).status, 'running', 'the job goes on later');
+  await call('POST', `/api/videos/${body._id}/cancel`); await call('DELETE', `/api/videos/${body._id}`);
+});
+
 test('stopping keeps finished work, and a video without a job is released', async () => {
   const { body } = await call('POST', '/api/videos', { channel: (await M.Channel.findOne()).id, title: 'रुको', script: 'क\nख' });
   await call('POST', `/api/videos/${body._id}/produce`, {});
