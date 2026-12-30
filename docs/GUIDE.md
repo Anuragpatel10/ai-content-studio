@@ -50,6 +50,8 @@ The menu on the left:
 
 ## Start the app
 
+On a new computer with Ubuntu, Debian or WSL 2, `./setup.sh` installs everything below ([README](../README.md)).
+
 You need Node.js, [MongoDB](https://www.mongodb.com/docs/manual/administration/install-community/) running on this computer, and [Claude Code](https://claude.com/claude-code) or Codex. Sign in once: run `claude` in a terminal and type `/login`, or run `codex login`.
 
 ```bash
@@ -460,7 +462,7 @@ Daily ideas start only in the exact minute you set. If the app is off then, that
 | `projects/` | AI studio films and all their files | No |
 | `library/` | AI studio characters and places to use again | No |
 
-None of these folders are in git.
+None of these folders are in git. To take them and the database to another computer, stop the app and run `./setup.sh --pack` here, then `./setup.sh --data <file>` there. `server/.env` is left out, because it can hold keys.
 
 To put a backup back, stop the app and run this in the project folder with the name of the backup. It replaces what is in the database now:
 

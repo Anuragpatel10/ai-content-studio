@@ -12,6 +12,8 @@ Developed on Ubuntu in WSL 2 with Node 26. **Native Windows has not been tested.
 | RabbitMQ | optional | Only for more than one worker process |
 | Claude Code or Codex | optional | Scripts, designs and drawings. Without it, built-in rules are used |
 
+`./setup.sh` in the main folder does all of this on Ubuntu, Debian and WSL. By hand:
+
 ## Ubuntu and WSL
 
 ```bash

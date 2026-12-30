@@ -5,6 +5,20 @@ MongoDB, Express, React and Node.js.
 
 New here? [docs/GUIDE.md](docs/GUIDE.md) explains how the whole application works.
 
+## Set it up on another computer
+
+On Ubuntu, Debian, or Windows with WSL 2:
+
+```bash
+git clone https://github.com/Anuragpatel10/ai-content-studio.git
+cd ai-content-studio
+./setup.sh
+```
+
+It installs Node.js, MongoDB, the packages, Claude Code, the browser and Blender for films, and the speech model. It asks before each large part, and leaves alone what is there already. `./setup.sh --check` shows what is missing, and `--basic` leaves out films and the speech model.
+
+Your own data is not in git. On the old computer, stop the app and run `./setup.sh --pack`. Copy the file to the new computer and run `./setup.sh --data <file>` there. The file holds your voices, films and texts, so keep it private.
+
 ## Run it
 
 ```bash

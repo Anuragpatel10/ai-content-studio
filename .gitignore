@@ -10,3 +10,4 @@ projects
 movie/engine/dist
 __pycache__
 /library
+.setup-*
