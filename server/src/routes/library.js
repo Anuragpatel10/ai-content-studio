@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { Character, Film, Series, Video, VoiceSample } from '../models.js';
+import { Character, Series, Video, VoiceSample } from '../models.js';
 import { HttpError, UPLOADS, must, pick } from '../lib.js';
 
 const r = Router();
@@ -64,15 +64,5 @@ r.delete('/voices/:id', async (req, res) => {
   await fs.promises.unlink(`${UPLOADS}/${v.url.split('/').pop()}`).catch(() => {});
   res.json({ ok: true });
 });
-
-const FK = ['template', 'title', 'fields', 'format', 'durationSec', 'status'];
-r.get('/films', async (req, res) => res.json(await Film.find().sort('createdAt')));
-r.get('/films/:id', async (req, res) => res.json(must(await Film.findById(req.params.id), 'Film')));
-r.post('/films', async (req, res) => res.status(201).json(await Film.create(pick(req.body, FK))));
-r.patch('/films/:id', async (req, res) => {
-  const f = must(await Film.findById(req.params.id), 'Film');
-  res.json(await f.set(pick(req.body, FK.filter((k) => k !== 'template'))).save());
-});
-r.delete('/films/:id', async (req, res) => { must(await Film.findByIdAndDelete(req.params.id), 'Film'); res.json({ ok: true }); });
 
 export default r;

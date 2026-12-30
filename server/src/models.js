@@ -126,16 +126,6 @@ export const VoiceSample = model('VoiceSample', new Schema({
   consentAt: { type: Date, required: true },
 }, opts));
 
-export const Film = model('Film', new Schema({
-  template: { type: String, required: true },
-  title: { type: String, required: true, trim: true, maxlength: 100 },
-  fields: { type: Map, of: String, default: {} },
-  format: { type: String, enum: ['long', 'short'], default: 'long' },
-  durationSec: { type: Number, default: 24 },
-  status: { type: String, enum: ['draft', 'ready'], default: 'draft' },
-  art: String,
-}, opts));
-
 export const Idea = model('Idea', new Schema({
   kind: { type: String, enum: ['idea', 'research'], required: true, index: true },
   title: { type: String, required: true, maxlength: 200 },
