@@ -7,9 +7,9 @@ export const THINGS = { ball: '#e2453c', tree: '#4e8f3f', butterfly: '#ff9d3c' }
 export const at = (id, animation, [x, z], { to, ...more } = {}) => ({ id, animation, from: [x, 0, z], to: to ? [to[0], 0, to[1]] : [x, 0, z], ...more });
 /** Things are [id, from, to, motion]; the last two may be left out. */
 export const shot = (type, subject, duration, actors, things = [], more = {}) => ({ type, subject, duration, movement: 'static', purpose: '', transition: { type: 'cut', duration: 0 }, actors, props: things.map(([id, from, to = from, motion = 'none']) => ({ id, from, to, motion })), ...more });
-/** `expect` gets the finished film and returns [what should be true, whether it is]. Faults that every film is checked for need no line here. */
-export const film = (id, { about, cast, places, props = [], scenes, expect = () => [] }) => ({
-  id, about, expect,
+/** `surfaces`: with pictures on the ground, the bark and so on. `expect` gets the finished film and returns [what should be true, whether it is]. Faults that every film is checked for need no line here. */
+export const film = (id, { about, cast, places, props = [], scenes, surfaces = false, expect = () => [] }) => ({
+  id, about, surfaces, expect,
   script: {
     title: id, language: 'English', logline: about,
     cast: cast.map((c) => ({ id: c, name: c, species: c, role: '', look: '' })), places: places.map((p) => ({ id: p, name: p, kind: p, look: '' })), props: props.map((p) => ({ id: p, name: p, kind: p, look: '' })),

@@ -326,6 +326,10 @@ export const Settings = model('Settings', new Schema({
     /** Compare the characters in the pictures and clips of AI studio films. Off until the user turns it on, because it sends the pictures to the AI. */
     compare: { type: Boolean, default: false },
   },
+  films: {
+    /** Photographed ground, bark, rock, wood and walls from Poly Haven in new 3D films. Loaded once, about 9 MB. */
+    surfaces: { type: Boolean, default: true },
+  },
   brand: {
     name: { type: String, default: 'Content Studio', maxlength: 60 },
     mark: { type: String, default: '', maxlength: 60 },

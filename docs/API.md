@@ -79,6 +79,7 @@ Files are served from `/uploads`, `/audio` and `/movie-files`.
 | `POST /route` | Which mode fits a request |
 | `GET /agents`, `/modes`, `/specialists`, `/providers` | What the studio has |
 | `GET, POST /library` · `GET /library/:item/:name` · `PUT /library/:item/character` · `DELETE /library/:item` | Library |
+| `GET, POST /surfaces` · `GET /surfaces/:key.jpg` | Photographed surfaces for 3D films |
 | `GET /memory` · `DELETE /memory/times`, `/memory/:item` | Memory |
 
 ### Fields and answers
@@ -105,6 +106,7 @@ Shapes of the requests and answers. The types are in `movie/src/contracts.ts`, `
 - `GET /providers` → `{ providers: ProviderInfo[] }`. For `image`, `image-to-3d` and `video` the one in use has `why`, and a tool with finished jobs has `measured:{done,failed,row,lastFailed,typicalMs,peakGb,totalGb}` (its last 20 jobs in films).
 - `GET /:id` adds `repairs: [{ at, check, problem, taskId, title, result: 'working' | 'fixed' | 'not-fixed' | 'gave-up' }]`.
 - `GET /library` → `{ items: [{ _id, kind: 'character' | 'environment', name, version, source: { title }, url, preview, label, procedural, createdAt, design, clips: [name], films: [{ _id, title, status }] }] }` (`films` are those made with the item); `POST /library { projectId, id }` (cast or place id); `DELETE /library/:id`. `POST /` takes `library: string[]`: items to reuse, and `characters: string[]`: at most 6 ids of the server's `Character` records, who all get a part. The project summary has `characters`.
+- `GET /surfaces` → `{ on, surfaces: [{ key, title, picture, about: null | { name, authors, url, licence } }] }`; `about` is null until it is loaded. `POST /surfaces` loads what is missing (502 when it cannot). The switch is `PATCH /api/settings { films: { surfaces } }`.
 - `GET /library` items also have `character: null | { _id, name, same }`: the record this is a 3D model of; `same` is false when its looks were changed since. `PUT /library/:id/character { character: id | null | 'new' }` links, unlinks, or makes a record from the design (409 when it has one).
 - A script written by the AI has `continuity: { checked, corrected, left: [{ scenes: [scene id], problem }] }`.
 - Script `facts[]` of motion films: `{ claim, source, check?: { state: 'sourced' | 'disputed' | 'unproven', note, sources: [{ url, title }] } }`. Without `check` nothing was looked up.

@@ -12,7 +12,7 @@ export async function testDb(name: string) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `movie-test-${name}-`));
   process.env.MOVIE_PROJECTS_DIR = path.join(tmp, 'projects');
   process.env.MOVIE_LIBRARY_DIR = path.join(tmp, 'library');
-  process.env.MOVIE_LLM = 'off'; process.env.VOICE_ENGINE = 'silent'; process.env.AUDIO_DIR = path.join(tmp, 'audio'); process.env.VOICE_MODELS_DIR = path.join(tmp, 'speech'); process.env.UPLOADS_DIR = path.join(tmp, 'uploads');
+  process.env.POLYHAVEN_URL = 'http://127.0.0.1:9'; process.env.MOVIE_LLM = 'off'; process.env.VOICE_ENGINE = 'silent'; process.env.AUDIO_DIR = path.join(tmp, 'audio'); process.env.VOICE_MODELS_DIR = path.join(tmp, 'speech'); process.env.UPLOADS_DIR = path.join(tmp, 'uploads');
   const { MongoMemoryServer } = await import('mongodb-memory-server-core');
   const { default: mongoose } = await import('mongoose');
   const mongo = await MongoMemoryServer.create({ binary: { downloadDir: path.resolve(import.meta.dirname, '../../server/.data/bin') } });

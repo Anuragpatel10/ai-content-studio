@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Movie, frameCount } from '../src/contracts.ts';
 import { checkScene, encode, frameName, missingFrames, probe, renderScene, renderStills } from '../src/render.ts';
+import { ffmpeg } from '../src/ffmpeg.ts';
 import { boxGlb } from './helpers-glb.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'movie-render-'));
@@ -60,6 +61,16 @@ test('frames, resume, damage, missing frames and the MP4', async (t) => {
     const r = await renderScene({ movie, sceneId: 'one', projectDir, framesDir });
     assert.deepEqual([r.rendered, r.reused], [2, 4]);
     assert.equal(fs.statSync(path.join(framesDir, frameName(1))).mtimeMs, kept);
+  });
+
+  await t.test('a surface shows on the material of its name, and a new picture of it draws the scene again', async () => {
+    const picture = (f: string, from: string) => ffmpeg(['-y', '-f', 'lavfi', '-i', from, '-frames:v', '1', '-update', '1', path.join(projectDir, f)], { signal: AbortSignal.timeout(20_000) });
+    await picture('stone.png', 'testsrc=size=64x64'); await picture('flat.png', 'color=0x8080ff:size=64x64'); const dir = path.join(tmp, 'surface');
+    const film = structuredClone(movie); film.scenes[0].environment.surfaces = { ground: { color: 'stone.png', normal: 'flat.png', size: 1, strength: 1 } };
+    const go = () => renderScene({ movie: film, sceneId: 'one', projectDir, framesDir: dir });
+    assert.equal((await go()).rendered, 6); assert.ok(!read(dir, 3).equals(read(framesDir, 3))); assert.equal((await go()).rendered, 0);
+    await picture('stone.png', 'testsrc2=size=64x64'); assert.equal((await go()).rendered, 6);
+    fs.rmSync(path.join(projectDir, 'stone.png')); await assert.rejects(go());
   });
 
   await t.test('cancelling stops the work and keeps finished frames', async () => {

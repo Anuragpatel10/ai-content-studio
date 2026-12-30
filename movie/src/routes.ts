@@ -1,4 +1,5 @@
 /** HTTP API of the movie studio, mounted at /api/movies by the server. See docs/API.md. */
+import fs from 'node:fs';
 import express from 'express';
 import type { Request, Response } from 'express';
 import { AGENTS } from './agents/index.ts';
@@ -27,6 +28,9 @@ import { FILM_VOICES, usualVoice, voiceProvider } from './providers/voice.ts';
 import { chooseMode, MODE_INFO } from './router.ts';
 import { DEPARTMENTS } from './specialists.ts';
 import { saveArtifact } from './storage.ts';
+import { listSurfaces, loadSurfaces, surfaceFile } from './surfaces.ts';
+import { HttpError } from '../../server/src/core/lib.js';
+import { settings } from '../../server/src/core/models.js';
 
 const urlOf = (p: Pick<ProjectDoc, 'slug'>, file: string | null) => file && `/movie-files/${p.slug}/${file}`;
 const STATE = { pending: 'pending', queued: 'running', running: 'running', waiting_for_approval: 'waiting', completed: 'done', failed: 'failed', cancelled: 'failed' } as const;
@@ -115,6 +119,10 @@ export function movieRoutes(o: Orchestrator) {
   /** What the library page shows beside the model. The prompts stay out: they are long and only for the agents. */
   const aboutItem = ({ design: d, meta }: LibraryDoc) => ({ design: { description: d?.description, clothing: d?.clothing, materials: d?.materials, atmosphere: d?.atmosphere, lighting: d?.lighting, height: d?.height, colors: d?.colors }, clips: (meta?.clips ?? []).map((c: { name: string }) => c.name) });
   const itemOf = async (id: string) => { const x = await LibraryItem.findById(id).lean<LibraryDoc>(); if (!x) throw new MovieError(404, 'Not in the library'); return x; };
+  /** Photographed surfaces for the sets, from Poly Haven. The choice is a setting: PATCH /api/settings { films: { surfaces } }. */
+  r.get('/surfaces', async (_q, s) => { s.json({ on: (await settings())!.films?.surfaces !== false, surfaces: (await listSurfaces()).map(({ about, ...x }) => ({ ...x, picture: about && `/api/movies/surfaces/${x.key}.jpg`, about: about && { name: about.name, authors: about.authors, url: about.url, licence: about.licence } })) }); });
+  r.post('/surfaces', async (_q, s) => { await loadSurfaces().catch((e) => { throw new HttpError(502, (e as Error).message); }); did(s); }); // the server shows the words of an HttpError
+  r.get('/surfaces/:name', async (q, s) => { const f = surfaceFile(q.params.name.replace(/\.jpg$/, '')); if (!f || !fs.existsSync(f)) throw new MovieError(404, 'Not found'); s.sendFile(f); });
   r.get('/library', async (_q, s) => {
     const [items, films] = await Promise.all([LibraryItem.find().sort({ createdAt: -1 }).lean<LibraryDoc[]>(), Project.find({ 'library.0': { $exists: true } }).sort({ createdAt: -1 }).select('title status library').lean<ProjectDoc[]>()]);
     const people = await recordsOf(items.map((x) => x.character && String(x.character))); const owner = (x: LibraryDoc) => { const c = x.character && people.get(String(x.character)); return c ? { _id: c._id, name: c.name, /** The record says the same as when the model was made. */ same: printOf(c) === x.print } : null; };

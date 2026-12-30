@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { SceneConfig, Shot, Vec3 } from '../src/contracts.ts';
+import { coverAll, type Surfaces } from './Surfaces.ts';
 import type { Asset } from './AssetLoader.ts';
 import { AnimationManager, type Layer } from './AnimationManager.ts';
 import { RIGHT_ARM, rightIsNear } from '../src/clips.ts';
@@ -26,8 +27,9 @@ export class CharacterManager {
   private actors = new Map<string, Actor>();
   private props = new Map<string, Prop>();
   private scene: SceneConfig;
+  private covered: THREE.Material[] = [];
 
-  constructor(scene: SceneConfig, assets: { characters: Asset[]; props: Asset[] }) {
+  constructor(scene: SceneConfig, assets: { characters: Asset[]; props: Asset[] }, surfaces: Surfaces = new Map()) {
     this.scene = scene;
     scene.characters.forEach((c, i) => {
       const { root, clips, size } = assets.characters[i];
@@ -41,6 +43,7 @@ export class CharacterManager {
       const { root, size } = assets.props[i];
       const holder = new THREE.Group();
       root.scale.multiplyScalar(p.scale);
+      this.covered.push(...coverAll(root, surfaces)); // a tree of the story has the same bark as the trees of the set
       holder.add(root);
       this.group.add(holder);
       const wings = ['wing_L', 'wing_R'].flatMap((name) => {
@@ -167,5 +170,5 @@ export class CharacterManager {
 
   /** The point a camera should treat as this subject's centre: its feet for characters, itself for props. */
   height(id: string) { return this.actors.get(id)?.height ?? this.props.get(id)?.size ?? 1; }
-  dispose() { for (const a of this.actors.values()) { a.anim.dispose(); a.face?.dispose(); } }
+  dispose() { for (const a of this.actors.values()) { a.anim.dispose(); a.face?.dispose(); } this.covered.forEach((m) => m.dispose()); }
 }

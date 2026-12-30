@@ -9,6 +9,7 @@ import { checkScene, onStage } from '../render.ts';
 import { speechOf } from '../speech.ts';
 import type { Mouth } from '../speech.ts';
 import { inside, refOf } from '../storage.ts';
+import { filmSurfaces } from '../surfaces.ts';
 import { cues } from '../../../server/src/engines/speech/timing.js';
 import { action, MIN, Ref } from './base.ts';
 import type { Agent } from './base.ts';
@@ -72,9 +73,10 @@ export const sceneBuilder: Agent = {
           if (use && use !== a.animation) { swapped.add(`The model of ${a.id} has no movement "${a.animation}", so it uses "${use}"`); a.animation = use as Clip; }
         }
         for (const s of swapped) ctx.log(s, 'warn');
+        const surfaces = await filmSurfaces(ctx.project._id, ctx.dir, (m) => ctx.log(m, 'warn'));
         const scene: SceneConfig = {
           sceneId: id, title: sc.title, duration: shots.at(-1)!.end,
-          environment: { id: sc.place, model: ctx.dep(`check.${sc.place}`).ref.file, kind: design.kind, colors: design.colors },
+          environment: { id: sc.place, model: ctx.dep(`check.${sc.place}`).ref.file, kind: design.kind, colors: design.colors, ...(surfaces ? { surfaces } : {}) },
           characters: sc.cast.map((c) => ({ id: c, model: ctx.dep(`animate.${c}`).ref.file, scale: 1 })),
           props: sc.props.map((p) => ({ id: p, model: ctx.dep(`check.${p}`).ref.file, scale: 1 })),
           lighting: { type: design.lighting, shadows: true }, shots,

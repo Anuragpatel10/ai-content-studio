@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Box, Check, Plus, Rotate3d, Search, Trash2 } from 'lucide-react';
+import { Box, Check, Download, Plus, Rotate3d, Search, Trash2 } from 'lucide-react';
 import { useAct, useGet, when } from '../../api.js';
-import { Art, Btn, Confirm, Empty, Input, Load, Modal, Page, Select } from '../../ui.jsx';
+import { Art, Btn, Confirm, Empty, Input, Load, Modal, Page, Select, Text } from '../../ui.jsx';
 import { Origin, Section, nice } from './shared.jsx';
 import { DesignView, Glb } from './Assets.jsx';
 
@@ -61,6 +61,25 @@ function Card({ list, chosen, choose, onView, onRemove }) {
   );
 }
 
+/** Photographed ground, bark, rock, wood and walls for the places of new 3D films. Poly Haven asks for a word about where they come from. */
+function Surfaces() {
+  const q = useGet('/movies/surfaces');
+  const [act, busy] = useAct();
+  return (
+    <section className="card stack surfaces">
+      <Load q={q}>{({ on, surfaces }) => { const missing = surfaces.filter((x) => !x.about).length; return (
+        <>
+          <label className="row tick"><input type="checkbox" checked={on} disabled={busy} onChange={(e) => act('/settings', { method: 'PATCH', body: { films: { surfaces: e.target.checked } } }, e.target.checked ? 'New 3D films get real surfaces' : 'New 3D films get smooth surfaces')} /><Text title="Real surfaces in new 3D films" sub="Ground, bark, rock, wood and walls get the grain of photographs. The colours stay. Films you already have do not change." /></label>
+          {missing < surfaces.length && <ul className="surf-list">{surfaces.filter((x) => x.about).map((x) => <li key={x.key}><Art art={x.picture} label={x.title} ratio="1/1" /><b className="sm">{x.title}</b><a className="lnk sm" href={x.about.url} target="_blank" rel="noreferrer" title={x.about.authors.length ? `By ${listed(x.about.authors)}` : undefined}>{x.about.name}</a></li>)}</ul>}
+          <div className="row wrap">
+            {missing > 0 && <Btn disabled={busy} onClick={() => act('/movies/surfaces', {}, 'The surfaces are ready')}><Download size={15} />{busy ? 'Loading' : 'Load them now'}</Btn>}
+            <p className="muted sm grow">{missing > 0 && 'About 9 MB, once. Otherwise the next 3D film loads them. '}Powered by <a className="lnk" href="https://polyhaven.com" target="_blank" rel="noreferrer">Poly Haven</a>. Free to use, also in videos that earn money (CC0).</p>
+          </div>
+        </>); }}</Load>
+    </section>
+  );
+}
+
 export default function Library() {
   const q = useGet('/movies/library');
   const [act, busy] = useAct();
@@ -93,6 +112,7 @@ export default function Library() {
           </div>
         );
       }}</Load>
+      <Surfaces />
       {gone && <Confirm title="Remove from the library?" text={`New films can no longer use “${gone.name}”. Finished films keep it.${unfinished(gone).length ? ` ${listed(unfinished(gone).map((f) => `“${f.title || 'Untitled'}”`))} ${unfinished(gone).length === 1 ? 'is' : 'are'} not finished and may still need it.` : ''}`} yes="Remove" busy={busy} onYes={remove} onClose={() => setGone(null)} />}
     </Page>
   );

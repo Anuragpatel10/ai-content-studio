@@ -98,7 +98,7 @@ This prepares the pictures: three for each shot, on one or more sheets per scene
 
 # The film-test skill
 
-`.claude/skills/film-test/` makes the same four short 3D films after a change to the film engine and compares them with the last accepted pictures. Type `/film-test`, or run it yourself:
+`.claude/skills/film-test/` makes the same five short 3D films after a change to the film engine and compares them with the last accepted pictures. Type `/film-test`, or run it yourself:
 
 ```bash
 node .claude/skills/film-test/scripts/film-test.mjs run

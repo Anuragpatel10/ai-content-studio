@@ -1,6 +1,6 @@
 ---
 name: film-test
-description: "Makes the same four short 3D films after a change to this repository's film engine and compares them with the last accepted pictures: finds new faults (a back to the viewer, things that jump, a ball that floats, a missing movement), says which known faults are gone, and shows every changed shot before and after. Needs no AI, database, voices or running studio. Use it before and after a change in movie/src/cinematography.ts, movie/src/agents/story.ts or staging.ts, movie/engine or movie/workers/blender, when working on a film fault from TODO.md, or when the user asks whether a change broke the films. To judge one finished film, use film-review."
+description: "Makes the same five short 3D films after a change to this repository's film engine and compares them with the last accepted pictures: finds new faults (a back to the viewer, things that jump, a ball that floats, a missing movement), says which known faults are gone, and shows every changed shot before and after. Needs no AI, database, voices or running studio. Use it before and after a change in movie/src/cinematography.ts, movie/src/agents/story.ts or staging.ts, movie/engine or movie/workers/blender, when working on a film fault from TODO.md, or when the user asks whether a change broke the films. To judge one finished film, use film-review."
 ---
 
 # Film test
@@ -43,6 +43,7 @@ When a fault is found in a real film, copy its storyboard into the smallest scen
 - `expect` is for what only this film can say. Faults to look for in all films belong in `faultsOf` in the script.
 - A movement repeats every 1.4 to 4 seconds and is seen at three moments. Give the shot another length if the arms happen to be down.
 - A new species needs a look in `LOOKS`, a new thing a colour in `THINGS`.
+- `surfaces: true` lays pictures on the ground, bark, rock, wood and walls, as new films have them. They are drawn patterns, not the photographs from Poly Haven, so no internet is needed. Judge how the real ones look in a real film.
 - When holding things is built (P2-11), change `ball.mjs` to the new way of saying it.
 
 ## What it does not test

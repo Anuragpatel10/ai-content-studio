@@ -44,6 +44,16 @@ const signal = AbortSignal.timeout(10 * 60_000); const began = Date.now(); const
 
 // --- The film, by the studio's own steps: staging, cameras, timeline -------------------------------------------------
 const COLORS = { ground: '#6f9a4a', foliage: '#4e8f3f', accent: '#f2b84b', water: '#4fb3c9' };
+/** Patterns in place of the photographs, so that no internet is needed: spots of brightness, and slopes that belong to them. */
+const SURFACES = Object.fromEntries(Object.entries((await load('surfaces.ts')).SURFACES).map(([k, s]) => [k, { color: 'surfaces/color.png', normal: 'surfaces/normal.png', size: s.size, strength: s.strength }]));
+async function patterns(dir) {
+  const to = path.join(dir, 'surfaces'); if (fs.existsSync(path.join(to, 'normal.png'))) return; fs.mkdirSync(to, { recursive: true }); const N = 256; const w = 2 * Math.PI / N;
+  const high = (x, y) => Math.sin(5 * x * w + 2 * Math.sin(3 * y * w)) * Math.sin(7 * y * w + 2 * Math.sin(4 * x * w)); const byte = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  for (const [name, at] of [['color', (x, y) => [150, 135, 110].map((c) => byte(c * (1 + 0.5 * high(x, y))))], ['normal', (x, y) => [byte(128 - 900 * (high(x + 1, y) - high(x - 1, y)) / 4), byte(128 - 900 * (high(x, y + 1) - high(x, y - 1)) / 4), 230]]]) {
+    const raw = Buffer.alloc(N * N * 3); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) raw.set(at(x, y), (y * N + x) * 3);
+    const f = path.join(to, `${name}.raw`); fs.writeFileSync(f, raw); await ffmpeg(['-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${N}x${N}`, '-i', f, '-frames:v', '1', '-update', '1', path.join(to, `${name}.png`)], { signal }); fs.rmSync(f);
+  }
+}
 async function make(f) {
   const script = story.keepStanding(C.Script.parse(f.script)); const notes = [];
   const out = { script: { script }, ...Object.fromEntries(script.cast.map((c) => [`design.${c.id}`, { design: { height: LOOKS[c.species].height } }])) };
@@ -52,7 +62,7 @@ async function make(f) {
   out.cameras = await staging.cinematographer.actions['plan-cameras'].run({}, ctx);
   for (const s of script.scenes) {
     const { shots } = out.cameras.scenes.find((x) => x.sceneId === s.id); const model = (kind, id) => `${kind}/${id}.glb`;
-    out[`scene.${s.id}`] = { scene: { sceneId: s.id, title: s.title, duration: shots.at(-1).end, environment: { id: s.place, kind: s.place, model: model('sets', s.place), colors: COLORS }, characters: s.cast.map((id) => ({ id, model: model('people', id), scale: 1 })), props: s.props.map((id) => ({ id, model: model('things', id), scale: 1 })), lighting: { type: 'day', shadows: true }, shots } };
+    out[`scene.${s.id}`] = { scene: { sceneId: s.id, title: s.title, duration: shots.at(-1).end, environment: { id: s.place, kind: s.place, model: model('sets', s.place), colors: COLORS, ...(f.surfaces ? { surfaces: SURFACES } : {}) }, characters: s.cast.map((id) => ({ id, model: model('people', id), scale: 1 })), props: s.props.map((id) => ({ id, model: model('things', id), scale: 1 })), lighting: { type: 'day', shadows: true }, shots } };
   }
   // The voices are lengths only, at the pace of the studio's voices.
   out.voices = { lines: script.scenes.flatMap((s) => s.lines.map((l, index) => ({ sceneId: s.id, index, speaker: l.speaker, text: l.text, file: null, sec: Math.max(1, l.text.split(/\s+/).length / 2.1) }))) };
@@ -141,7 +151,7 @@ async function sheet(rows, file) {
 const three = (dir, shotId) => MOMENTS.map((_, k) => path.join(dir, `${shotId}-${k + 1}.png`));
 
 // --- Run ---------------------------------------------------------------------------------------------------------
-const known = read(path.join(HERE, 'known.json')) ?? {}; for (const k of Object.keys(known)) if (!names.includes(k)) stop(`known.json speaks of "${k}", and there is no such film`); const projectDir = o.numbers ? null : await models(); const L = ['# Film test', '']; let fresh = 0; let changed = 0; let missing = 0;
+const known = read(path.join(HERE, 'known.json')) ?? {}; for (const k of Object.keys(known)) if (!names.includes(k)) stop(`known.json speaks of "${k}", and there is no such film`); const projectDir = o.numbers ? null : await models(); if (projectDir) await patterns(projectDir); const L = ['# Film test', '']; let fresh = 0; let changed = 0; let missing = 0;
 async function one(f) {
   const made = await make(f); const faults = faultsOf(f, made); const mine = known[f.id] ?? {};
   const news = faults.filter((x) => !(x.name in mine)); const old = faults.filter((x) => x.name in mine); const gone = Object.keys(mine).filter((k) => !faults.some((x) => x.name === k));

@@ -199,7 +199,8 @@ Effects, ambience and music are made by code. There is no provider for them.
 | Setting | Default | |
 |---|---|---|
 | `MOVIE_PROJECTS_DIR` | `projects` | Where films are kept |
-| `MOVIE_LIBRARY_DIR` | `library`, beside the films folder | Characters and places kept for other films |
+| `MOVIE_LIBRARY_DIR` | `library`, beside the films folder | Characters and places kept for other films, and the surfaces |
+| `POLYHAVEN_URL` | `https://api.polyhaven.com` | Where the surfaces for 3D films come from. The switch is on the page **Library** |
 | `RABBITMQ_URL` | empty | Empty: the queue runs in the server |
 | `MOVIE_LANE_LLM`, `_CPU`, `_GPU`, `_BLENDER`, `_RENDER` | 3, 3, 1, 1, 1 | Tasks at once, per process |
 | `MOVIE_VRAM_RESERVE_GB` | 0.7 | |

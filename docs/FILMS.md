@@ -131,6 +131,7 @@ projects/<slug>/
   models/processed/    cleaned; rigged
   models/optimized/    cleaned and reduced
   animations/          rigged characters with clips, used by the film
+  surfaces/            pictures for ground, bark, rock, wood and walls, each with its source
   scenes/  audio/  output/  metadata/
   renders/frames/      f000000.png …, work files
 ```
@@ -264,6 +265,7 @@ The picture depends on `t` alone: no clock and no unseeded randomness. Moments c
 | Module | Job |
 |---|---|
 | `SceneManager` | One scene: models, light, camera |
+| `Surfaces` | Photographed grain on ground, bark, rock, wood and walls (`environment.surfaces` in the scene) |
 | `AssetLoader` | Loads each GLB once, hands out copies |
 | `CharacterManager`, `AnimationManager` | Positions, facing, clips; steps follow the distance walked, so feet do not slide |
 | `Face` | Mouth shapes while a character speaks, blinking, beaks. Needs the marks `mouth`, `eye_L` or `jaw` in the model |

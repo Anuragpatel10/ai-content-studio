@@ -53,7 +53,7 @@ export function missingFrames(dir: string, first: number, count: number, size?: 
 async function fingerprint(movie: Film, index: number, first: number, projectDir: string, engine: string) {
   if (isMotion(movie)) return motionFingerprint(movie, index, first, projectDir, engine);
   const near = [movie.scenes[index - 1], movie.scenes[index], movie.scenes[index + 1]];
-  const models = [...new Set(near.flatMap((s) => (s ? [s.environment.model, ...s.characters.map((c) => c.model), ...s.props.map((p) => p.model)] : [])))].sort();
+  const models = [...new Set(near.flatMap((s) => (s ? [s.environment.model, ...s.characters.map((c) => c.model), ...s.props.map((p) => p.model), ...Object.values(s.environment.surfaces ?? {}).flatMap((x) => [x.color, x.normal])] : [])))].sort();
   const hash = createHash('sha256').update(JSON.stringify([engine, first, movie.fps, movie.width, movie.height, near]));
   for (const m of models) hash.update(m).update(createHash('sha256').update(await fsp.readFile(inside(projectDir, m))).digest());
   return hash.digest('hex');

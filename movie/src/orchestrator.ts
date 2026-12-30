@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { settings } from '../../server/src/core/models.js';
 import { AGENTS } from './agents/index.ts';
 import { Brief, briefOf, checkBrief, withLessons } from './brief.ts';
 import type { Lesson } from './brief.ts';
@@ -98,11 +99,11 @@ export class Orchestrator {
 
   // --- Projects -------------------------------------------------------------------------------------------------
   async create(p: NewProject): Promise<ProjectDoc> {
-    const base = slugOf(p.title);
+    const base = slugOf(p.title); const surfaces = (await settings())!.films?.surfaces !== false;
     for (let n = 1; ; n++) {
       const slug = n === 1 ? base : `${base}-${n}`;
       try {
-        const doc = (await Project.create({ ...p, slug })).toObject() as ProjectDoc;
+        const doc = (await Project.create({ ...p, surfaces, slug })).toObject() as ProjectDoc;
         await ensureProject(doc);
         this.log(doc, 'info', 'director', '', 'Created', 'project.created');
         return doc;

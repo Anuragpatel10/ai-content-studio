@@ -132,7 +132,11 @@ export type Speech = z.infer<typeof Speech>;
 /** Model paths are relative to the project folder, for example "models/optimized/rabbit.v1.glb". */
 export const SceneConfig = z.object({
   sceneId: id, title: z.string(), duration: z.number().positive(),
-  environment: z.object({ id, model: z.string(), kind: z.enum(PLACES), colors: EnvironmentDesign.shape.colors }),
+  environment: z.object({
+    id, model: z.string(), kind: z.enum(PLACES), colors: EnvironmentDesign.shape.colors,
+    /** Photographed surfaces by the name of a material of the set. Missing: smooth, as in films from before there were any. */
+    surfaces: z.record(z.string(), z.object({ color: z.string(), normal: z.string(), /** Metres until it repeats. */ size: z.number().positive(), strength: z.number().min(0).max(1) })).optional(),
+  }),
   characters: z.array(z.object({ id, model: z.string(), scale: z.number().positive() })),
   props: z.array(z.object({ id, model: z.string(), scale: z.number().positive() })),
   lighting: z.object({ type: z.enum(LIGHTS), shadows: z.boolean() }),

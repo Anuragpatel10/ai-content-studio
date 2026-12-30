@@ -21,6 +21,7 @@ export interface ProjectDoc {
   /** Versions: the first film, the one this was made from, its number, and what should be different. */
   /** What did well on the creator's channel, as chosen for this film. */ lessons?: Lesson[];
   versionOf?: Id | null; previous?: Id | null; version?: number; change?: string;
+  /** Photographed surfaces in the sets: decided when the film is made, and the same for all its scenes. Null: from before there were any. */ surfaces?: boolean | null;
   status: ProjectStatus; error: string; cost: { usd: number; credits: number; calls: number }; elapsedMs: number; createdAt: Date; updatedAt: Date;
 }
 export const Project = make<ProjectDoc>('MovieProject', 'movie_projects', new Schema({
@@ -31,7 +32,7 @@ export const Project = make<ProjectDoc>('MovieProject', 'movie_projects', new Sc
   limits: { type: new Schema({ usd: Number, credits: Number, calls: Number, minutes: Number, repairs: { type: Number, default: 2 } }, { _id: false }), default: null }, repairsUsed: { type: Number, default: 0 }, library: { type: [String], default: [] }, characters: { type: [String], default: [] },
   /** Who speaks. Null: the provider from the settings file, as in films from before this choice. */
   voice: { type: String, enum: ['studio', 'ai-voice', null], default: null },
-  steps: { type: Number, default: null },
+  steps: { type: Number, default: null }, surfaces: { type: Boolean, default: null },
   lessons: { type: [new Schema({ key: String, text: String, sure: { type: String, enum: ['clear', 'hint'] } }, { _id: false })], default: [] },
   versionOf: { type: Schema.Types.ObjectId, default: null, index: true }, previous: { type: Schema.Types.ObjectId, default: null }, version: { type: Number, default: 1 }, change: { type: String, default: '', maxlength: 1000 },
   auto: { type: Boolean, default: false }, status: { type: String, enum: PROJECT_STATUS, default: 'draft', index: true }, error: { type: String, default: '' },

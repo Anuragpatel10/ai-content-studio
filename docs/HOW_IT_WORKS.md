@@ -56,6 +56,7 @@ Writing and drawing use Claude Code or Codex with your own sign-in. The built-in
 | AI studio | 21 agents that plan, make, check and repair a film, with approvals and spending limits |
 | Editor | Reorder, trim and fade a finished film, change its sound, subtitles and shape, and export again |
 | Asset library | Keep a 3D character or place and use it in other films |
+| Real surfaces | Photographed ground, bark, rock, wood and walls in 3D films, free from Poly Haven |
 | Protection | Work waits when the card is hot, the disk is nearly full or the battery is in use. Daily backups |
 | Setup | `setup.sh` installs everything on another computer and moves your data |
 
@@ -344,6 +345,16 @@ A record under **Characters** is the one truth about a character ([dna.js](../se
 - **3D models.** A model kept in the library knows whose it is. The next 3D film with that character uses it, as long as the looks in the record are the same. If they changed, a new model is made. You can link a model yourself, or make a new character from it, in the library.
 - A note that you send back with a design comes before the record, for that film only.
 - When a record is deleted, films keep what their brief says.
+
+### Real surfaces in 3D films
+
+The sets are built from code, in plain colours. Five photographed surfaces from Poly Haven give them grain ([surfaces.ts](../movie/src/surfaces.ts), [Surfaces.ts](../movie/engine/Surfaces.ts)).
+
+- The first film that needs them loads them through the public API, 1K pictures only, and checks each against its checksum. After that they come from `library/surfaces/`. The requests name the program (`content-studio/1.0`) and nothing about you.
+- Each film gets its own copy in its `surfaces/` folder, so it can always be drawn again the same way.
+- The switch is read when a film is made. If the pictures cannot be loaded, the whole film stays smooth, never only some scenes.
+- The engine finds the parts by the name of their material: `ground`, `bark`, `rock`, `wood`, `wall`. The colours of the design stay; the picture only makes them lighter and darker and adds bumps. It is laid on from three sides, because the models have no texture coordinates, and fades out between 10 and 32 metres.
+- Characters, leaves and grass stay as they are. Light and sky from photographs were tried too: the light made hardly any difference, and the sky did not fit the drawn sets.
 
 ### Production steps have versions
 

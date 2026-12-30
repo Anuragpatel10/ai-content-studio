@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SceneConfig } from '../src/contracts.ts';
 import type { Asset } from './AssetLoader.ts';
+import { cover, type Surfaces } from './Surfaces.ts';
 import { LightingManager, LOOKS, type LightName, type Look } from './LightingManager.ts';
 
 const SWAY = /leaf|leaves|foliage|grass|fern|flower|petal|bush|canopy|reed/i;
@@ -85,7 +86,7 @@ export class EnvironmentManager {
   private targets: THREE.WebGLRenderTarget[] = [];
   private pressed: THREE.BufferGeometry[] = [];
 
-  constructor(config: SceneConfig, asset: Asset, renderer: THREE.WebGLRenderer, pixels: number) {
+  constructor(config: SceneConfig, asset: Asset, renderer: THREE.WebGLRenderer, pixels: number, surfaces: Surfaces = new Map()) {
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.group.add(asset.root); asset.root.updateMatrixWorld(true); const ways = lanes(config);
     asset.root.traverse((o) => {
@@ -99,7 +100,7 @@ export class EnvironmentManager {
       if (WATER.test(mesh.name) || mats.some((m) => WATER.test(m.name))) {
         mesh.material = this.makeWater(config.environment.colors.water);
         mesh.castShadow = false;
-      } else for (const m of mats) if (SWAY.test(m.name) || SWAY.test(mesh.name)) this.sway(m);
+      } else for (const m of mats) { const s = surfaces.get(m.name); if (s) cover(m, s); else if (SWAY.test(m.name) || SWAY.test(mesh.name)) this.sway(m); }
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(180, 32, 20), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, fragmentShader: SKY_FRAG,

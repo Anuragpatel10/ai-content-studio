@@ -29,7 +29,7 @@ const DIRS = { UPLOADS_DIR: 'uploads', BACKUPS_DIR: 'backups', AUDIO_DIR: 'audio
 for (const [k, d] of Object.entries(DIRS)) { process.env[k] = at(d); fs.mkdirSync(at(d)); }
 const nobody = at('no-ai'); fs.writeFileSync(nobody, '#!/bin/sh\necho "{\\"loggedIn\\":false}"\nexit 1\n', { mode: 0o755 });
 const dead = 'http://127.0.0.1:9'; // nothing answers there
-Object.assign(process.env, { CLAUDE_BIN: nobody, CODEX_BIN: nobody, CODEX_HOME: tmp, MOVIE_LLM: 'off', VOICE_ENGINE: 'silent', YOUTUBE_URL: dead, COMFYUI_URL: dead, HUNYUAN3D_URL: dead, TRELLIS_URL: dead, MOVIE_VIDEO_PROVIDER: 'none' });
+Object.assign(process.env, { CLAUDE_BIN: nobody, CODEX_BIN: nobody, CODEX_HOME: tmp, MOVIE_LLM: 'off', VOICE_ENGINE: 'silent', YOUTUBE_URL: dead, COMFYUI_URL: dead, HUNYUAN3D_URL: dead, TRELLIS_URL: dead, POLYHAVEN_URL: dead, MOVIE_VIDEO_PROVIDER: 'none' });
 
 const load = (f) => import(pathToFileURL(path.join(repo, f)).href); const need = createRequire(path.join(repo, 'server', 'package.json'));
 let mongo; let mongoose; let server; let browser;

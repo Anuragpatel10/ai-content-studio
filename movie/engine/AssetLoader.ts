@@ -11,11 +11,12 @@ export class AssetLoader {
   private baseUrl: string;
   constructor(baseUrl: string) { this.baseUrl = baseUrl.replace(/\/$/, ''); }
 
+  url(file: string) { return `${this.baseUrl}/${file.split('/').map(encodeURIComponent).join('/')}`; }
+
   async load(model: string): Promise<Asset> {
     let job = this.cache.get(model);
     if (!job) {
-      const url = `${this.baseUrl}/${model.split('/').map(encodeURIComponent).join('/')}`;
-      job = this.loader.loadAsync(url).catch((e) => { throw new Error(`The model ${model} could not be loaded: ${e?.message ?? e}`); });
+      job = this.loader.loadAsync(this.url(model)).catch((e) => { throw new Error(`The model ${model} could not be loaded: ${e?.message ?? e}`); });
       this.cache.set(model, job);
     }
     const gltf = await job;
