@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { useAct, useGet } from '../../api.js';
 import { Area, Btn, Field, Input, Modal, Select } from '../../ui.jsx';
@@ -23,7 +24,7 @@ export function BriefView({ b, feeling }) {
     <div className="stack script">
       <dl className="facts sm">{facts.map(([k, v]) => [<dt key={k}>{k}</dt>, <dd key={`${k}v`}>{v}</dd>])}</dl>
       <div><h3>Scenes</h3><ol className="list last">{b.scenes.map((s, i) => <li key={i}><h3>{i + 1}. {s.title}</h3><p className="muted sm">{s.what}</p></li>)}</ol></div>
-      {b.characters.length > 0 && <div><h3>Characters</h3><ul className="list last">{b.characters.map((c) => <li key={c.id}><h3>{c.name}{c.species && <span className="muted sm"> · {c.species}</span>}</h3><p className="muted sm">{c.look}</p>{solid(b) && !feeling && <p className="muted sm">Voice: {c.voice}</p>}</li>)}</ul></div>}
+      {b.characters.length > 0 && <div><h3>Characters</h3><ul className="list last">{b.characters.map((c) => <li key={c.id}><h3>{c.name}{c.species && <span className="muted sm"> · {c.species}</span>}</h3><p className="muted sm">{c.look}</p>{c.manner && <p className="muted sm">Manner: {c.manner}</p>}{c.record && <p className="sm">One of <Link className="lnk" to={`/characters/${c.record}`}>your characters</Link></p>}{solid(b) && !feeling && <p className="muted sm">Voice: {c.voice}</p>}</li>)}</ul></div>}
       {b.checks.length > 0 && <div><h3>Must be right</h3><ul className="dots sm">{b.checks.map((x) => <li key={x}>{x}</li>)}</ul></div>}
     </div>
   );
@@ -77,10 +78,10 @@ export function BriefForm({ b, p, busy, onSave, onClose }) {
         {(s, change, i) => <><Field label={`Scene ${i + 1}`}><Input required maxLength={80} value={s.title} onChange={(title) => change({ title })} /></Field><Field label="What happens"><Area rows={2} required maxLength={500} value={s.what} onChange={(what) => change({ what })} /></Field></>}
       </List>
       <List title="Characters" hint={three ? 'A 3D film needs at least one.' : 'Leave this empty when nobody appears.'} list={f.characters} min={three ? 1 : 0} max={6} add="Add a character" blank={{ id: '', name: '', species: three ? 'child' : null, look: '', voice: 'Asha' }} onChange={set('characters')}>
-        {(c, change) => <><div className="grid two-up" style={{ '--n': three ? (feeling ? 2 : 3) : 1 }}><Field label="Name"><Input required maxLength={40} value={c.name} onChange={(name) => change({ name })} /></Field>
+        {(c, change) => (c.record ? <><b>{c.name}</b><p className="muted sm">{c.look}</p><p className="sm">Name, looks and voice come from <Link className="lnk" to={`/characters/${c.record}`} target="_blank">Characters</Link>.</p>{three && !c.species && <Field label="Figure"><Select required value="" options={[['', 'Choose one'], ...SPECIES.map((s) => [s, nice(s)])]} onChange={(species) => change({ species })} /></Field>}<div><Btn onClick={() => change({ record: null })}>Change only for this film</Btn></div></> : <><div className="grid two-up" style={{ '--n': three ? (feeling ? 2 : 3) : 1 }}><Field label="Name"><Input required maxLength={60} value={c.name} onChange={(name) => change({ name })} /></Field>
           {three && <Field label="Figure"><Select required value={c.species} options={[...(c.species ? [] : [['', 'Choose one']]), ...SPECIES.map((s) => [s, nice(s)])]} onChange={(species) => change({ species })} /></Field>}
           {three && !feeling && <Field label="Voice"><Select value={c.voice} options={VOICES} onChange={(voice) => change({ voice })} /></Field>}</div>
-          <Field label="How it looks"><Area rows={2} required maxLength={400} value={c.look} onChange={(look) => change({ look })} /></Field></>}
+          <Field label="How it looks"><Area rows={2} required maxLength={2000} value={c.look} onChange={(look) => change({ look })} /></Field></>)}
       </List>
       <div className="grid two-up" style={{ '--n': 2 }}>
         {!feeling && <Field label="Narrator"><Select value={f.narrator} options={VOICES} onChange={set('narrator')} /></Field>}

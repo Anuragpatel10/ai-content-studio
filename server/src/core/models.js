@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { NARRATORS, STYLES } from './catalog.js';
+import { dnaFields } from './dna.js';
 import { EMOTION_IDS, STYLE_IDS } from '../engines/speech/delivery.js';
 
 const { Schema, model } = mongoose;
@@ -148,6 +149,8 @@ export const Character = model('Character', new Schema({
   look: { type: String, maxlength: 600 },
   voice: { type: String, default: 'Asha · Hindi' },
   art: { type: String, default: '' },
+  /** Figure, body, face, clothes, colours, manner and reference pictures. Videos and films read them from here. */
+  dna: { type: new Schema(dnaFields, { _id: false }), default: undefined },
   /** How this character sounds in the AI Voice Studio, everywhere it speaks. */
   speech: { type: new Schema({ profile: ref('VoiceProfile'), ...delivery }, { _id: false }), default: undefined },
 }, opts));

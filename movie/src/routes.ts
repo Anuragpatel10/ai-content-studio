@@ -3,6 +3,7 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { AGENTS } from './agents/index.ts';
 import { blenderBin, config } from './config.ts';
+import { printOf, recordsOf } from './cast.ts';
 import { LANES, STAGES } from './contracts.ts';
 import type { Stage } from './contracts.ts';
 import { frameCount, movieDuration, sceneFrames } from './contracts.ts';
@@ -11,7 +12,7 @@ import type { ArtifactDoc, LibraryDoc, MemoryDoc, ProjectDoc, RunDoc, TaskDoc } 
 import { MovieError } from './errors.ts';
 import { FFMPEG } from './ffmpeg.ts';
 import { gpuHolder, probeGpu } from './gpu.ts';
-import { keepInLibrary, libraryFile } from './library.ts';
+import { keepInLibrary, libraryFile, linkCharacter } from './library.ts';
 import { AUTONOMY, DEFAULT_LIMITS, Edit, engineOf, Limits, MODES } from './media.ts';
 import { latest, usageOf } from './orchestrator.ts';
 import type { Orchestrator } from './orchestrator.ts';
@@ -41,7 +42,7 @@ const progressOf = (tasks: TaskDoc[]) => { let all = 0; let got = 0; for (const 
 const posterOf = async (p: ProjectDoc) => (await latest(p._id, 'image', 'poster')) ?? (await ARTIFACTS.image.findOne({ project: p._id, kind: 'image', file: { $ne: null } }).sort({ createdAt: -1 }).lean<ArtifactDoc>());
 async function summary(p: ProjectDoc) {
   const tasks = await Task.find({ project: p._id, superseded: false }).select('stage status progress').lean<TaskDoc[]>(); const [v, poster] = await Promise.all([latest(p._id, 'video', p.slug), posterOf(p)]);
-  return { _id: p._id, slug: p.slug, title: p.title, prompt: p.prompt, language: p.language, durationSec: p.durationSec, fps: p.fps, height: p.height, status: p.status, auto: p.auto, progress: p.status === 'completed' ? 100 : progressOf(tasks), stages: stagesOf(tasks), cost: p.cost, mode: p.mode, modeReason: p.modeReason, autonomy: p.autonomy ?? (p.auto ? 'autonomous' : 'manual'), limits: p.limits ?? null, voice: p.voice ?? null, version: p.version ?? 1, change: p.change ?? '', repairs: { used: p.repairsUsed ?? 0, max: p.limits?.repairs ?? 0 }, usage: usageOf(p), elapsedMs: p.elapsedMs, error: p.error, updatedAt: p.updatedAt, createdAt: p.createdAt, art: poster ? urlOf(p, poster.file) : null, video: v ? { url: urlOf(p, v.file), sec: v.meta.sec } : null };
+  return { _id: p._id, slug: p.slug, title: p.title, prompt: p.prompt, language: p.language, durationSec: p.durationSec, fps: p.fps, height: p.height, status: p.status, auto: p.auto, progress: p.status === 'completed' ? 100 : progressOf(tasks), stages: stagesOf(tasks), cost: p.cost, mode: p.mode, modeReason: p.modeReason, autonomy: p.autonomy ?? (p.auto ? 'autonomous' : 'manual'), limits: p.limits ?? null, voice: p.voice ?? null, characters: p.characters ?? [], version: p.version ?? 1, change: p.change ?? '', repairs: { used: p.repairsUsed ?? 0, max: p.limits?.repairs ?? 0 }, usage: usageOf(p), elapsedMs: p.elapsedMs, error: p.error, updatedAt: p.updatedAt, createdAt: p.createdAt, art: poster ? urlOf(p, poster.file) : null, video: v ? { url: urlOf(p, v.file), sec: v.meta.sec } : null };
 }
 const taskView = (t: TaskDoc) => ({ taskId: t.taskId, agentId: t.agentId, action: t.action, title: t.title, stage: t.stage, status: t.status, gate: t.gate, dependencies: t.dependencies, input: t.input, output: t.output, error: t.error, attempts: t.attempts, maxAttempts: t.maxAttempts, progress: t.progress, note: t.note, startedAt: t.startedAt, finishedAt: t.finishedAt, elapsedMs: t.elapsedMs + (t.status === 'running' && t.startedAt ? Date.now() - t.startedAt.getTime() : 0) });
 
@@ -71,16 +72,23 @@ export function movieRoutes(o: Orchestrator) {
     s.json({ projects: list, totals: { active: list.filter((p) => ['running', 'waiting_for_approval', 'paused'].includes(p.status)).length, completed: list.filter((p) => p.status === 'completed').length, failedTasks, rendering, cost: list.reduce((a, p) => ({ usd: a.usd + p.cost.usd, credits: a.credits + p.cost.credits, calls: a.calls + p.cost.calls }), { usd: 0, credits: 0, calls: 0 }) } });
   });
   r.post('/', async (q, s) => {
-    const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library, voice } = q.body ?? {};
+    const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library, characters, voice } = q.body ?? {};
     if (!String(prompt ?? '').trim()) throw new MovieError(400, 'Describe the film first');
     if (mode !== undefined && mode !== 'auto' && !MODES.includes(mode)) throw new MovieError(400, `Unknown mode. Use auto or one of: ${MODES.join(', ')}`);
     if (autonomy !== undefined && !AUTONOMY.includes(autonomy)) throw new MovieError(400, `Unknown autonomy. Use one of: ${AUTONOMY.join(', ')}`);
     if (voice != null && !FILM_VOICES.includes(voice)) throw new MovieError(400, `Unknown voice. Use one of: ${FILM_VOICES.join(', ')}`);
     const max = Limits.safeParse({ ...DEFAULT_LIMITS, ...(limits ?? {}) }); if (!max.success) throw new MovieError(400, `The limits are not valid: ${max.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
     const kept: string[] = Array.isArray(library) ? library.map(String) : []; if (kept.some((x) => !/^[0-9a-f]{24}$/.test(x)) || (await LibraryItem.countDocuments({ _id: { $in: kept } })) !== new Set(kept).size) throw new MovieError(400, 'A chosen library item does not exist');
+    if (characters !== undefined && !Array.isArray(characters)) throw new MovieError(400, 'The characters are not valid'); const cast = [...new Set<string>((characters ?? []).map(String))];
+    if (cast.length > 6) throw new MovieError(400, 'A film can have up to 6 characters'); if ((await recordsOf(cast)).size !== cast.length) throw new MovieError(400, 'One of those characters no longer exists');
+    if (kept.length && cast.length) {
+      const [models, people] = [(await LibraryItem.find({ _id: { $in: kept }, kind: 'character' } as any).lean<LibraryDoc[]>()), await recordsOf(cast)]; const mine = (x: LibraryDoc) => people.get(String(x.character));
+      if (cast.length + models.filter((x) => !mine(x)).length > 6) throw new MovieError(400, 'A film can have up to 6 characters');
+      const odd = models.find((x) => mine(x)?.dna?.species && mine(x)!.dna!.species !== x.design.species); if (odd) throw new MovieError(400, `The 3D model of ${odd.name} is a ${odd.design.species}, but the character is a ${mine(odd)!.dna!.species} now. Choose only one of the two.`);
+    }
     // Without a word about it the studio works by itself; `auto` is the older way to say so.
     const level = autonomy ?? (typeof auto === 'boolean' ? (auto ? 'autonomous' : 'manual') : 'autonomous');
-    s.status(201).json(await o.create({ title: String(title ?? '').trim() || String(prompt).trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 80), prompt, language, durationSec, auto: level === 'autonomous', autonomy: level, fps, height, mode: kept.length ? 'animation-3d' : mode === undefined || mode === 'auto' ? null : mode, limits: max.data, library: kept, voice: voice === undefined ? await usualVoice() : voice }));
+    s.status(201).json(await o.create({ title: String(title ?? '').trim() || String(prompt).trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 80), prompt, language, durationSec, auto: level === 'autonomous', autonomy: level, fps, height, mode: kept.length ? 'animation-3d' : mode === undefined || mode === 'auto' ? null : mode, limits: max.data, library: kept, characters: cast, voice: voice === undefined ? await usualVoice() : voice }));
   });
   r.get('/agents', async (_q, s) => {
     const [records, busy, waiting, failed, gpu, holder, tools] = await Promise.all([AgentRecord.find().lean(), Task.find({ status: 'running' }).lean<TaskDoc[]>(), Task.find({ status: { $in: ['queued', 'waiting_for_approval'] } }).lean<TaskDoc[]>(), Task.distinct('agentId', { status: 'failed', superseded: false }), probeGpu(), gpuHolder(), providers(o)]);
@@ -106,10 +114,12 @@ export function movieRoutes(o: Orchestrator) {
   const itemOf = async (id: string) => { const x = await LibraryItem.findById(id).lean<LibraryDoc>(); if (!x) throw new MovieError(404, 'Not in the library'); return x; };
   r.get('/library', async (_q, s) => {
     const [items, films] = await Promise.all([LibraryItem.find().sort({ createdAt: -1 }).lean<LibraryDoc[]>(), Project.find({ 'library.0': { $exists: true } }).sort({ createdAt: -1 }).select('title status library').lean<ProjectDoc[]>()]);
-    s.json({ items: items.map((x) => ({ ...itemView(x), ...aboutItem(x), films: films.filter((p) => p.library.some((id) => String(id) === String(x._id))).map((p) => ({ _id: p._id, title: p.title, status: p.status })) })) });
+    const people = await recordsOf(items.map((x) => x.character && String(x.character))); const owner = (x: LibraryDoc) => { const c = x.character && people.get(String(x.character)); return c ? { _id: c._id, name: c.name, /** The record says the same as when the model was made. */ same: printOf(c) === x.print } : null; };
+    s.json({ items: items.map((x) => ({ ...itemView(x), character: owner(x), ...aboutItem(x), films: films.filter((p) => p.library.some((id) => String(id) === String(x._id))).map((p) => ({ _id: p._id, title: p.title, status: p.status })) })) });
   });
   r.post('/library', async (q, s) => { s.status(201).json(itemView(await keepInLibrary(q.body?.projectId, String(q.body?.id ?? '')))); });
   r.get('/library/:item/:name', async (q, s) => { const x = await itemOf(q.params.item); if (![x.model, x.preview].includes(q.params.name)) throw new MovieError(404, 'Not found'); s.sendFile(libraryFile(x, q.params.name)); });
+  r.put('/library/:item/character', async (q, s) => { const to = q.body?.character; if (to !== null && typeof to !== 'string') throw new MovieError(400, 'Say which character'); s.json({ character: (await linkCharacter(q.params.item, to)).character }); });
   r.delete('/library/:item', async (q, s) => { const x = await itemOf(q.params.item); await LibraryItem.deleteOne({ _id: x._id }); did(s); }); // films made with it have their own copy; the files stay on disk
   /** The notes of one film, or of every film, and the numbers about tools. */
   r.get('/memory', async (q, s) => {

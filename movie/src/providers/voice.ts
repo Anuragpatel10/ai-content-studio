@@ -9,7 +9,7 @@ import { usual } from '../../../server/src/features/voice-studio/service.js';
 import { config } from '../config.ts';
 import { FatalError } from '../errors.ts';
 
-export interface VoiceProvider { id: string; name: string; label: string; status(): Promise<{ ready: boolean; note: string }>; speak(r: { text: string; voice: string; /** The name in the script. */ speaker: string; to: string; signal: AbortSignal }): Promise<void | { /** The name of the voice that spoke. */ voice: string; /** False when the narrator speaks for a character without a voice of its own. */ known: boolean }> }
+export interface VoiceProvider { id: string; name: string; label: string; status(): Promise<{ ready: boolean; note: string }>; speak(r: { text: string; voice: string; /** The name in the script. */ speaker: string; /** Its record under Characters. */ character?: string | null; to: string; signal: AbortSignal }): Promise<void | { /** The name of the voice that spoke. */ voice: string; /** False when the narrator speaks for a character without a voice of its own. */ known: boolean }> }
 /** What a film can choose. Null means the one from the settings file. */
 export const FILM_VOICES = ['studio', 'ai-voice'] as const;
 export type FilmVoice = (typeof FILM_VOICES)[number];
@@ -22,8 +22,8 @@ const studio: VoiceProvider = {
 const expressive: VoiceProvider = {
   id: 'ai-voice', name: 'AI Voice Studio (VoxCPM2)', label: 'AI voice made on this computer',
   status: filmStatus,
-  async speak({ text, speaker, to, signal }) {
-    try { return await speakForFilm({ text, speaker, to, signal }); } catch (e: any) { if (signal.aborted || e.name !== 'SpeechError' || e.again) throw e; throw new FatalError(e.message); }
+  async speak({ text, speaker, character, to, signal }) {
+    try { return await speakForFilm({ text, speaker, character, to, signal }); } catch (e: any) { if (signal.aborted || e.name !== 'SpeechError' || e.again) throw e; throw new FatalError(e.message); }
   },
 };
 /** Any program that writes a WAV: MOVIE_VOICE_COMMAND='["piper","--model","hi.onnx","--output_file","{out}","--text","{text}"]' */

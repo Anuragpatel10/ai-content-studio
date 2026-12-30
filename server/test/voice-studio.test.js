@@ -234,10 +234,15 @@ test('any recording can become a scene, and films use the same voices', async ()
   const { VOICE_PROVIDERS } = await import('../../movie/src/providers/voice.ts'); const film = VOICE_PROVIDERS['ai-voice']; const signal = new AbortController().signal;
   assert.equal((await film.status()).ready, true);
   const own = await M.VoiceProfile.findOne({ kind: 'designed', starter: { $ne: 'storyteller' }, file: { $exists: true } }) ?? await M.VoiceProfile.findOne({ kind: 'cloned' });
-  await M.Character.create({ name: 'Golu', speech: { profile: own._id, pitch: 2 } });
+  await M.Character.create({ name: 'Golu', speech: { profile: own._id, pitch: 2 } }); const quiet = await M.Character.create({ name: 'Golu Didi' });
   const narrator = await M.VoiceProfile.findById((await M.Settings.findOne()).voiceStudio.narrator);
   await film.speak({ speaker: 'Golu', text: 'I am so scared!', voice: 'Neel', to: at('film.wav'), signal }); await film.speak({ speaker: 'Narrator', text: 'The night was quiet.', voice: 'Asha', to: at('film2.wav'), signal });
   const [x, y] = spoken().slice(-2); assert.ok(x.reference.endsWith(own.file)); assert.match(x.instruction, /afraid|scared|fear/); assert.ok(y.reference.endsWith(narrator.file)); assert.ok(audio.secondsOf(await audio.decode(at('film.wav'))) > 0.3); assert.ok(!fs.existsSync(at('film.wav.raw.wav')));
+  // The record decides: by name alone, "Golu Didi" would get the voice of Golu. A record that is gone leaves the name.
+  const golu = await M.Character.findOne({ name: 'Golu' }); const line = (character, speaker, to) => film.speak({ speaker, character, text: 'It is me.', voice: 'Neel', to: at(to), signal });
+  assert.equal((await line(golu.id, 'The brave one', 'film3.wav')).known, true); assert.ok(spoken().at(-1).reference.endsWith(own.file));
+  assert.equal((await line(quiet.id, 'Golu Didi', 'film4.wav')).known, false); assert.ok(spoken().at(-1).reference.endsWith(narrator.file));
+  assert.equal((await line('6b341194f2a8cdfae755c466', 'Golu', 'film5.wav')).known, true); assert.ok(spoken().at(-1).reference.endsWith(own.file)); await M.Character.deleteOne({ _id: quiet._id });
   await M.Settings.updateOne({}, { $unset: { 'voiceStudio.narrator': 1 } }); 
   const first = await film.speak({ speaker: 'X', text: 'Hi there', voice: '', to: at('first.wav'), signal }); assert.equal(first.known, false, 'X has no voice, so the narrator speaks');
   assert.equal(first.voice, (await M.VoiceProfile.findById((await M.Settings.findOne()).voiceStudio.narrator)).name, 'a narrator is made when there is none');

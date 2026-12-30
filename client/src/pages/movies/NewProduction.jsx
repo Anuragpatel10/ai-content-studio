@@ -5,6 +5,7 @@ import { api, useAct, useGet } from '../../api.js';
 import { Area, Art, Btn, Field, Input, Load, Opt, Page, Select } from '../../ui.jsx';
 import { FILM_PICS } from '../../looks.js';
 import LimitFields, { asText, fromText } from './Limits.jsx';
+import CastPicker from '../../CastPicker.jsx';
 import VoiceChoice, { useUsual } from '../../VoiceChoice.jsx';
 import { AUTONOMY, MODES, Pill, modeName, span } from './shared.jsx';
 
@@ -35,6 +36,8 @@ function Form({ films, like }) {
   const modes = useGet('/movies/modes', { staleTime: 60_000 });
   const library = useGet('/movies/library');
   const [reuse, setReuse] = useState(() => params.getAll('library'));
+  const people = useGet('/characters');
+  const [cast, setCast] = useState(() => like?.characters ?? params.getAll('character'));
   const [f, setF] = useState(() => ({
     prompt: like?.prompt ?? params.get('prompt') ?? '', title: '', mode: like ? like.mode ?? (like.mode === null ? 'auto' : 'animation-3d') : params.get('mode') in MODES ? params.get('mode') : params.has('library') ? 'animation-3d' : 'auto',
     autonomy: like?.autonomy ?? 'autonomous', language: like?.language ?? 'Hindi', durationSec: like?.durationSec ?? 20, height: like?.height ?? 1080, fps: like?.fps ?? 24, ...(like?.voice && { voice: like.voice }),
@@ -48,6 +51,7 @@ function Form({ films, like }) {
   const items = library.data?.items ?? [];
   const can3d = ['auto', 'animation-3d'].includes(f.mode);
   const chosen = can3d ? reuse.filter((id) => items.some((x) => x._id === id)) : [];
+  const who = cast.filter((id) => people.data?.some((c) => c._id === id)); // one that was removed since is left out
   const info = list.find((m) => m.id === f.mode);
   const lengths = LENGTHS.some(([n]) => n === f.durationSec) ? LENGTHS : [...LENGTHS, [f.durationSec, lengthName(f.durationSec)]].sort((a, b) => a[0] - b[0]);
   // The best guess for the time is a real film of the same kind and about the same length.
@@ -55,7 +59,7 @@ function Form({ films, like }) {
   const free = !(+lim.usd > 0 || +lim.credits > 0);
 
   const send = async (start) => {
-    const body = { ...f, prompt, title: f.title.trim(), height: +f.height, fps: +f.fps, auto: f.autonomy === 'autonomous', limits: fromText(lim), library: chosen };
+    const body = { ...f, prompt, title: f.title.trim(), height: +f.height, fps: +f.fps, auto: f.autonomy === 'autonomous', limits: fromText(lim), library: chosen, characters: who };
     const p = await act('/movies', { body });
     const id = p?._id ?? p?.project?._id;
     if (!id) return;
@@ -95,11 +99,13 @@ function Form({ films, like }) {
         <div className="field" role="group" aria-label="How much do you want to decide?"><span>How much do you want to decide?</span><div className="nv-opts film-level">{Object.entries(AUTONOMY).map(([k, [title, sub]]) => <Opt key={k} on={f.autonomy === k} title={title} sub={sub} onClick={() => set('autonomy')(k)} />)}</div><small>The studio never publishes anything by itself.</small></div>
       </section>
 
+      {people.data?.length > 0 && <section className="card"><CastPicker label="Who is in it" value={who} onChange={setCast} max={6} hint={who.length ? `Each of them gets a part and looks and sounds as saved under Characters.${who.length === 6 ? ' Six is the most.' : ''}` : 'Optional. If you choose nobody, a character is used only when your text names it.'} /></section>}
+
       {items.length > 0 && can3d && (
         <section className="card stack tight"><div><h2>Use a character or place again</h2><p className="muted sm">Optional. These are 3D models from your library, so choosing one makes this a 3D film.</p></div>
           <div className="choices">{items.map((x) => (
             <label key={x._id} className={`choice ${reuse.includes(x._id) ? 'on' : ''}`}><input type="checkbox" checked={reuse.includes(x._id)} onChange={(e) => setReuse((r) => (e.target.checked ? [...r, x._id] : r.filter((id) => id !== x._id)))} />
-              {x.preview && <img src={x.preview} alt="" loading="lazy" />}<span><b>{x.name}</b><small className="muted">{x.kind === 'environment' ? 'Place' : 'Character'}{x.source?.title && ` from ${x.source.title}`}</small></span></label>
+              {x.preview && <img src={x.preview} alt="" loading="lazy" />}<span><b>{x.name}</b><small className="muted">{x.kind === 'environment' ? 'Place' : x.character ? `3D model of ${x.character.name}` : 'Character'}{x.source?.title && ` from ${x.source.title}`}</small></span></label>
           ))}</div>
         </section>
       )}

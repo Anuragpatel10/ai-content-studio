@@ -6,6 +6,6 @@ A design (`CharacterDesign`) holds species, proportions, colours, clothing and p
 
 - Library items have versions. Deleting one does not change films made with it.
 - Only the user moves a character out of its film. Do not do it unasked.
-- The Characters section of the app (`server/`) is separate: those belong to channels and are pictures, not 3D models.
+- **Characters in the app (`server/`) are the source of truth** for name, look, figure, clothes, colours, manner, voice and reference pictures (`dna` in the `Character` model, `movie/src/cast.ts`). `POST /api/movies { characters: [id] }` gives them a part. A linked library model (`character`, `print`) is reused by itself while the looks are the same.
 
 In explainers, adverts and clips there is no fixed character. Consistency tips: [character-consistency](../../image-to-3d-video/references/character-consistency.md).

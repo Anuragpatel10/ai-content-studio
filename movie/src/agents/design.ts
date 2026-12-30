@@ -2,6 +2,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { blender } from '../blender.ts';
 import { briefOf } from '../brief.ts';
+import { fixedBy, picturesOf, printOf, recordOf } from '../cast.ts';
 import { CharacterDesign, EnvironmentDesign } from '../contracts.ts';
 import type { Script } from '../contracts.ts';
 import { FatalError } from '../errors.ts';
@@ -34,16 +35,18 @@ export const characterDesigner: Agent = {
       async run({ id }, ctx) {
         const { script } = ctx.dep<{ script: Script }>('script'); const c = script.cast.find((x) => x.id === id);
         if (!c) throw new FatalError(`${id} is not in the script`);
+        const own = await recordOf(ctx.project, id); const facts = own && fixedBy(own); const colors = own?.dna?.colors ?? {};
         const { value, ai } = await thinkOr(ctx, async () => think({
           schema: CharacterDesign, effort: 'low', signal: ctx.signal,
           system: 'You design characters for stylised 3D animated family films: simple readable shapes, big expressive eyes, a clear silhouette and a limited, warm palette. Animals stand upright on two legs. Colours are #rrggbb. "prompt" describes the character alone in an A-pose for an image model, in English.',
-          prompt: `Design ${c.name}, id "${c.id}", species "${c.species}" (${c.role}). ${c.look}\nFilm: ${script.logline}${await lookOf(ctx)}\nOther characters, who must look clearly different: ${script.cast.filter((x) => x.id !== id).map((x) => `${x.name} (${x.species}): ${x.look}`).join('; ') || 'none'}\nHeight in metres: about ${TALL[c.species]} for this species as the hero scale of the film. headScale between 1.1 and 1.5 looks cute.${asked(ctx)}`,
+          prompt: `Design ${c.name}, id "${c.id}", species "${c.species}" (${c.role}). ${own ? `This character exists already and looks the same in every film. Keep to all of it, and add only what is missing: ${facts!.description ?? c.look}${facts!.height ? `. Height: ${facts!.height} m` : ''}` : c.look}\nFilm: ${script.logline}${await lookOf(ctx)}\nOther characters, who must look clearly different: ${script.cast.filter((x) => x.id !== id).map((x) => `${x.name} (${x.species}): ${x.look}`).join('; ') || 'none'}\nHeight in metres: about ${TALL[c.species]} for this species as the hero scale of the film. headScale between 1.1 and 1.5 looks cute.${asked(ctx)}`,
         }), (): CharacterDesign => {
           const [body, belly, accent] = FUR[c.species];
-          return { id: c.id, name: c.name, species: c.species, description: c.look, clothing: 'a small scarf', materials: 'soft matte fur', height: TALL[c.species], headScale: 1.25, colors: { body, belly, accent, clothes: '#3f8fbf', eyes: '#2b1b14' }, prompt: `cute stylised 3D ${c.species} character, ${c.look}, small scarf, A-pose, full body`, negativePrompt: NEGATIVE };
+          return { id: c.id, name: c.name, species: c.species, description: c.look, clothing: 'a small scarf', materials: 'soft matte fur', height: TALL[c.species], headScale: 1.25, colors: { body, belly, accent, clothes: '#3f8fbf', eyes: '#2b1b14' }, prompt: `cute stylised 3D ${c.species} character, ${c.look}, ${facts?.clothing ? '' : 'small scarf, '}A-pose, full body`, negativePrompt: NEGATIVE };
         });
-        const design = { ...value, id: c.id, name: c.name, species: c.species }; // the script decides who this is
-        return { design, ref: refOf(await ctx.save({ kind: 'character', name: c.id, folder: 'characters', ext: 'json', data: design, ...origin(ai) })) };
+        const design = { ...value, id: c.id, name: c.name, species: c.species, ...(own && !ctx.feedback ? { ...facts, colors: { ...value.colors, ...colors }, prompt: facts!.description && !value.prompt.includes(facts!.description) ? `${value.prompt}. It must look exactly like this: ${facts!.description}` : value.prompt } : {}) }; // the script decides who this is, and its record how it looks
+        if (own && ctx.feedback) ctx.log(`Your note comes first, so ${c.name} may look different in this film. To change ${c.name} everywhere, edit the record under Characters.`, 'warn');
+        return { design, ref: refOf(await ctx.save({ kind: 'character', name: c.id, folder: 'characters', ext: 'json', data: design, ...origin(ai), ...(own && !ctx.feedback ? { meta: { record: String(own._id), print: printOf(own) } } : {}) })) };
       },
     }),
   },
@@ -102,12 +105,13 @@ const VIEWS: View[] = [
   { name: 'three-quarter', prompt: 'full body, three-quarter view' }, { name: 'face', prompt: 'close-up of the face, friendly look' }, { name: 'expressions', prompt: 'the head four times in a two by two grid: happy, surprised, sad, sleepy' },
 ];
 const Pictures = z.object({ provider: z.string(), images: z.array(z.object({ view: z.string(), ref: Ref })).min(1) });
-export async function draw(ctx: Context, r: { id: string; folder: string; prompt: string; negative: string; colors: string[]; views: View[]; width: number; height: number; role: string }) {
+export async function draw(ctx: Context, r: { id: string; folder: string; prompt: string; negative: string; colors: string[]; views: View[]; width: number; height: number; role: string; references?: string[] }) {
   const p = await imageProvider(); const s = await p.status();
   if (!s.ready) throw new FatalError(`${p.name} is not ready: ${s.note}`);
   if (p.procedural) ctx.log('No image model is available, so colour cards stand in for the pictures.', 'warn');
   if (p.id !== 'claude') used(p.name); // the drawing notes which AI drew it
-  const out = await p.generate({ subject: r.id, prompt: r.prompt, negative: r.negative, views: r.views, width: r.width, height: r.height, seed: seedOf(`${r.id}${ctx.task.history.length}`), colors: r.colors, feedback: ctx.feedback }, { signal: ctx.signal, progress: ctx.progress, log: ctx.log, cost: ctx.cost });
+  if (r.references?.length && !p.capabilities.references) ctx.log(`${p.name} cannot look at pictures, so it follows the description and not the reference pictures.`, 'warn');
+  const out = await p.generate({ ...(r.references?.length ? { references: r.references } : {}), subject: r.id, prompt: r.prompt, negative: r.negative, views: r.views, width: r.width, height: r.height, seed: seedOf(`${r.id}${ctx.task.history.length}`), colors: r.colors, feedback: ctx.feedback }, { signal: ctx.signal, progress: ctx.progress, log: ctx.log, cost: ctx.cost });
   const images = [];
   for (const g of out) images.push({ view: g.view, ref: refOf(await ctx.save({ kind: 'image', name: `${r.id}-${g.view}${g.variation > 1 ? `-${g.variation}` : ''}`, folder: r.folder, ext: 'png', bytes: g.png, provider: p.id, procedural: p.procedural, label: p.label, meta: { ...g.meta, view: g.view, subject: r.id, role: r.role } })) });
   return { provider: p.id, images };
@@ -119,7 +123,7 @@ export const imageGeneration: Agent = {
   actions: {
     'character-references': action({
       input: Which, output: Pictures, timeoutMs: 40 * MIN,
-      run({ id }, ctx) { const { design: d } = ctx.dep<{ design: CharacterDesign }>(`design.${id}`); return draw(ctx, { id, folder: 'characters', role: 'character', prompt: `${d.prompt}. ${d.description}. Clothes: ${d.clothing}. Materials: ${d.materials}`, negative: `${d.negativePrompt}, ${NEGATIVE}`, colors: Object.values(d.colors), views: VIEWS, width: 1024, height: 1024 }); },
+      async run({ id }, ctx) { const { design: d } = ctx.dep<{ design: CharacterDesign }>(`design.${id}`); return draw(ctx, { id, folder: 'characters', role: 'character', prompt: `${d.prompt}. ${d.description}. Clothes: ${d.clothing}. Materials: ${d.materials}`, negative: `${d.negativePrompt}, ${NEGATIVE}`, colors: Object.values(d.colors), views: VIEWS, width: 1024, height: 1024, references: await picturesOf(await recordOf(ctx.project, id)) }); },
     }),
     'environment-reference': action({
       input: Which, output: Pictures, timeoutMs: 40 * MIN,

@@ -14,7 +14,7 @@ const project = { type: Schema.Types.ObjectId, ref: 'MovieProject', required: tr
 export interface ProjectDoc {
   _id: Id; slug: string; title: string; prompt: string; language: string; durationSec: number; fps: 24 | 30; height: number; auto: boolean;
   /** null: the media router still has to choose. Films from before the modes existed are 3D. */
-  mode: Mode | null; modeReason: string; autonomy?: Autonomy | null; limits?: Limits | null; repairsUsed: number; library: string[]; voice?: 'studio' | 'ai-voice' | null;
+  mode: Mode | null; modeReason: string; autonomy?: Autonomy | null; limits?: Limits | null; repairsUsed: number; library: string[]; /** Records under Characters that the creator chose. */ characters?: string[]; voice?: 'studio' | 'ai-voice' | null;
   /** Versions: the first film, the one this was made from, its number, and what should be different. */
   versionOf?: Id | null; previous?: Id | null; version?: number; change?: string;
   status: ProjectStatus; error: string; cost: { usd: number; credits: number; calls: number }; elapsedMs: number; createdAt: Date; updatedAt: Date;
@@ -24,7 +24,7 @@ export const Project = make<ProjectDoc>('MovieProject', 'movie_projects', new Sc
   prompt: { type: String, required: true, trim: true, maxlength: 20000 }, language: { type: String, default: 'Hindi', maxlength: 40 },
   durationSec: { type: Number, default: 20, min: 4, max: 600 }, fps: { type: Number, enum: [24, 30], default: 24 }, height: { type: Number, enum: [144, 360, 720, 1080, 2160], default: 1080 },
   mode: { type: String, enum: [...MODES, null], default: 'animation-3d' }, modeReason: { type: String, default: '' }, autonomy: { type: String, enum: [...AUTONOMY, null], default: null },
-  limits: { type: new Schema({ usd: Number, credits: Number, calls: Number, minutes: Number, repairs: { type: Number, default: 2 } }, { _id: false }), default: null }, repairsUsed: { type: Number, default: 0 }, library: { type: [String], default: [] },
+  limits: { type: new Schema({ usd: Number, credits: Number, calls: Number, minutes: Number, repairs: { type: Number, default: 2 } }, { _id: false }), default: null }, repairsUsed: { type: Number, default: 0 }, library: { type: [String], default: [] }, characters: { type: [String], default: [] },
   /** Who speaks. Null: the provider from the settings file, as in films from before this choice. */
   voice: { type: String, enum: ['studio', 'ai-voice', null], default: null },
   versionOf: { type: Schema.Types.ObjectId, default: null, index: true }, previous: { type: Schema.Types.ObjectId, default: null }, version: { type: Number, default: 1 }, change: { type: String, default: '', maxlength: 1000 },
@@ -138,10 +138,10 @@ export const Memory = make<MemoryDoc>('MovieMemory', 'movie_memory', new Schema(
 }, { timestamps: true }).index({ scope: 1, project: 1, kind: 1, key: 1 }, { unique: true }));
 
 /** Characters and places the user chose to keep for other films. Files are copies in the library folder. */
-export interface LibraryDoc { _id: Id; kind: 'character' | 'environment'; key: string; name: string; version: number; dir: string; model: string; preview: string | null; design: any; meta: Record<string, any>; label: string; procedural: boolean; source: { project: Id; title: string }; createdAt: Date }
+export interface LibraryDoc { _id: Id; kind: 'character' | 'environment'; key: string; name: string; version: number; dir: string; model: string; preview: string | null; design: any; meta: Record<string, any>; label: string; procedural: boolean; source: { project: Id; title: string }; /** The record under Characters this is a model of, and what its looks were then. */ character?: Id | null; print?: string; createdAt: Date }
 export const LibraryItem = make<LibraryDoc>('MovieLibraryItem', 'movie_library', new Schema({
   kind: { type: String, enum: ['character', 'environment'], required: true }, key: { type: String, required: true }, name: String, version: { type: Number, required: true }, dir: String, model: String, preview: { type: String, default: null },
-  design: Schema.Types.Mixed, meta: { type: Schema.Types.Mixed, default: {} }, label: String, procedural: Boolean, source: { project: Schema.Types.ObjectId, title: String },
+  design: Schema.Types.Mixed, meta: { type: Schema.Types.Mixed, default: {} }, label: String, procedural: Boolean, source: { project: Schema.Types.ObjectId, title: String }, character: { type: Schema.Types.ObjectId, default: null }, print: { type: String, default: '' },
 }, { timestamps: true }).index({ kind: 1, key: 1, version: 1 }, { unique: true }));
 
 /** Locks shared by all worker processes, such as the one for the local GPU. */

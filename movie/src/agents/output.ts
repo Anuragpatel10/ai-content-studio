@@ -3,6 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { briefOf } from '../brief.ts';
 import type { Brief } from '../brief.ts';
+import { castBrief } from '../cast.ts';
 import { frameCount, movieDuration, sceneFrames, CLIPS } from '../contracts.ts';
 import type { CharacterDesign, Movie, Script } from '../contracts.ts';
 import { RenderJob } from '../db.ts';
@@ -35,7 +36,7 @@ export const audio: Agent = {
       async run(_, ctx) {
         const from = ctx.dep<{ script: Script | MotionScript }>('script').script;
         const script: Pick<Script, 'cast'> & { scenes: { id: string; lines: { speaker: string; text: string }[] }[] } = 'cast' in from ? from : { cast: [], scenes: from.scenes.map((x) => ({ id: x.id, lines: [{ speaker: 'narrator', text: x.narration }] })) };
-        const p = voiceProvider(ctx.project.voice); const strangers = new Set<string>(); const who = castVoices(script, await briefOf(ctx.project)); const lines: Line[] = [];
+        const p = voiceProvider(ctx.project.voice); const strangers = new Set<string>(); const cast = await castBrief(ctx.project); const who = castVoices(script, cast); const lines: Line[] = [];
         const all = script.scenes.flatMap((s) => s.lines.filter((l) => l.text.trim()).map((l, index) => ({ ...l, sceneId: s.id, index })));
         if (p.id === 'none') ctx.log('Voices are turned off: the film gets subtitles only.', 'warn');
         for (const [i, l] of all.entries()) {
@@ -44,7 +45,7 @@ export const audio: Agent = {
           const to = path.join(ctx.tmp, `${i}.wav`);
           const speaker = script.cast.find((c) => c.id === l.speaker)?.name ?? 'Narrator';
           used(p.name);
-          const by = await p.speak({ text: l.text, voice: who[l.speaker], speaker, to, signal: ctx.signal });
+          const by = await p.speak({ text: l.text, voice: who[l.speaker], speaker, character: cast?.characters.find((c) => c.id === l.speaker)?.record, to, signal: ctx.signal });
           if (by && !by.known && !strangers.has(speaker)) { strangers.add(speaker); ctx.log(`${speaker} has no voice in the AI Voice Studio yet, so the narrator speaks these lines`, 'warn'); }
           const { sec } = await readWav(to);
           const a = await ctx.save({ kind: 'audio', name: `${l.sceneId}-line-${l.index + 1}`, folder: 'audio', ext: 'wav', from: to, provider: p.id, label: p.label, meta: { role: 'voice', speaker: l.speaker, voice: by?.voice ?? who[l.speaker], text: l.text, sec } });

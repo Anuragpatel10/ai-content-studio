@@ -32,7 +32,7 @@ The roadmap asks for these, and the code has them: a task graph in MongoDB with 
 | Id | Task | Status | Needs | Done when |
 |---|---|---|---|---|
 | P1-1 | Creative brief: one sentence becomes mode, audience, look, scenes, characters, voices, music, reuse and checks | ✅ | P0-3 | You approve or change the brief once, and planning follows it. It replaces the separate choice of mode. *Tested with a whole explainer film, and one real answer of Claude. Left: a whole 3D film with a brief. What must be right is shown to you at the end, and not measured* |
-| P1-2 | Character DNA: one record for face, body, clothes, colours, voice, manner and reference pictures | 🔨 | – | Videos, films and voices read the same record. *Now: Characters and the film library are separate* |
+| P1-2 | Character DNA: one record for face, body, clothes, colours, voice, manner and reference pictures | ✅ | – | Videos, films and voices read the same record, and a 3D model knows whose it is. *Tested with stand-ins for the AI, the image model and the voice model. Left: a whole 3D film with a saved character, and reference pictures with a real ComfyUI* |
 | P1-3 | Research and fact check with sources | ⬜ | P1-1 | Every claim has a source or is marked as unproven. *Now: claims are listed, without a search* |
 | P1-4 | Story continuity check | ⬜ | P1-2 | Contradictions between scenes and episodes are found before pictures are made |
 | P1-5 | Provider choice from measurements | 🔨 | P0-4 | Memory, heat, past time and failures decide, and the reason is shown. *Now: times are recorded and not used* |

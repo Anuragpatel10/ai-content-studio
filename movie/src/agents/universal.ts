@@ -3,6 +3,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { Brief, briefOf, briefPrompt, checkBrief, ruleBrief } from '../brief.ts';
+import { attachModels, follow, looksIn, named, recordsFor, unlink } from '../cast.ts';
 import { CharacterDesign, EnvironmentDesign } from '../contracts.ts';
 import type { Cue } from '../contracts.ts';
 import { ARTIFACTS, LibraryItem, Project } from '../db.ts';
@@ -60,17 +61,22 @@ export const mediaRouter: Agent = {
   retry: { attempts: 2, backoffMs: 3000 }, lane: () => 'llm',
   actions: {
     'write-brief': action({
-      input: z.object({ mode: z.enum(MODES).nullable().default(null), library: z.array(z.string()).default([]), feedback: z.string().optional() }).passthrough(), output: z.object({ mode: z.enum(MODES), reason: z.string(), ref: Ref }), timeoutMs: 18 * MIN,
-      async run({ mode, library }, ctx) {
-        const p = ctx.project; const chosen = await libraryOf({ library }); const keep = { mode, library: chosen.map((x) => String(x._id)) }; // one that was removed since cannot be kept
+      input: z.object({ mode: z.enum(MODES).nullable().default(null), library: z.array(z.string()).default([]), characters: z.array(z.string()).default([]), feedback: z.string().optional() }).passthrough(), output: z.object({ mode: z.enum(MODES), reason: z.string(), ref: Ref }), timeoutMs: 18 * MIN,
+      async run({ mode, library, characters }, ctx) {
+        const p = ctx.project; const chosen = await libraryOf({ library });
+        const before: Brief | null = ctx.feedback ? (await ARTIFACTS.brief.findOne({ project: p._id, kind: 'brief' }).sort({ version: -1 }).lean())?.data ?? null : p.previous ? await briefOf({ _id: p.previous }) : null;
+        const records = await recordsFor([...characters, ...(before?.characters.flatMap((c) => (c.record ? [c.record] : [])) ?? []), ...chosen.flatMap((x) => (x.character ? [String(x.character)] : []))]); const keep = { mode, library: chosen.map((x) => String(x._id)), characters: characters.filter((x) => records.has(x)) }; // one that was removed since cannot be kept
         const items = [...chosen, ...(!mode || mode === 'animation-3d' ? await LibraryItem.find({ _id: { $nin: chosen.map((x) => x._id) } }).sort({ createdAt: -1 }).limit(30).lean<LibraryDoc[]>() : [])];
-        const old: Brief | null = ctx.feedback ? (await ARTIFACTS.brief.findOne({ project: p._id, kind: 'brief' }).sort({ version: -1 }).lean())?.data ?? null : p.previous ? await briefOf({ _id: p.previous }) : null;
-        ctx.progress(0.1, 'Writing the brief');
-        const check = (b: Brief) => checkBrief(b, { sec: p.durationSec, items, keep: ctx.feedback ? undefined : keep });
-        const { value, ai } = await thinkOr(ctx, async () => think({ schema: Brief, signal: ctx.signal, check, ...briefPrompt(p, { ...keep, items, feedback: ctx.feedback, old, extra: await versionBrief(p) }) }), () => {
+        const old = before && unlink(before, records); ctx.progress(0.1, 'Writing the brief');
+        const models = mode && mode !== 'animation-3d' ? [] : await LibraryItem.find({ kind: 'character', character: { $in: [...records.keys()] } } as any).lean<LibraryDoc[]>(); // of these characters, however old
+        for (const x of models) if (!items.some((k) => String(k._id) === String(x._id))) items.push(x);
+        const check = (b: Brief) => checkBrief(follow(b, records), { sec: p.durationSec, items, records, keep: ctx.feedback ? undefined : keep });
+        const { value: said, ai } = await thinkOr(ctx, async () => think({ schema: Brief, signal: ctx.signal, check, ...briefPrompt(p, { ...keep, records, items, feedback: ctx.feedback, old, extra: await versionBrief(p) }) }), () => {
           if (ctx.feedback) ctx.log('The built-in rules cannot follow a note. Change the brief yourself, then approve it.', 'warn');
-          return old && !check(old).length ? old : ruleBrief(p, mode, chosen);
+          return old && !check(old).length ? old : ruleBrief(p, mode, chosen, keep.characters.length ? keep.characters.map((x) => records.get(x)!) : [...records.values()].filter((c) => named(c, `${p.title}, ${p.prompt}`)));
         });
+        // After a note the reuse stays as it was asked for. Otherwise a character with an up-to-date 3D model uses it.
+        const value = ctx.feedback ? follow(said, records) : follow(attachModels(follow(said, records), records, items), records);
         const bad = check(value); if (bad.length) throw new FatalError(bad.join('; '));
         const a = await ctx.save({ kind: 'brief', name: 'brief', folder: 'script', ext: 'json', data: value, ...origin(ai) });
         ctx.log(`Proposed as ${value.mode}: ${value.reason}`);
@@ -151,7 +157,7 @@ export const videoGeneration: Agent = {
           return { media: { file: images[0].ref.file, frames: null }, provider, fallback: true, ref: images[0].ref };
         }
         const out = path.join(ctx.tmp, 'clip.mp4'); const { width, height } = { width: Math.round((ctx.project.height * 16) / 9 / 2) * 2, height: ctx.project.height };
-        const look = (await briefOf(ctx.project))?.look; const request = { prompt: `${sc.slide.visual}${look ? ` Look: ${look}.` : ''}${ctx.feedback ? ` ${ctx.feedback}` : ''}`, seconds: Math.max(p.capabilities.seconds[0], Math.min(p.capabilities.seconds[1], Math.ceil(sc.duration))), width, height, fps: ctx.project.fps, seed: seedOf(`${id}${ctx.task.history.length}`), to: out };
+        const look = (await briefOf(ctx.project))?.look; const request = { prompt: `${sc.slide.visual}${look ? ` Look: ${look}.` : ''}${await looksIn(ctx.project, sc.slide.visual)}${ctx.feedback ? ` ${ctx.feedback}` : ''}`, seconds: Math.max(p.capabilities.seconds[0], Math.min(p.capabilities.seconds[1], Math.ceil(sc.duration))), width, height, fps: ctx.project.fps, seed: seedOf(`${id}${ctx.task.history.length}`), to: out };
         const hooks = { signal: ctx.signal, progress: ctx.progress, log: ctx.log, cost: ctx.cost, paid: ctx.paid }; // the provider reports what it really cost
         const made = await (p.local ? (used(p.name), p.generate(request, hooks)) : oneByOne(async () => { ctx.signal.throwIfAborted(); const now = open ?? await videoProvider(await ctx.budget()); if (!now) throw new Error('The video model is no longer available'); used(now.name); return now.generate(request, hooks); }));
         const a = await ctx.save({ kind: 'clip', name: id, folder: 'clips', ext: 'mp4', from: out, provider: p.id, procedural: p.procedural, label: p.label, meta: { ...made.meta, prompt: request.prompt, sec: made.sec, role: 'clip' } });
@@ -167,7 +173,7 @@ const STYLE: Record<string, string> = { explainer: 'Clean modern educational ill
 /** One wide picture for a scene. */
 export async function slidePicture(ctx: Context, id: string) {
   const look = (await briefOf(ctx.project))?.look; const s = scriptOf(ctx); const sc = sceneOf(ctx, id);
-  return draw(ctx, { id, folder: 'images', role: 'slide', prompt: `${look ?? STYLE[ctx.project.mode ?? 'explainer'] ?? ''}. ${sc.slide.visual}${sc.slide.heading ? ' Keep the upper left calm and simple: text goes there.' : ''} No text or letters in the picture`, negative: 'text, letters, watermark, logo, blurry, deformed', colors: Object.values(s.palette), views: [{ name: 'wide', prompt: 'wide 16:9 picture that fills the frame' }], width: 1600, height: 900 });
+  return draw(ctx, { id, folder: 'images', role: 'slide', prompt: `${look ?? STYLE[ctx.project.mode ?? 'explainer'] ?? ''}. ${sc.slide.visual}${await looksIn(ctx.project, sc.slide.visual)}${sc.slide.heading ? ' Keep the upper left calm and simple: text goes there.' : ''} No text or letters in the picture`, negative: 'text, letters, watermark, logo, blurry, deformed', colors: Object.values(s.palette), views: [{ name: 'wide', prompt: 'wide 16:9 picture that fills the frame' }], width: 1600, height: 900 });
 }
 
 const item = async (id: string): Promise<LibraryDoc> => { const x = await LibraryItem.findById(id).lean<LibraryDoc>(); if (!x) throw new FatalError('This library item was removed'); return x; };
@@ -180,7 +186,7 @@ export const assetLibrary: Agent = {
       input: Reuse, output: z.object({ design: z.union([CharacterDesign, EnvironmentDesign]), ref: Ref }), timeoutMs: MIN,
       async run(x, ctx) {
         const it = await item(x.item); const design = { ...it.design, id: x.id };
-        return { design, ref: refOf(await ctx.save({ kind: it.kind, name: x.id, folder: `${it.kind}s`, ext: 'json', data: design, provider: 'library', procedural: it.procedural, label: `From the library: ${it.name} v${it.version}` })) };
+        return { design, ref: refOf(await ctx.save({ kind: it.kind, name: x.id, folder: `${it.kind}s`, ext: 'json', data: design, provider: 'library', procedural: it.procedural, label: `From the library: ${it.name} v${it.version}`, ...(it.character ? { meta: { record: String(it.character), print: it.print } } : {}) })) };
       },
     }),
     'reuse-model': action({

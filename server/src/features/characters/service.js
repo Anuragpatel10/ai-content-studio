@@ -1,6 +1,7 @@
 /** The studio's regular characters: keeping them, and drawing a portrait. */
 import { Character, Series, Video } from '../../core/models.js';
 import { HttpError, must, pick } from '../../core/lib.js';
+import { cleanDna, lookText } from '../../core/dna.js';
 import { inScene } from '../../core/names.js';
 import { viaAi } from '../../engines/ai.js';
 import { drawPortrait } from '../../engines/pictures.js';
@@ -18,8 +19,10 @@ export async function listCharacters() {
 }
 
 export const getCharacter = async (id) => must(await Character.findById(id), 'Character');
-export const addCharacter = (input) => Character.create(pick(input, FIELDS));
-export const changeCharacter = async (id, input) => (await getCharacter(id)).set(pick(input, FIELDS)).save();
+/** Details are replaced as a whole when they are sent, and left alone when they are not. */
+const fields = (input) => ({ ...pick(input, FIELDS), ...(input?.dna !== undefined && { dna: cleanDna(input.dna) }) });
+export const addCharacter = (input) => Character.create(fields(input));
+export const changeCharacter = async (id, input) => (await getCharacter(id)).set(fields(input)).save();
 
 /** Delete a character, and take it out of the series and videos that chose it. */
 export async function deleteCharacter(id) {
@@ -30,7 +33,7 @@ export async function deleteCharacter(id) {
 /** Draw a portrait from the form. A suggestion: the user still has to save it. */
 export async function portrait(input, { signal } = {}) {
   const text = (k, n) => (typeof input?.[k] === 'string' ? input[k].trim().slice(0, n) : '');
-  const look = text('look', 600);
+  const look = lookText({ look: text('look', 600), dna: cleanDna(input?.dna) });
   if (!look) throw new HttpError(400, 'Describe the look first');
   return { art: await viaAi(drawPortrait({ name: text('name', 60), tagline: text('tagline', 120), look, signal })) };
 }

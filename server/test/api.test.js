@@ -559,6 +559,20 @@ test('characters: matched by either spelling, chosen for a video, drawn and list
   assert.equal((await M.Series.findById(s._id)).cast.length, 0); assert.equal((await M.Video.findById(v._id)).characters.length, 0);
 });
 
+test('character details: checked, followed by scripts and pictures, and kept by the clean-up', async () => {
+  const last = () => JSON.parse(fs.readFileSync(path.join(tmp, 'last.json'), 'utf8')).input; const add = (dna) => call('POST', '/api/characters', { name: 'Zoya', look: 'Small girl.', voice: 'Asha · Hindi', dna });
+  for (const wrong of [{ species: 'dragon' }, { height: 9 }, { colors: { body: 'red' } }, { refs: [{ url: 'https://example.com/a.png' }] }, { refs: [{ url: '/uploads/../x.png' }] }, { refs: Array(9).fill({ url: '/uploads/a.png' }) }, { face: { $gt: '' } }, 'x', []]) assert.equal((await add(wrong)).status, 400, JSON.stringify(wrong));
+  const { body: c } = await add({ species: 'child', height: '', face: ' Freckles ', clothes: 'Orange boots', manner: 'Whispers', colors: { clothes: '#ff8800', eyes: '' }, refs: [{ url: '/uploads/zoya.png' }] });
+  assert.deepEqual(c.dna, { species: 'child', face: 'Freckles', clothes: 'Orange boots', manner: 'Whispers', colors: { clothes: '#ff8800' }, refs: [{ url: '/uploads/zoya.png' }] });
+  const { lookText, looksPrint } = await import('../src/core/dna.js'); assert.equal(lookText(c), 'Small girl. Face: Freckles. Clothes: Orange boots. Colours: clothes #ff8800'); assert.equal(lookText({ look: 'Only this.' }), 'Only this'); assert.notEqual(looksPrint(c), looksPrint({ ...c, look: 'Tall' })); assert.equal(looksPrint(c), looksPrint({ ...c, voice: 'x', name: 'y' }));
+  assert.deepEqual((await call('PATCH', `/api/characters/${c._id}`, { tagline: 'Shy' })).body.dna, c.dna, 'an older form that does not know the details keeps them');
+  await call('POST', '/api/characters/draw', { name: 'Zoya', look: 'Small girl', dna: c.dna }); assert.ok(last().includes('Orange boots'));
+  const { writeScript } = await import('../src/engines/writer.js'); await writeScript({ title: 't', format: 'short', durationSec: 45 }, { characters: [c] }); assert.ok(last().includes('Orange boots') && last().includes('Whispers'));
+  fs.mkdirSync(process.env.UPLOADS_DIR, { recursive: true }); const old = new Date(Date.now() - 90 * 86400e3); for (const f of ['zoya.png', 'nobody.png']) { fs.writeFileSync(path.join(process.env.UPLOADS_DIR, f), 'x'); fs.utimesSync(path.join(process.env.UPLOADS_DIR, f), old, old); }
+  const { orphans } = await import('../src/features/system/backup.js'); const names = JSON.stringify(await orphans()); assert.ok(names.includes('nobody.png')); assert.ok(!names.includes('zoya.png'), 'a reference picture is in use');
+  assert.equal((await call('PATCH', `/api/characters/${c._id}`, { dna: {} })).body.dna, undefined, 'empty details are removed'); await call('DELETE', `/api/characters/${c._id}`);
+});
+
 test('a regular character always speaks with its own voice', async () => {
   const { writeScript } = await import('../src/engines/writer.js');
   const answer = { design: '', altTitles: [], description: '', tags: [], reels: '', whatsapp: '', scenes: [{ narration: 'एक', speaker: 'Meeku', voice: 'Asha' }, { narration: 'दो', speaker: 'Narrator', voice: 'Asha' }] };

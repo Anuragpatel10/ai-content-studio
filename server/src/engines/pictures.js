@@ -8,6 +8,7 @@ import path from 'node:path';
 import { rasterize } from '../../../movie/src/raster.ts';
 import { UPLOADS } from '../core/lib.js';
 import { WriterError, ask } from './ai.js';
+import { lookText } from '../core/dna.js';
 import { inScene } from '../core/names.js';
 
 const SYSTEM = `You are an illustrator who draws rich, polished storybook scenes as SVG code.
@@ -31,7 +32,7 @@ export function clean(svg) {
 
 export async function drawScene({ video, scene, characters = [], look, signal }) {
   const [w, h] = canvas(video.format);
-  const known = characters.filter((c) => c.look && inScene(c, scene));
+  const known = characters.filter((c) => lookText(c) && inScene(c, scene));
   const rows = [
     ['Scene', scene.shows || scene.title], ['What is said here', scene.narration.slice(0, 600)], ['Characters', scene.cast], ['Place', scene.place], ['Shot', scene.camera],
     ['Look of the channel', look], ['Look of the whole video, the same in every scene', video.design], ['Style', video.setup?.style], ['Audience', video.audience],
@@ -41,7 +42,7 @@ export async function drawScene({ video, scene, characters = [], look, signal })
     prompt: `Draw one picture for the video "${video.title}".
 
 ${rows.filter(([, x]) => x).map(([k, x]) => `${k}: ${x}`).join('\n')}
-${known.map((c) => `${c.name} looks like this: ${c.look}`).join('\n')}
+${known.map((c) => `${c.name} looks like this: ${lookText(c)}`).join('\n')}
 
 Canvas: viewBox="0 0 ${w} ${h}", painted to every edge. Put the subject in the middle and keep the bottom fifth calm, because captions cover it. Aim for 60 to 150 shapes.`,
   });

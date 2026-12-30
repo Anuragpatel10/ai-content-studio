@@ -1,6 +1,7 @@
 /** Scripts: the prompts, and what is kept of the answers. Which AI writes them is decided in ai.js. */
 import { WriterError, ask, madeBy } from './ai.js';
 import { VOICES, words } from '../core/catalog.js';
+import { lookText } from '../core/dna.js';
 import { speaks } from '../core/names.js';
 
 const WORDS_PER_SEC = 2.1;
@@ -57,7 +58,7 @@ ${rows.filter(([, x]) => x).map(([k, x]) => `${k}: ${x}`).join('\n')}
 
 Length: ${n} scenes and about ${Math.round(sec * WORDS_PER_SEC)} spoken words in total (${sec} seconds). Stay within 10% of that word count. Scenes can differ in length.
 
-${characters.length ? `${chosen ? 'These characters must all have a part in the story' : 'The studio\'s regular characters. Use one only if the topic names it or it clearly belongs'}. Keep their look and voice, and spell their names exactly like this in speaker and cast:\n${characters.map((c) => `- ${[c.name, c.tagline, c.look].filter(Boolean).join('; ')} (voice: ${c.voice?.split(' · ')[0]})`).join('\n')}` : ''}${series ? `\n\n${series}` : ''}${v.version > 1 ? `\n\nThis is version ${v.version} of the video. ${v.change ? `The creator wants this to be different: ${v.change}\nKeep what the creator did not ask to change.` : 'Tell it in a clearly different way: another opening, other words and other pictures.'}${previous ? `\nThe earlier script, as material:\n${previous.slice(0, 12000)}` : ''}` : ''}`;
+${characters.length ? `${chosen ? 'These characters must all have a part in the story' : 'The studio\'s regular characters. Use one only if the topic names it or it clearly belongs'}. Keep their look and voice, and spell their names exactly like this in speaker and cast:\n${characters.map((c) => `- ${[c.name, c.tagline, lookText(c), c.dna?.manner && `Manner: ${c.dna.manner}`].filter(Boolean).join('; ')} (voice: ${c.voice?.split(' · ')[0]})`).join('\n')}` : ''}${series ? `\n\n${series}` : ''}${v.version > 1 ? `\n\nThis is version ${v.version} of the video. ${v.change ? `The creator wants this to be different: ${v.change}\nKeep what the creator did not ask to change.` : 'Tell it in a clearly different way: another opening, other words and other pictures.'}${previous ? `\nThe earlier script, as material:\n${previous.slice(0, 12000)}` : ''}` : ''}`;
 }
 
 const cut = (s, n) => [...String(s ?? '').trim()].slice(0, n).join('');

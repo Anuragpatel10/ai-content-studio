@@ -142,6 +142,7 @@ A character has a name, a look and a voice, so that they look and sound alike in
 - **Choose who is in a video** under **Who is in it** in the New video form. The AI then gives each of them a part. If you choose nobody, it uses a character only when the topic fits.
 - **A series can have a regular cast.** It is chosen for each new episode, and you can change it for one video.
 - **Add other spellings.** If the name is in Hindi, add it in English letters too, because a script may use that for the pictures. A picture gets the saved look only when the scene names the character by one of these spellings.
+- **More about the character** has room for figure, height, body, face, clothes, colours, manner and reference pictures. All of it is optional. What you fill in is used in videos and in the films of the AI studio.
 - **Draw portrait** shows you the look before you make a video. The AI draws each scene from the description, not from the portrait.
 - **Save as character** is in the **Script** tab of a video, under **Characters and places**. It fills in what the video already says about that character.
 - **Voice samples** here are only stored. To copy a voice, use **Voice Cloning** in the [AI Voice Studio](#ai-voice-studio).
@@ -217,6 +218,8 @@ With money and credits at 0, no paid service can run.
 - **Remove** takes a film out of the app, but its files stay in `projects/`.
 
 **Library** keeps 3D characters and places, so that they look the same in every film. Choose one or more, then **Make a film with these**. Select a picture to turn the model around, read its description and see which films used it. Saving the same character again keeps the earlier version too.
+
+**Who is in it** in the New film form lets you choose up to six of your **Characters**. They look and sound as you saved them. To use the same 3D model each time, save it to the library: a model that was made from one of your characters is linked to it by itself. For another model, open it in the library and choose **Link**, or **Save as a new character**. If you change the looks of a character later, the next film makes a new model.
 
 **Studio team** shows who is working now, what each agent does in the order of a film, and what the studio can and cannot do yet.
 

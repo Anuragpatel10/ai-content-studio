@@ -48,7 +48,7 @@ Writing and drawing use Claude Code or Codex with your own sign-in. The built-in
 | Voices | Three simple voices on the processor, or voices with 20 feelings on the graphics card |
 | Rendering | 1080p MP4 with slow camera moves, burned-in captions and even loudness |
 | Copies | A Short, another format, another language label, joined Shorts, and new versions with **Regenerate** |
-| Characters and series | Regular characters keep their look and voice. Episodes know the earlier ones |
+| Characters and series | Regular characters keep their look, manner and voice, in videos and in films. Episodes know the earlier ones |
 | Ideas | AI ideas for each channel, festival dates, YouTube search suggestions, your own questions |
 | Launch plan and Overnight | Four weeks of slots, and production at night inside a time window |
 | Channels and analytics | Public YouTube data without an API key or sign-in |
@@ -225,7 +225,7 @@ It uses only public pages, without a key: the channel page to find the channel, 
 | Feature | How it works |
 |---|---|
 | **Channels** | Name, brief, look, and defaults for new videos. The AI can draft the brief. Only a channel without videos can be deleted |
-| **Characters** | Name, other spellings, look, portrait and voice. A name in the script is recognised in either spelling, and that character then has its own voice |
+| **Characters** | Name, other spellings, look, portrait and voice. Optional: figure, height, body, face, clothes, colours, manner and up to 8 reference pictures. Videos and films read the same record. A name in the script is recognised in either spelling, and that character then has its own voice |
 | **Series** | Ordered episodes and a regular cast. The writer gets all earlier titles, the text of the last three episodes and the last look. The AI can suggest the next episode |
 | **Ideas** | 1 to 6 ideas per channel, never repeated. You can also add your own. A daily run is off until you turn it on (07:30) |
 | **Festivals** | 15 festivals. Those that follow the moon have dates for 2027 only |
@@ -277,7 +277,7 @@ With a saved voice, feelings are weak: written instructions change almost nothin
 ### Use in the other parts
 
 - **Videos:** with `setup.speech` set to `feeling`, **Produce video** records its scenes here ([produce.js](../server/src/features/voice-studio/produce.js)).
-- **Films:** with the voice `ai-voice`, each speaker gets the voice of the studio character with the same name. All others get the narrator's voice ([film.js](../server/src/features/voice-studio/film.js)).
+- **Films:** with the voice `ai-voice`, each speaker gets the voice of its record under Characters, or else of the character with the same name. All others get the narrator's voice ([film.js](../server/src/features/voice-studio/film.js)).
 
 ## 8. AI studio (films)
 
@@ -293,6 +293,18 @@ Code: [movie/](../movie). More detail: [ARCHITECTURE.md](../movie/ARCHITECTURE.m
 | `animation-2d` | Story in illustrated pictures | Motion engine |
 | `realistic` | AI video clips | Motion engine |
 
+### Your characters in a film
+
+A record under **Characters** is the one truth about a character ([dna.js](../server/src/core/dna.js), [cast.ts](../movie/src/cast.ts)).
+
+- Choose up to six for a film. All of them get a part. Without a choice, a character is used only when your text means it; the keyword rules look for its name.
+- The brief, script, designs, pictures and voices take name, look, figure, manner and voice from the record. A change of the record counts for every step that runs after it.
+- What the record leaves open is designed for that film.
+- **Reference pictures** go to an image model that can look at pictures. Today that is only ComfyUI. With the others the log says that the pictures are not used.
+- **3D models.** A model kept in the library knows whose it is. The next 3D film with that character uses it, as long as the looks in the record are the same. If they changed, a new model is made. You can link a model yourself, or make a new character from it, in the library.
+- A note that you send back with a design comes before the record, for that film only.
+- When a record is deleted, films keep what their brief says.
+
 ### The creative brief
 
 Every film begins with a brief ([brief.ts](../movie/src/brief.ts)). The Media Router turns your request into the kind of film, audience, look, scenes, characters, voices, music, things to reuse from the library, and what must be right. It uses one AI call, or keyword rules when no AI is ready. What you chose in the form stays.
@@ -302,6 +314,7 @@ Every film begins with a brief ([brief.ts](../movie/src/brief.ts)). The Media Ro
 - The plan, script, designs, pictures, voices and music follow the newest approved brief. A script must have the same scenes and characters, unless you sent the script or the film back with a note.
 - The points under "Must be right" go to the writer and come back in the quality report. Nothing measures them.
 - The voices in the brief are the simple ones. With the AI Voice Studio, characters keep their saved voice.
+- For one of your own characters, name, looks and voice cannot be typed over in the brief. Choose "Change only for this film" to remove the link first.
 - Redo the task "Write the creative brief" to begin again. Films from before the brief work as they did.
 
 ### How much it asks you

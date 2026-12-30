@@ -74,7 +74,7 @@ export const checkBackup = (file) => alone(async () => {
 export async function orphans() {
   const used = new Set([
     ...(await Video.distinct('scenes.art')), ...(await Video.distinct('art')), ...(await Video.distinct('thumbnails.art')),
-    ...(await Character.distinct('art')), ...(await Channel.distinct('art')), ...(await Video.distinct('output.file')).map((f) => `/renders/${f}`), ...(await VoiceSample.distinct('url')),
+    ...(await Character.distinct('art')), ...(await Character.distinct('dna.refs.url')), ...(await Channel.distinct('art')), ...(await Video.distinct('output.file')).map((f) => `/renders/${f}`), ...(await VoiceSample.distinct('url')),
   ]);
   for (const take of await Video.distinct('scenes.take')) if (take) used.add(`/audio/${take}`);
   for (const file of await VoiceJob.distinct('scenes.file')) if (file) used.add(`/audio/${file}`);

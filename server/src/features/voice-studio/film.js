@@ -37,12 +37,14 @@ async function firstNarrator(a, signal) {
 }
 
 let timer;
-/** Speak one line of a film into `to` (48 kHz WAV). Feelings come from the words and from the character's own habits. */
-export async function speakForFilm({ speaker, text, to, signal }) {
+/** Speak one line of a film into `to` (48 kHz WAV). Feelings come from the words and from the character's own habits.
+ * `character`: the id of the record, when the film knows it. A name can be spelled in many ways. */
+export async function speakForFilm({ speaker, character, text, to, signal }) {
   const s = await settings(); const a = adapter(MODEL);
   if ((await a.healthCheck()).state === 'missing') throw new SpeechError('VoxCPM2 is not installed. Install it in the AI Voice Studio, or make the film with simple voices.', { code: 'missing' });
   const narrator = (await narratorOf(s)) ?? (await firstNarrator(a, signal));
-  const { lines: [line], unknown } = matchVoices([{ speaker, text, ...guess({ text }) }], await Character.find().lean(), narrator._id);
+  const people = await Character.find().lean(); const own = people.find((x) => String(x._id) === character);
+  const { lines: [line], unknown } = matchVoices([{ speaker: own?.name ?? speaker, text, ...guess({ text }) }], own ? [own] : people, narrator._id);
   const voice = (String(line.profile) !== String(narrator._id) && await VoiceProfile.findById(line.profile).lean()) || narrator;
   const from = voice.file ? voice : narrator; const raw = `${to}.raw.wav`;
   const { made } = await gpu.run(a, { note: 'voices for a film', signal }, (signal) => voiceLine(MODEL, {

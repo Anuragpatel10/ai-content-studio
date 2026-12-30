@@ -80,6 +80,44 @@ export function Characters() {
   );
 }
 
+const FIGURES = ['rabbit', 'bear', 'cat', 'fox', 'dog', 'mouse', 'lion', 'elephant', 'monkey', 'bird', 'child', 'adult'];
+const COLOURS = [['body', 'Body'], ['belly', 'Belly'], ['accent', 'Accent'], ['clothes', 'Clothes'], ['eyes', 'Eyes']];
+const DETAILS = [['body', 'Body', 'Round and small, with short legs'], ['face', 'Face', 'Big brown eyes, freckles, a gap between the teeth'], ['clothes', 'Clothes', 'Yellow kurta, blue scarf'], ['manner', 'How they act and speak', 'Asks many questions, laughs easily']];
+const MAX_REFS = 8;
+
+/** What keeps a character the same: figure, size, body, face, clothes, colours, manner and pictures. All of it is optional. */
+function Details({ d, onChange, name }) {
+  const [up, setUp] = useState(false);
+  const file = useRef(null);
+  const now = useRef(d); now.current = d;
+  const put = (more) => onChange({ ...now.current, ...more });
+  const refs = d.refs ?? [];
+  const add = async (list) => {
+    setUp(true);
+    try { for (const f of [...list].slice(0, MAX_REFS - refs.length)) { const form = new FormData(); form.append('file', f); const { url } = await api('/uploads', { method: 'POST', form }); put({ refs: [...(now.current.refs ?? []), { url }] }); now.current = { ...now.current, refs: [...(now.current.refs ?? []), { url }] }; } } catch (e) { toast(e.message, true); }
+    setUp(false);
+  };
+  return (
+    <div className="stack" style={{ gap: 12 }}>
+      <div className="grid two-up" style={{ '--n': 2 }}>
+        <Field label="Figure in 3D films"><Select value={d.species ?? ''} options={[['', 'Let the studio choose'], ...FIGURES.map((s) => [s, s[0].toUpperCase() + s.slice(1)])]} onChange={(species) => put({ species })} /></Field>
+        <Field label="Height in metres"><Input type="number" min={0.2} max={3} step={0.05} value={d.height ?? ''} onChange={(x) => put({ height: x === '' ? '' : +x })} placeholder="1.2" /></Field>
+      </div>
+      {DETAILS.map(([k, label, eg]) => <Field key={k} label={label}><Area rows={2} maxLength={300} value={d[k] ?? ''} onChange={(x) => put({ [k]: x })} placeholder={eg} /></Field>)}
+      <div className="field" role="group" aria-label="Colours"><span>Colours</span>
+        <div className="row wrap">{COLOURS.map(([k, label]) => { const on = d.colors?.[k]; const pick = (x) => put({ colors: { ...now.current.colors, [k]: x } }); return on
+          ? <span className="row" style={{ gap: 5 }} key={k}><input type="color" aria-label={`${label} colour`} value={on} onChange={(e) => pick(e.target.value)} /><span className="sm">{label}</span><Btn kind="link" aria-label={`Remove the ${label.toLowerCase()} colour`} onClick={() => pick('')}>Remove</Btn></span>
+          : <Btn key={k} aria-label={`Set the ${label.toLowerCase()} colour`} onClick={() => pick('#c98f68')}>{label}</Btn>; })}</div>
+      </div>
+      <div className="field" role="group" aria-label="Reference pictures"><span>Reference pictures</span>
+        {refs.length > 0 && <div className="row wrap">{refs.map((r, i) => <span key={r.url} className="stack tight" style={{ width: 84 }}><img src={r.url} alt={`Reference ${i + 1} of ${name || 'the character'}`} style={{ width: 84, height: 84, objectFit: 'contain', borderRadius: 8, background: 'var(--btn)' }} /><Btn kind="link" aria-label={`Remove reference ${i + 1}`} onClick={() => put({ refs: refs.filter((x) => x.url !== r.url) })}>Remove</Btn></span>)}</div>}
+        <div><Btn disabled={up || refs.length >= MAX_REFS} onClick={() => file.current.click()}>{up ? 'Uploading…' : 'Add pictures'}</Btn><input ref={file} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" aria-label="Reference picture files" onChange={(e) => { add([...e.target.files]); e.target.value = ''; }} /></div>
+        <small>Put the best front view first. Only ComfyUI can look at pictures. The AI that draws follows the words.</small>
+      </div>
+    </div>
+  );
+}
+
 function Editor({ c }) {
   const { v, set, dirty, reset } = useForm(c);
   const [act, busy] = useAct();
@@ -89,9 +127,9 @@ function Editor({ c }) {
   const file = useRef(null);
   const go = useNavigate();
   const isNew = !c._id;
-  const save = async (e) => { e.preventDefault(); const { name, aka, look, voice, art, tagline } = v; if (await act(isNew ? '/characters' : `/characters/${c._id}`, { method: isNew ? 'POST' : 'PATCH', body: { name, aka, look, voice, art, tagline } }, 'Character saved')) { reset(); go('/characters'); } };
+  const save = async (e) => { e.preventDefault(); const { name, aka, look, voice, art, tagline, dna } = v; if (await act(isNew ? '/characters' : `/characters/${c._id}`, { method: isNew ? 'POST' : 'PATCH', body: { name, aka, look, voice, art, tagline, ...(dna && { dna }) } }, 'Character saved')) { reset(); go('/characters'); } };
   const upload = async (f) => { if (!f) return; setUp(true); try { const form = new FormData(); form.append('file', f); set('art')((await api('/uploads', { method: 'POST', form })).url); } catch (e) { toast(e.message, true); } setUp(false); };
-  const draw = async () => { setDrawing(true); try { set('art')((await api('/characters/draw', { method: 'POST', body: { name: v.name, tagline: v.tagline, look: v.look } })).art); } catch (e) { toast(e.message, true); } setDrawing(false); };
+  const draw = async () => { setDrawing(true); try { set('art')((await api('/characters/draw', { method: 'POST', body: { name: v.name, tagline: v.tagline, look: v.look, dna: v.dna } })).art); } catch (e) { toast(e.message, true); } setDrawing(false); };
   return (
     <Page crumb={`Characters / ${isNew ? 'New character' : c.name}`} eyebrow="Make / Cast and voices" title={isNew ? 'New character' : c.name} sub="Describe the look, draw it to check, and pick a voice." action={<Btn to="/characters">Back</Btn>}>
       <div className="stack">
@@ -104,6 +142,7 @@ function Editor({ c }) {
             <Field label="Studio voice"><Select value={v.voice} onChange={set('voice')} options={VOICES} /></Field>{!isNew && <p className="muted sm">For a voice with feeling, or a copied one, open <Link className="lnk" to="/voice-studio/characters">Character Voices</Link> in the AI Voice Studio.</p>}
             <div className="row wrap"><Btn disabled={drawing || up || !v.look?.trim()} title={v.look?.trim() ? undefined : 'Describe the look first'} onClick={draw}>{drawing ? 'Drawing…' : v.art ? 'Draw another' : 'Draw portrait'}</Btn><Btn disabled={up || drawing} onClick={() => file.current.click()}>{up ? 'Uploading…' : 'Upload picture'}</Btn>{v.art && <Btn kind="link" onClick={() => set('art')('')}>Remove picture</Btn>}<input ref={file} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="Portrait file" onChange={(e) => { upload(e.target.files[0]); e.target.value = ''; }} /></div>
             {drawing && <p className="muted sm" role="status">The AI is drawing. It takes about a minute.</p>}
+            <details className="stack" open={!!c.dna}><summary>More about the character</summary><p className="muted sm" style={{ margin: '8px 0 12px' }}>All of this is optional. Pictures, films and scripts keep to what you fill in.</p><Details d={v.dna ?? {}} onChange={set('dna')} name={v.name} /></details>
             <div className="row"><Btn kind="primary" type="submit" disabled={busy || drawing || up || !v.name.trim() || (!isNew && !dirty)}>Save character</Btn>{!isNew && <Btn kind="danger" onClick={() => setAsk(true)}>Remove</Btn>}</div>
           </form>
           <section className="card stack tight"><Art art={v.art} label={v.name} ratio="529/283" alt="Portrait preview" /><Text title="Portrait" sub="It shows you the look. The AI draws each scene from the description, not from this picture." /></section>

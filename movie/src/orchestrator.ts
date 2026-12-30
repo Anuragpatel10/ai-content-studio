@@ -9,6 +9,7 @@ import path from 'node:path';
 import { AGENTS } from './agents/index.ts';
 import { Brief, checkBrief } from './brief.ts';
 import type { Context, Problem, TaskSpec } from './agents/base.ts';
+import { follow, recordsOf, unlink } from './cast.ts';
 import { LANES } from './contracts.ts';
 import type { AgentId, Gate, Lane, TaskMessage } from './contracts.ts';
 import { AgentRecord, Approval, ARTIFACTS, artifactStores, Log, Memory, prepareDb, Project, RenderJob, Repair, Task, TaskRun } from './db.ts';
@@ -34,7 +35,7 @@ const HEAVY: readonly Lane[] = ['gpu', 'blender', 'render'];
 
 const held = (why: string) => `Waiting: ${why}`;
 
-export interface NewProject { title: string; prompt: string; language?: string; durationSec?: number; auto?: boolean; fps?: 24 | 30; height?: number; mode?: Mode | null; autonomy?: Autonomy; limits?: Limits; library?: string[]; voice?: 'studio' | 'ai-voice' | null; versionOf?: ProjectDoc['_id']; previous?: ProjectDoc['_id']; version?: number; change?: string }
+export interface NewProject { title: string; prompt: string; language?: string; durationSec?: number; auto?: boolean; fps?: 24 | 30; height?: number; mode?: Mode | null; autonomy?: Autonomy; limits?: Limits; library?: string[]; characters?: string[]; voice?: 'studio' | 'ai-voice' | null; versionOf?: ProjectDoc['_id']; previous?: ProjectDoc['_id']; version?: number; change?: string }
 
 /** Whether this film signs a checkpoint off by itself. Films made before the levels existed only have `auto`. */
 export const signsItself = (p: Pick<ProjectDoc, 'auto' | 'autonomy'>, gate: Gate) => (p.autonomy === 'supervised' ? !['creative-brief', 'script', 'final-video'].includes(gate) : p.autonomy === 'manual' ? false : p.autonomy === 'autonomous' || p.auto);
@@ -110,8 +111,8 @@ export class Orchestrator {
   async newVersion(id: unknown, { change = '', voice: other }: { change?: string; voice?: 'studio' | 'ai-voice' } = {}): Promise<ProjectDoc> {
     const p = await this.get(id); const root = p.versionOf ?? p._id;
     const last = await Project.findOne({ versionOf: root }).sort({ version: -1 }).select('version').lean<ProjectDoc>();
-    const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library, voice } = p;
-    return this.create({ title, prompt, language, durationSec, auto, fps, height, mode, autonomy: autonomy ?? undefined, limits: limits ?? undefined, library, voice: other ?? voice, versionOf: root, previous: p._id, version: Math.max(1, last?.version ?? 1) + 1, change: change.trim().slice(0, 1000) });
+    const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library, characters, voice } = p;
+    return this.create({ title, prompt, language, durationSec, auto, fps, height, mode, autonomy: autonomy ?? undefined, limits: limits ?? undefined, library, characters, voice: other ?? voice, versionOf: root, previous: p._id, version: Math.max(1, last?.version ?? 1) + 1, change: change.trim().slice(0, 1000) });
   }
   private async get(id: unknown) { const p = await Project.findById(id as string).lean<ProjectDoc>(); if (!p) throw new MovieError(404, 'Movie not found'); return p; }
 
@@ -122,7 +123,7 @@ export class Orchestrator {
       await Task.updateMany({ project: p._id, status: 'cancelled', superseded: false }, { status: 'pending', attempts: 0, error: '', notBefore: null });
     } else {
       await this.addTasks(p, [
-        { key: 'brief', agentId: 'media-router', action: 'write-brief', title: 'Write the creative brief', stage: 'script', gate: 'creative-brief', priority: 9, input: { mode: p.mode, library: (p.library ?? []).map(String) } }, // what was chosen in the form; the plan later puts what the brief says on the film
+        { key: 'brief', agentId: 'media-router', action: 'write-brief', title: 'Write the creative brief', stage: 'script', gate: 'creative-brief', priority: 9, input: { mode: p.mode, library: (p.library ?? []).map(String), characters: (p.characters ?? []).map(String) } }, // what was chosen in the form; the plan later puts what the brief says on the film
         { key: 'plan', agentId: 'director', action: 'plan-production', title: 'Plan the production', stage: 'script', priority: 9, after: ['brief'] },
       ], null);
     }
@@ -458,8 +459,9 @@ export class Orchestrator {
     if (a.status !== 'pending' || !task) throw new MovieError(409, 'This has already been decided');
     const read = Brief.safeParse(raw); if (!read.success) throw new MovieError(400, `The brief is not valid: ${issues(read.error)}`);
     const old = await ARTIFACTS.brief.findOne({ _id: { $in: a.artifacts }, kind: 'brief' }).lean<ArtifactDoc>();
-    const brief = { ...read.data, reason: read.data.mode === old?.data?.mode ? old!.data.reason : 'You chose this kind of film' };
-    const bad = checkBrief(brief, { sec: p.durationSec, items: await libraryOf({ library: brief.reuse.filter((x) => /^[0-9a-f]{24}$/.test(x)) }) }); if (bad.length) throw new MovieError(400, bad.join('; '));
+    const records = await recordsOf(read.data.characters.map((c) => c.record));
+    const brief = { ...unlink(follow(read.data, records), records), reason: read.data.mode === old?.data?.mode ? old!.data.reason : 'You chose this kind of film' };
+    const bad = checkBrief(brief, { sec: p.durationSec, records, items: await libraryOf({ library: brief.reuse.filter((x) => /^[0-9a-f]{24}$/.test(x)) }) }); if (bad.length) throw new MovieError(400, bad.join('; '));
     const saved = await saveArtifact(p, { ...task, authorized: true }, { kind: 'brief', name: 'brief', folder: 'script', ext: 'json', data: brief, provider: 'person', label: 'Changed by you' });
     await this.decide(p._id, a._id, true, '', 'person', saved);
   }

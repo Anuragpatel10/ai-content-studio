@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Box, Check, Plus, Rotate3d, Search, Trash2 } from 'lucide-react';
 import { useAct, useGet, when } from '../../api.js';
-import { Art, Btn, Confirm, Empty, Input, Load, Modal, Page } from '../../ui.jsx';
+import { Art, Btn, Confirm, Empty, Input, Load, Modal, Page, Select } from '../../ui.jsx';
 import { Origin, Section, nice } from './shared.jsx';
 import { DesignView, Glb } from './Assets.jsx';
 
@@ -12,6 +12,22 @@ const filmsOf = (x) => x.films ?? [];
 const unfinished = (x) => filmsOf(x).filter((f) => !['completed', 'cancelled'].includes(f.status));
 const listed = (names) => new Intl.ListFormat('en').format(names);
 
+/** Which record under Characters this 3D model shows. New films then use the model whenever they use that character. */
+function Owner({ x }) {
+  const { data: people = [] } = useGet('/characters');
+  const [act, busy] = useAct();
+  const [to, setTo] = useState('');
+  const link = async (character, done) => { if (await act(`/movies/library/${x._id}/character`, { method: 'PUT', body: { character } }, done)) setTo(''); };
+  if (x.character) return (
+    <div className="stack tight"><p className="sm"><b>3D model of</b> <Link className="lnk" to={`/characters/${x.character._id}`}>{x.character.name}</Link>. <span className="muted">{x.character.same ? 'New 3D films with this character use this model.' : 'The character was changed after this model was made, so new films make a new one.'}</span></p>
+      <div className="row wrap">{!x.character.same && <Btn disabled={busy} onClick={() => link(x.character._id, 'New films use this model again')}>Use this model anyway</Btn>}<Btn disabled={busy} onClick={() => link(null, 'Link removed')}>Remove the link</Btn></div></div>
+  );
+  return (
+    <div className="stack tight"><p className="sm"><b>Is this one of your characters?</b> <span className="muted">Then new 3D films with that character use this model.</span></p>
+      <div className="row wrap">{people.length > 0 && <><Select aria-label="Your character" value={to} options={[['', 'Choose a character'], ...people.map((c) => [c._id, c.name])]} onChange={setTo} /><Btn disabled={busy || !to} onClick={() => link(to, 'Linked')}>Link</Btn></>}<Btn disabled={busy} onClick={() => link('new', 'Saved under Characters')}>Save as a new character</Btn></div></div>
+  );
+}
+
 /** The 3D model, what it is, how it moves and where it was used. */
 function Details({ x, on, choose, onClose }) {
   return (
@@ -19,6 +35,7 @@ function Details({ x, on, choose, onClose }) {
       {model(x) ? <Glb url={x.url} label={x.name} /> : <p className="muted">This one has no 3D model.</p>}
       {x.design?.description && <DesignView v={x.design} />}
       {x.clips?.length > 0 && <p className="sm"><b>Can</b> <span className="muted">{x.clips.filter((c) => c !== 'idle').map((c) => nice(c).toLowerCase()).join(', ')}</span></p>}
+      {x.kind === 'character' && <Owner x={x} />}
       <p className="sm"><b>Used in</b> {filmsOf(x).length ? filmsOf(x).map((f, i) => <span key={f._id}>{i > 0 && ', '}<Link className="lnk" to={`/movies/${f._id}/overview`}>{f.title || 'Untitled'}</Link></span>) : <span className="muted">no other film yet</span>}</p>
       <Origin a={x} />
       <div className="row"><Btn kind={on ? '' : 'primary'} onClick={() => { choose(x); onClose(); }}>{on ? 'Do not use it' : 'Use in a new film'}</Btn></div>
@@ -72,7 +89,7 @@ export default function Library() {
             {!shown.length && <Empty icon={Box} title="Nothing matches" sub="Try another word."><Btn onClick={() => setText('')}>Clear the search</Btn></Empty>}
             <p className="muted sm">To add more, open a 3D film, go to Assets, and choose “Save to library”.</p>
             {chosen.length > 0 && <section className="card save sticky keep film-end"><div className="grow" aria-live="polite"><b>{listed(names)}</b><p className="muted sm">You describe the story next. It will be a 3D film.</p></div><Btn onClick={() => setPicked([])}>Clear</Btn><Btn kind="primary" to={`/movies/new?${new URLSearchParams(chosen.map((id) => ['library', id]))}`}>Make a film with {chosen.length === 1 ? 'this' : 'these'}</Btn></section>}
-            {view && <Details x={view} on={chosen.includes(view._id)} choose={choose} onClose={() => setView(null)} />}
+            {view && <Details x={items.find((x) => x._id === view._id) ?? view} on={chosen.includes(view._id)} choose={choose} onClose={() => setView(null)} />}
           </div>
         );
       }}</Load>
