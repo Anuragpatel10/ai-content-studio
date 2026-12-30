@@ -221,6 +221,18 @@ input[type='range'] { width: 100%; accent-color: var(--sec); }
 .bars > div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; font-size: 10px; color: var(--muted); }
 .bars i { display: block; border-radius: 3px; min-height: 2px; background: color-mix(in srgb, var(--sec) 58%, var(--card)); }
 .bars .max i { background: var(--sec); }
+.bars.tips { --top: 34px; } .bars.tips > div { position: relative; text-align: center; white-space: nowrap; } .bars.tips .mono { height: 14px; }
+.bars.tips b { font: 500 11px 'IBM Plex Mono', monospace; color: var(--text); }
+.bars.tips i { border-radius: 4px 4px 0 0; }
+.bars.tips > div:hover i { background: var(--link); }
+.bars.tips > div:hover::after { content: attr(data-tip); position: absolute; z-index: 2; top: -4px; left: 0; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 12px; pointer-events: none; }
+.bars.tips > .far:hover::after { left: auto; right: 0; }
+.bars.many { gap: 2px; } .bars.many > :last-child .mono { align-self: flex-end; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; } .table th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; }
+.table th, .table td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); } .table tr:last-child td { border: 0; }
+.table .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .scroll { overflow-x: auto; } .table .btn { padding: 0; min-height: 0; text-align: left; } .table tr > :last-child { padding-right: 0; }
+.yt-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.yt-row .bar { margin-top: 8px; } .yt-row .acts { display: flex; gap: 10px; }
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
 .day { border: 1px solid var(--line); border-radius: 12px; padding: 8px; min-height: 90px; }
 .day.over { border-color: var(--link); background: var(--sel); }
@@ -295,6 +307,8 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
   .clip { padding: 0 2px; }
   .clip img { display: none; }
   .with-art { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .yt-row { grid-template-columns: 96px minmax(0, 1fr); align-items: start; } .yt-row .acts { grid-column: 1 / -1; margin-left: -12px; }
+  .table .wide { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 

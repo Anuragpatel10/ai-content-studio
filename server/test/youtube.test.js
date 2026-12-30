@@ -102,6 +102,10 @@ test('add, link, sync, read numbers, unlink and delete', async () => {
   assert.equal((await call('POST', `/channels/${c._id}/sync`)).status, 200);
   a = (await call('GET', '/analytics')).body;
   assert.equal(a.totals.videos, 5); assert.deepEqual(a.gained, [{ from: dayKey(y), to: dayKey(), views: 60 }]);
+  assert.deepEqual(a.videos[0].gained, { from: dayKey(y), views: 10 }, 'each video has its own gain');
+  assert.equal(a.videos[0].studio, String(own._id)); assert.equal(a.videos[1].studio, null);
+  assert.equal(a.videos[0].times, 1.5, 'against the usual 400 of its channel');
+  assert.equal(a.perChannel[0].gained.views, 60); assert.equal(a.perChannel[0].lastAt, a.videos[0].publishedAt);
 
   feedDown = true;
   assert.equal((await call('POST', `/channels/${c._id}/sync`)).status, 502);
@@ -123,6 +127,8 @@ test('a channel without public videos can still be linked', async () => {
   const c = (await call('POST', '/channels', { name: 'New' })).body;
   assert.equal((await call('POST', `/channels/${c._id}/youtube`, { url: EMPTY })).status, 200);
   assert.equal((await call('GET', `/analytics?channel=${c._id}`)).body.totals.videos, 0);
+  const row = (await call('GET', '/analytics')).body.perChannel.find((x) => x._id === c._id);
+  assert.equal(row.lastAt, null); assert.equal(row.gained, null);
 });
 
 test('gains compare only what was counted', () => {

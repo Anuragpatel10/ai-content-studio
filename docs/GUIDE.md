@@ -42,7 +42,7 @@ The menu on the left:
 | | **Overnight** | Videos to make while you sleep |
 | Grow | **Channels** | Your channels, their briefs and YouTube links |
 | | **Network** | All channels together, your brand name and pronunciation |
-| | **Analytics** | Public view counts |
+| | **Analytics** | Public views of your YouTube videos, what stands out and what to make next. You can link a channel here |
 | Studio | **System** | Computer health, engines, limits and backups |
 | | **Guide** | First steps, short explanations and fixes, with a search box |
 
