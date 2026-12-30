@@ -6,6 +6,7 @@ import { removeRender } from '../../engines/render.js';
 import { pickCast } from '../characters/cast.js';
 import { changeSlot, freeSlot } from '../plans/service.js';
 import { startScript } from './production.js';
+import { describe } from '../../worker.js';
 import { CH, SCENE_KEYS, busy, load, str, view } from './shared.js';
 
 const PLAIN = ['title', 'description', 'tags', 'category', 'visibility', 'scheduledAt', 'audience', 'altTitles', 'social', 'thumbnails'];
@@ -22,7 +23,8 @@ function sceneChange(before, after) {
   return null;
 }
 
-/** Videos that fit the filters, and how many there are of each status. */
+const SORT = { views: { views: -1 }, old: { touchedAt: 1 }, title: { title: 1 }, long: { durationSec: -1 } };
+/** Videos that fit the filters, each with its job if it has one. `counts` is per status for the other filters, `total` is every video. */
 export async function listVideos(filters = {}) {
   const [status, format, channel, q, sort] = ['status', 'format', 'channel', 'q', 'sort'].map((k) => str(filters[k]));
   const where = {};
@@ -33,12 +35,17 @@ export async function listVideos(filters = {}) {
     const rx = new RegExp(escapeRegex(q.trim()), 'i');
     where.$or = [{ title: rx }, { channel: { $in: await Channel.find({ name: rx }).distinct('_id') } }];
   }
-  const [items, counts] = await Promise.all([
-    Video.find(where).select('-scenes -activity').sort(sort === 'views' ? { views: -1 } : { touchedAt: -1 }).populate('channel', CH).lean(),
-    Video.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
+  const { status: _, ...others } = where;
+  // Aggregation does not turn text into an id by itself.
+  const match = Video.find(others).cast(Video);
+  const [items, counts, total, jobs] = await Promise.all([
+    Video.find(where).select('-scenes -activity').sort((Object.hasOwn(SORT, sort ?? '') && SORT[sort]) || { touchedAt: -1 }).collation({ locale: 'hi', numericOrdering: true }).populate('channel', CH).lean(),
+    Video.aggregate([{ $match: match }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
+    Video.estimatedDocumentCount(), Job.find({ status: { $in: ['running', 'waiting'] } }),
   ]);
   const by = Object.fromEntries(counts.map((c) => [c._id, c.n]));
-  return { items, counts: { ...by, all: counts.reduce((a, c) => a + c.n, 0) } };
+  const jobOf = new Map(jobs.map((j) => [String(j.video), describe(j)]));
+  return { total, items: items.map((v) => ({ ...v, job: jobOf.get(String(v._id)) ?? null })), counts: { ...by, all: counts.reduce((a, c) => a + c.n, 0) } };
 }
 
 export const getVideo = async (id) => view(await load(id));

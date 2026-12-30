@@ -169,6 +169,9 @@ select option { background: var(--card); color: var(--text); }
 .quick:hover, .vcard:hover { border-color: color-mix(in srgb, var(--link) 55%, var(--line)); }
 .quick .icon-box { width: 29px; height: 29px; }
 .quick small { font-size: 11px; color: var(--muted); }
+.vlist { grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
+.vitem { padding: 11px; display: grid; gap: 7px; grid-template-rows: auto auto auto auto 1fr; align-content: start; } .vitem h3 { font-size: 15px; } .vitem h3 a:hover { color: var(--link); }
+.vitem .acts { margin-top: 3px; gap: 6px; } .vitem .bin { margin-left: auto; padding: 0 9px; color: var(--muted); } .vitem .bin:hover { color: var(--bad); }
 .vcard { padding: 10px; display: block; }
 .vcard h3 { font-size: 16px; margin: 7px 0 10px; line-height: 1.6; }
 .vcard .meta { font-size: 11px; color: var(--muted); }
@@ -307,8 +310,7 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
   .steps { display: flex; flex-wrap: wrap; gap: 5px; }
   .steps li { height: 33px; padding: 0 5px; font-size: 10px; gap: 4px; }
   .setup { grid-template-columns: 1fr; }
-  .filters { flex-direction: column; align-items: stretch !important; }
-  .filters .btn { align-self: flex-start; }
+  .filters { flex-wrap: wrap; } .filters > .grow { flex: 1 0 100%; }
   .week { grid-template-columns: 1fr 1fr; }
   .vcard .fmt { display: none; }
   .save.sticky { position: static; }

@@ -108,6 +108,15 @@ test('search, filters and regex characters', async () => {
   assert.equal((await call('GET', `/api/videos?q=${encodeURIComponent('Kahani Kids')}`)).body.items.length, 4);
   assert.equal((await call('GET', `/api/videos?q=${encodeURIComponent('.*(')}`)).body.items.length, 0);
   assert.equal((await call('GET', '/api/videos?status[$ne]=x')).status, 200);
+  const kids = (await M.Channel.findOne({ name: 'Kahani Kids' })).id;
+  const one = (await call('GET', `/api/videos?status=ready&channel=${kids}`)).body;
+  assert.equal(one.total, 7); assert.equal(one.counts.all, 4, 'the tabs count what the other filters leave'); assert.equal(one.counts.ready, one.items.length); assert.equal(one.items[0].job, null);
+  const names = (await call('GET', '/api/videos?sort=title')).body.items.map((v) => v.title);
+  assert.deepEqual(names, [...names].sort(new Intl.Collator('hi', { numeric: true }).compare));
+  assert.equal((await call('GET', '/api/videos?sort=constructor')).status, 200);
+  const job = await M.Job.create({ video: one.items[0]._id, kind: 'produce', overnight: true });
+  assert.equal((await call('GET', `/api/videos?status=ready&channel=${kids}`)).body.items[0].job.overnight, true);
+  await job.deleteOne();
 });
 
 const run = async (at = noon) => { await tick(1000, at); await makersDone(); };

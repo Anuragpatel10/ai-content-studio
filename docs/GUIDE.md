@@ -33,7 +33,7 @@ The menu on the left:
 | Group | Page | What it is for |
 |---|---|---|
 | | **Home** | What to do next, work in progress, what comes out soon and your latest work. Type a topic to start a video |
-| Make | **Videos** | All your videos, by status |
+| Make | **Videos** | All your videos, by status, with the next step for each |
 | | **AI studio** | Films made by agents |
 | | **Series** | Episodes in order, written to fit the ones before them |
 | | **Characters** | People and animals who return in your stories |
@@ -95,6 +95,16 @@ Keep the computer on and the app running while it works. If it stops, start it a
 | Ready | You approved it on the **Overnight** page | Upload it |
 | Published | You pasted a YouTube link | |
 | Failed | A step stopped | Read the message, then **Try again** |
+
+### Find and manage your videos
+
+The **Videos** page shows where each video stands and one button for its next step.
+
+- The tabs show videos by status. You can also search, filter by format or channel, and change the order.
+- **Tonight** puts a draft with a script, or a video you changed, in the night queue.
+- A failed video shows the reason and **Try again**.
+- The bin deletes the video, its script and its finished file, after you confirm. A video already on YouTube stays there.
+- **Join Shorts** makes one landscape video from two or more Shorts. The button appears when you have at least two.
 
 ## The video workspace
 

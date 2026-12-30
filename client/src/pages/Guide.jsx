@@ -15,7 +15,7 @@ const TOPICS = [
     ['Needs review', 'The video is finished, or you changed it after it was made.', '/videos?status=review', 'See videos to review'],
     ['Ready', 'You approved it on the Overnight page. Upload it to YouTube.', '/videos?status=ready', 'See ready videos'],
     ['Published', 'You added its YouTube link.'],
-    ['Failed', 'A step stopped. Open the video to read why, then try again.', '/videos?status=failed', 'See failed videos'],
+    ['Failed', 'A step stopped. The Videos page shows why. Then try again.', '/videos?status=failed', 'See failed videos'],
   ] },
   { tab: 'videos', title: 'Inside a video', sub: 'Every video has six tabs. Undo and Save work across all of them. Open shows the tab in your newest video.', rows: [
     ['Setup', 'Video type, art style, narrator, captions and format.', ':setup', 'Open'],
