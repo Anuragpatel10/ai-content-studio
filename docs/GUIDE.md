@@ -228,7 +228,11 @@ Daily ideas are off until you turn them on, because they use Claude every day.
 
 It is only a plan: it does not make or publish anything.
 
-**Overnight** makes queued videos between the hours you set (22:30 to 06:00 at first). Add videos in the evening. In the morning, approve or reject each one. A video that is still being made when the hours end is finished first.
+**Overnight** makes queued videos between the hours you set (22:30 to 06:00 at first). The top of the page says when the night starts, how many videos are waiting and about how long the drawing takes.
+
+- **In the evening:** choose **Add videos** and pick one or more. Use the arrows to change the order. The cross takes a video out of the queue and keeps the video. **Make it now** starts it without waiting for the night.
+- **In the morning:** play each finished video, then approve or reject it. Approved videos get an **Upload** button. Videos that could not be made are listed with the reason and **Try again tonight**.
+- A video that is still being made when the hours end is finished first.
 
 ## Channels and numbers
 
@@ -411,7 +415,7 @@ Everything is under `/api` and uses JSON. Errors look like `{ "error": "message"
 | `/api/videos` | `routes/videos.js` | Videos, scripts, production, downloads, publishing |
 | `/api/channels` | `routes/channels.js` | Channels and YouTube links |
 | `/api/series`, `/characters`, `/voices`, `/uploads` | `routes/library.js` | Things videos use |
-| `/api/ideas`, `/searches`, `/plans`, `/overnight` | `routes/plan.js`, `planner.js` | Planning |
+| `/api/ideas`, `/searches`, `/plans`, `/overnight`, `/overnight/queue` | `routes/plan.js`, `planner.js` | Planning |
 | `/api/analytics`, `/patterns` | `routes/grow.js` | Public numbers |
 | `/api/summary`, `/settings`, `/system`, `/ai`, `/speech` | `routes/studio.js` | Status, settings, the choice of AI, backups, speaking one line |
 | `/api/movies` | `movie/src/routes.ts` | AI studio ([details](../movie/CONTRACTS.md)) |

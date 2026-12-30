@@ -63,7 +63,7 @@ const TOPICS = [
     ['Ideas', 'Tell the AI what you want ideas about, or start from a festival, a YouTube search or a viewer’s question.', '/ideas', 'Open Ideas'],
     ['Daily ideas', 'Off until you turn them on, because they use your AI limits every day.', '/ideas', 'Open Ideas'],
     ['Launch plan', 'Four weeks for one channel. Choose which video comes out on which day. It does not make or publish them.', '/launch-plan', 'Open Launch plan'],
-    ['Overnight', 'Add videos in the evening, and approve or reject them in the morning. Keep the computer on.', '/overnight', 'Open Overnight'],
+    ['Overnight', 'Add videos in the evening and put them in order. In the morning, approve or reject each one. Keep the computer on.', '/overnight', 'Open Overnight'],
     ['Series', 'Keep episodes in order. The AI reads the earlier ones, so that names, characters and looks can stay the same.', '/series', 'Open Series'],
   ] },
   { tab: 'plan', title: 'Grow', rows: [

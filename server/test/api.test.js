@@ -223,6 +223,30 @@ test('night jobs wait for the night window', async () => {
   assert.equal(inWindow('22:30', '06:00', new Date(2027, 0, 1, 6, 0)), false);
 });
 
+test('the night queue can be ordered, emptied and shows what failed', async () => {
+  await M.Job.updateMany({ status: { $in: ['running', 'waiting'] } }, { status: 'cancelled' });
+  const ch = await M.Channel.findOne();
+  const scenes = [{ title: 'a', narration: 'नमस्ते', durationSec: 5 }, { title: 'b', narration: 'फिर', durationSec: 5, art: '/uploads/x.png' }];
+  const [a, b, c] = await M.Video.create(['Night A', 'Night B', 'Night C'].map((title, i) => ({ title, channel: ch._id, scenes, status: i === 2 ? 'review' : 'draft', changed: i === 2 })));
+  for (const v of [a, b, c]) assert.equal((await call('POST', `/api/videos/${v.id}/produce`, { overnight: true })).status, 200);
+  const queue = async () => (await call('GET', '/api/overnight')).body.queue;
+  const before = await queue();
+  assert.deepEqual(before.map((j) => j.video.title), ['Night A', 'Night B', 'Night C']);
+  assert.equal(before[0].video.draw, 1); assert.equal(before[0].video.scenes, undefined);
+  await call('PUT', '/api/overnight/queue', { ids: [before[2]._id, before[0]._id] });
+  assert.deepEqual((await queue()).map((j) => j.video.title), ['Night C', 'Night A', 'Night B']);
+  assert.equal((await call('DELETE', `/api/overnight/queue/${before[2]._id}`)).status, 200);
+  assert.equal((await M.Video.findById(c._id)).status, 'review'); // it keeps the video it already had
+  assert.equal((await call('DELETE', `/api/overnight/queue/${before[2]._id}`)).status, 409);
+  assert.deepEqual((await queue()).map((j) => j.video.title), ['Night A', 'Night B']);
+  await M.Job.updateOne({ _id: before[0]._id }, { status: 'failed' });
+  await M.Video.updateOne({ _id: a._id }, { status: 'failed', error: { title: 'The pictures were not made', detail: 'No answer' } });
+  const { failed } = (await call('GET', '/api/overnight')).body;
+  assert.equal(failed.find((v) => v.title === 'Night A').error.detail, 'No answer');
+  assert.equal((await call('PUT', '/api/overnight', { from: '06:00', to: '06:00' })).status, 400);
+  await M.Job.deleteMany({ video: { $in: [a._id, b._id, c._id] } }); await M.Video.deleteMany({ _id: { $in: [a._id, b._id, c._id] } });
+});
+
 test('protection limits', () => {
   const p = { gpuLimit: 83, minDiskGb: 20, pauseOnBattery: true };
   assert.equal(holdReason(p, { gpu: { temp: 60 }, disk: { freeGb: 100 } }), null);
