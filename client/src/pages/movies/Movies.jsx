@@ -1,13 +1,14 @@
 import { Link } from 'react-router';
 import { Box, Plus } from 'lucide-react';
 import { mmss, num, useGet, when } from '../../api.js';
-import { Bar, Btn, Empty, Load, Page } from '../../ui.jsx';
+import { Art, Bar, Btn, Empty, Load, Page } from '../../ui.jsx';
 import { Section, StageStrip, State, cost, modeName, span } from './shared.jsx';
 
 const Stat = ({ label, value, sub, tone }) => <section className="card stat"><p className="muted sm">{label}</p><strong style={{ color: tone && `var(--${tone})` }}>{value}</strong><small>{sub}</small></section>;
 
 const Card = ({ p }) => (
   <Link className="card movie-card" to={`/movies/${p._id}/${p.status === 'completed' && p.video ? 'video' : 'overview'}`}>
+    <Art art={p.art} label={p.title || 'Untitled'} dur={p.video?.sec} />
     <div className="row between"><State s={p.status} /><span className="muted sm">{when(p.updatedAt)}</span></div>
     <h3 className="trunc">{p.title || 'Untitled'}</h3>
     {p.mode !== undefined && <p className="sm movie-mode">{modeName(p.mode)}</p>}

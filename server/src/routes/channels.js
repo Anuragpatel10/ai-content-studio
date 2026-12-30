@@ -15,12 +15,15 @@ function fields(body) {
 
 /** Channels with the number of studio videos in each. */
 r.get('/channels', async (req, res) => {
-  const [channels, counts] = await Promise.all([
+  const [channels, counts, covers] = await Promise.all([
     Channel.find().sort('order createdAt').lean(),
     Video.aggregate([{ $group: { _id: '$channel', videos: { $sum: 1 }, published: { $sum: { $cond: [{ $eq: ['$status', 'published'] }, 1, 0] } }, review: { $sum: { $cond: [{ $eq: ['$status', 'review'] }, 1, 0] } } } }]),
+    Video.aggregate([{ $match: { art: { $nin: ['', null] } } }, { $sort: { touchedAt: -1 } }, { $group: { _id: '$channel', art: { $first: '$art' } } }]),
   ]);
   const by = new Map(counts.map((c) => [String(c._id), c]));
-  res.json(channels.map((c) => ({ ...c, videos: 0, published: 0, review: 0, ...pick(by.get(String(c._id)) ?? {}, ['videos', 'published', 'review']) })));
+  const cover = new Map(covers.map((c) => [String(c._id), c.art]));
+  // `cover` is the newest video's picture, shown while the channel has no picture of its own.
+  res.json(channels.map((c) => ({ ...c, cover: cover.get(String(c._id)) ?? '', videos: 0, published: 0, review: 0, ...pick(by.get(String(c._id)) ?? {}, ['videos', 'published', 'review']) })));
 });
 r.post('/channels', async (req, res) => {
   const body = fields({ ...req.body, name: req.body?.name ?? '' });

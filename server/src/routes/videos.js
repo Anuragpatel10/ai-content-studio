@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises';
 import { Channel, Character, Job, Series, Plan, Video, settings } from '../models.js';
 import { HttpError, escapeRegex, must, pick } from '../lib.js';
 import { describe, enqueue, log } from '../worker.js';
-import { VOICES, next as cycle, splitScript } from '../engines.js';
+import { VOICES, coverOf, next as cycle, splitScript } from '../engines.js';
 import { drawScene } from '../pictures.js';
 import { RENDERS, removeRender } from '../render.js';
 import { YouTubeError, checkVideo } from '../youtube.js';
@@ -12,6 +12,7 @@ import { VoiceError, track } from '../voice.js';
 import { WriterError, choice } from '../ai.js';
 import { placeOf } from '../series.js';
 import { pickCast } from '../cast.js';
+import { changeSlot, freeSlot, plannedFor } from '../planner.js';
 import { rewriteLine, sceneCount, targetSec } from '../writer.js';
 
 const r = Router();
@@ -25,7 +26,7 @@ async function view(video) {
   let behind = null;
   if (job?.status === 'waiting') behind = (await Job.findOne({ kind: 'produce', status: 'running' }).populate('video', 'title'))?.video?.title ?? null;
   const place = await placeOf(video._id);
-  return { ...video.toObject(), series: place && pick(place, ['_id', 'name', 'number', 'total']), job: job && { ...describe(job), behind }, writer: (await choice('writing')).name };
+  return { ...video.toObject(), series: place && pick(place, ['_id', 'name', 'number', 'total']), planned: await plannedFor(video._id), job: job && { ...describe(job), behind }, writer: (await choice('writing')).name };
 }
 const startScript = (video) => enqueue(video, 'script', { scenes: sceneCount(video.format, targetSec(video)) });
 
@@ -53,6 +54,8 @@ r.post('/', async (req, res) => {
   const ch = must(await Channel.findById(channel), 'Channel');
   const series = req.body.series ? must(await Series.findById(req.body.series), 'Series') : null;
   if (series && !series.channel.equals(ch._id)) throw new HttpError(400, 'That series belongs to another channel');
+  const slot = str(req.body.slot);
+  if (slot) await freeSlot(ch._id, slot);
   const characters = await pickCast(req.body.characters);
   const type = str(req.body.type) || ch.defaultType;
   const format = req.body.format === 'short' ? 'short' : 'long';
@@ -67,6 +70,7 @@ r.post('/', async (req, res) => {
     tags: [ch.name], description: name, social: { reels: `${name} ✨`, whatsapp: `${name} — परिवार के साथ देखें।` },
     activity: [{ at: new Date(), title: 'Draft created', detail: scenes.length ? 'Script pasted by you.' : 'Topic entered by you.' }],
   });
+  if (slot) await changeSlot(ch._id, slot, { video: video._id });
   // Before the script starts, so that the writer knows the earlier episodes.
   if (series) await Series.updateOne({ _id: series._id }, { $addToSet: { episodes: video._id } });
   if (!scenes.length) await startScript(video);
@@ -155,7 +159,7 @@ r.patch('/:id', async (req, res) => {
   } else if (plainChanged.length) {
     video.activity.unshift({ at: new Date(), title: 'Details changed', detail: `Updated ${plainChanged.join(', ')}.` });
   }
-  if (note || plainChanged.length) video.touchedAt = new Date();
+  if (note || plainChanged.length) { video.touchedAt = new Date(); video.art = coverOf(video); }
   await video.save();
   res.json(await view(video));
 });

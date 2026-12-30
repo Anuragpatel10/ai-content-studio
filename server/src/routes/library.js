@@ -50,10 +50,10 @@ const CK = ['name', 'aka', 'tagline', 'look', 'voice', 'art'];
 r.get('/characters', async (req, res) => {
   const [list, videos] = await Promise.all([
     Character.find().sort('createdAt').lean(),
-    Video.find().select('title status characters scenes.cast scenes.speaker').sort('-touchedAt').lean(),
+    Video.find().select('title art status characters scenes.cast scenes.speaker').sort('-touchedAt').lean(),
   ]);
   const has = (c, v) => (v.scenes?.length ? v.scenes.some((s) => inScene(c, s)) : v.characters?.some((id) => id.equals(c._id)));
-  res.json(list.map((c) => ({ ...c, videos: videos.filter((v) => has(c, v)).map((v) => pick(v, ['_id', 'title', 'status'])) })));
+  res.json(list.map((c) => ({ ...c, videos: videos.filter((v) => has(c, v)).map((v) => pick(v, ['_id', 'title', 'art', 'status'])) })));
 });
 /** Draw a portrait from the form. A suggestion: the user still has to save it. */
 r.post('/characters/draw', async (req, res) => {

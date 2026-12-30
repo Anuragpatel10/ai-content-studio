@@ -1,10 +1,11 @@
 import { Router } from 'express';
-import { Channel, Idea, Job, Plan, Series, Settings, Video, settings } from '../models.js';
-import { HttpError, TIME, dayKey, monday, must, pick } from '../lib.js';
+import { Channel, Idea, Job, Series, Settings, Video, settings } from '../models.js';
+import { HttpError, TIME, dayKey, must, pick } from '../lib.js';
 import { describe } from '../worker.js';
 import { WriterError } from '../ai.js';
 import { ideasRunning, nextEpisode, runIdeas, searches } from '../ideas.js';
 import { upcoming } from '../festivals.js';
+import { addSlot, changeSlot, fillPlan, getPlan, removeSlot, saveRhythm } from '../planner.js';
 
 const r = Router();
 
@@ -54,63 +55,31 @@ r.get('/series/:id/suggest', async (req, res) => {
 });
 
 /* ---- Launch plan ---- */
-const TASKS = { 0: 'Write scripts', 2: 'Review drafts', 4: 'Make visuals', 6: 'Rest' };
+const channelOf = async (req) => must(await Channel.findById(req.params.channel), 'Channel')._id;
+const isDays = (l) => Array.isArray(l) && l.every((d) => Number.isInteger(d) && d >= 0 && d <= 6);
 
-async function buildWeek(plan) {
-  const queue = await Video.find({ channel: plan.channel, status: { $in: ['ready', 'review', 'working', 'draft'] } }).select('title format').sort('-touchedAt').lean();
-  const take = (format) => { const i = queue.findIndex((v) => v.format === format); return i < 0 ? null : queue.splice(i, 1)[0]; };
-  const items = [];
-  for (let day = 0; day < 7; day++) {
-    const kind = day === plan.longDay ? 'long' : plan.shortsDays.includes(day) ? 'short' : 'task';
-    if (kind === 'task') { if (TASKS[day]) items.push({ day, kind, label: TASKS[day] }); continue; }
-    const v = take(kind);
-    items.push({ day, kind, label: v?.title ?? (kind === 'long' ? 'New story' : 'New Short'), video: v?._id });
-  }
-  return items;
-}
-
-const planView = async (plan) => (await plan.populate('items.video', 'title art status')).toObject();
-
-r.get('/plans/:channel', async (req, res) => {
-  const channel = must(await Channel.findById(req.params.channel), 'Channel');
-  const plan = await Plan.findOne({ channel: channel._id });
-  if (!plan) return res.json({ channel: channel._id, isNew: true, hours: 6, shortsDays: [1, 3], longDay: 5, time: '18:30', weekStart: dayKey(monday()), items: [] });
-  if (plan.weekStart !== dayKey(monday())) { plan.weekStart = dayKey(monday()); plan.items = await buildWeek(plan); await plan.save(); }
-  res.json(await planView(plan));
-});
+r.get('/plans/:channel', async (req, res) => res.json(await getPlan(await channelOf(req))));
 r.put('/plans/:channel', async (req, res) => {
-  const channel = must(await Channel.findById(req.params.channel), 'Channel');
-  const body = pick(req.body, ['hours', 'shortsDays', 'longDay', 'time']);
+  const body = pick(req.body, ['shortsDays', 'longDays', 'time']);
   if (body.time !== undefined && !TIME.test(body.time)) throw new HttpError(400, 'Use a time such as 18:30');
-  if (body.shortsDays && (!Array.isArray(body.shortsDays) || body.shortsDays.some((d) => !Number.isInteger(d) || d < 0 || d > 6))) throw new HttpError(400, 'Pick valid Shorts days');
-  const plan = (await Plan.findOne({ channel: channel._id })) ?? new Plan({ channel: channel._id });
-  const rhythm = JSON.stringify([plan.shortsDays, plan.longDay]);
-  plan.set(body);
-  plan.shortsDays = [...new Set(plan.shortsDays)].filter((d) => d !== plan.longDay).sort();
-  // Keep hand-moved items unless the publishing days themselves changed.
-  if (plan.isNew || rhythm !== JSON.stringify([plan.shortsDays, plan.longDay]) || plan.weekStart !== dayKey(monday())) {
-    plan.weekStart = dayKey(monday());
-    plan.items = await buildWeek(plan);
+  for (const k of ['shortsDays', 'longDays']) {
+    if (body[k] === undefined) continue;
+    if (!isDays(body[k])) throw new HttpError(400, 'Pick valid days');
+    body[k] = [...new Set(body[k])].sort();
   }
-  await plan.save();
-  res.json(await planView(plan));
+  res.json(await saveRhythm(await channelOf(req), body));
 });
-r.post('/plans/:channel/move', async (req, res) => {
-  const plan = must(await Plan.findOne({ channel: req.params.channel }), 'Plan');
-  const { item, day } = req.body ?? {};
-  if (!Number.isInteger(day) || day < 0 || day > 6) throw new HttpError(400, 'Pick a day of the week');
-  const it = must(plan.items.id(item), 'Plan item');
-  it.day = day;
-  await plan.save();
-  res.json(await planView(plan));
-});
+r.post('/plans/:channel/fill', async (req, res) => res.json(await fillPlan(await channelOf(req))));
+r.post('/plans/:channel/slots', async (req, res) => res.status(201).json(await addSlot(await channelOf(req), req.body ?? {})));
+r.patch('/plans/:channel/slots/:slot', async (req, res) => res.json(await changeSlot(await channelOf(req), req.params.slot, req.body ?? {})));
+r.delete('/plans/:channel/slots/:slot', async (req, res) => res.json(await removeSlot(await channelOf(req), req.params.slot)));
 
 /* ---- Overnight ---- */
 r.get('/overnight', async (req, res) => {
   const [s, watch, decided, jobs] = await Promise.all([
     settings(),
     Video.find({ 'overnight.state': 'watch' }).select('-activity').sort('overnight.at').populate('channel', 'name'),
-    Video.find({ 'overnight.state': { $in: ['approved', 'rejected'] } }).select('title status overnight').sort('-overnight.at').limit(6),
+    Video.find({ 'overnight.state': { $in: ['approved', 'rejected'] } }).select('title art status overnight').sort('-overnight.at').limit(6),
     Job.find({ kind: 'produce', status: { $in: ['running', 'waiting'] } }).sort({ status: 1, priority: -1, createdAt: 1 }).populate('video', 'title art'),
   ]);
   const queued = await Job.distinct('video', { status: { $in: ['running', 'waiting'] } });

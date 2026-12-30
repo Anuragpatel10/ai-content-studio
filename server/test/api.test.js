@@ -73,7 +73,7 @@ async function fixture() {
   await video('समुद्र के रहस्य', history, { status: 'failed', format: 'short', error: { title: 'x', detail: 'y' } });
   await video('मछलियाँ', history, { format: 'short' });
   await M.Series.create({ name: 'Panchatantra stories', channel: kids._id, episodes: [lion._id] });
-  await M.Plan.create({ channel: kids._id, items: [{ day: 5, label: 'Lion', kind: 'long', video: lion._id }] });
+  await M.Plan.create({ channel: kids._id, items: [{ date: '2026-01-02', kind: 'long', video: lion._id }] });
 }
 
 let db; let server; let base;
@@ -231,6 +231,18 @@ test('protection limits', () => {
   assert.match(holdReason(p, { gpu: null, disk: { freeGb: 100 }, onBattery: true }), /battery/);
 });
 
+test('the chosen thumbnail is the picture of the video everywhere', async () => {
+  const c = await M.Channel.create({ name: 'Covers' });
+  const v = await M.Video.create({ title: 'Cover', channel: c._id, status: 'draft', scenes: [{ narration: 'एक' }, { narration: 'दो' }] });
+  const save = (body) => call('PATCH', `/api/videos/${v.id}`, body);
+  const scenes = (await save({ title: 'Cover 2' })).body.scenes;
+  assert.equal((await get(v.id)).art, '');
+  assert.equal((await save({ scenes: scenes.map((s, i) => (i ? { ...s, art: '/uploads/two.png' } : s)) })).body.art, '/uploads/two.png', 'a draft shows its first picture');
+  assert.equal((await save({ thumbnails: [{ art: '/uploads/mine.png', label: 'Mine' }] })).body.art, '/uploads/mine.png');
+  assert.equal((await call('GET', '/api/channels')).body.find((x) => x._id === c.id).cover, '/uploads/mine.png');
+  await v.deleteOne(); await c.deleteOne();
+});
+
 test('cancel, derive, join, delete', async () => {
   const v = await byTitle('मीरा और जादुई पेड़');
   await call('POST', `/api/videos/${v.id}/produce`, {});
@@ -247,18 +259,67 @@ test('cancel, derive, join, delete', async () => {
   assert.equal(await M.Plan.countDocuments({ 'items.video': lion._id }), 0);
 });
 
-test('launch plan: save, move, validate', async () => {
-  const c = await M.Channel.findOne({ name: 'Itihas Tales' });
-  assert.equal((await call('GET', `/api/plans/${c.id}`)).body.isNew, true);
-  assert.equal((await call('PUT', `/api/plans/${c.id}`, { time: '99:99' })).status, 400);
-  const p = (await call('PUT', `/api/plans/${c.id}`, { hours: 6, shortsDays: [1, 5], longDay: 5, time: '18:30' })).body;
-  assert.deepEqual(p.shortsDays, [1], 'the long day is not also a Shorts day');
-  const item = p.items.find((i) => i.kind === 'long');
-  const moved = (await call('POST', `/api/plans/${c.id}/move`, { item: item._id, day: 4 })).body;
-  assert.equal(moved.items.find((i) => i._id === item._id).day, 4);
-  const again = (await call('PUT', `/api/plans/${c.id}`, { time: '19:00' })).body;
-  assert.equal(again.items.find((i) => i._id === item._id).day, 4, 'a time change keeps moved items');
-  assert.equal((await call('POST', `/api/plans/${c.id}/move`, { item: item._id, day: 9 })).status, 400);
+test('launch plan: four weeks of slots that can be filled, moved and emptied', async () => {
+  const { addDays } = await import('../src/planner.js');
+  const { dayKey, monday } = await import('../src/lib.js');
+  const c = await M.Channel.create({ name: 'Plan channel' });
+  const url = `/api/plans/${c.id}`;
+  const video = (title, format, status = 'draft') => M.Video.create({ title, format, status, channel: c._id });
+  const draft = await video('Draft', 'short'); const ready = await video('Ready', 'short', 'ready'); await video('Out', 'short', 'published');
+  assert.equal((await call('GET', url)).body.isNew, true); assert.equal(await M.Plan.countDocuments({ channel: c._id }), 0, 'looking makes no plan');
+  for (const bad of [{ time: '99:99' }, { shortsDays: [9] }, { shortsDays: [], longDays: [] }]) assert.equal((await call('PUT', url, bad)).status, 400);
+  assert.equal(await M.Plan.countDocuments({ channel: c._id }), 0);
+
+  const every = [0, 1, 2, 3, 4, 5, 6];
+  let p = (await call('PUT', url, { shortsDays: every, longDays: [], time: '19:00' })).body;
+  const start = dayKey(monday()); const today = dayKey();
+  assert.equal(p.items.length, every.length * 4 - every.filter((d) => addDays(start, d) < today).length, 'no slots in the past, no long video needed');
+  assert.deepEqual(p.items.slice(0, 3).map((i) => i.video?.title), ['Ready', 'Draft', undefined], 'the most finished comes first, published ones stay out');
+
+  const later = addDays(start, 20); const slot = p.items[0]._id;
+  p = (await call('PATCH', `${url}/slots/${slot}`, { date: later })).body;
+  assert.equal(p.items.find((i) => i._id === slot).date, later);
+  p = (await call('PUT', url, { shortsDays: [6], longDays: [6] })).body;
+  assert.equal(p.items.find((i) => i.video?._id === ready.id).date, later, 'videos keep their day when the days change');
+  for (const date of ['x', addDays(start, -1), addDays(start, 28)]) assert.equal((await call('PATCH', `${url}/slots/${slot}`, { date })).status, 400);
+
+  const empty = p.items.find((i) => i.kind === 'long')._id;
+  p = (await call('PATCH', `${url}/slots/${empty}`, { video: draft.id })).body;
+  assert.deepEqual(p.items.filter((i) => i.video?._id === draft.id).map((i) => [i._id, i.kind]), [[empty, 'short']], 'planned once, and the slot follows the video');
+  assert.equal((await get(draft.id)).planned.time, '19:00');
+  assert.equal((await call('PATCH', `${url}/slots/${empty}`, { video: (await M.Video.findOne({ channel: { $ne: c._id } })).id })).status, 404, 'only videos of this channel');
+  const body = { channel: c.id, title: 'From a slot', script: 'एक\n\nदो', format: 'short' };
+  assert.equal((await call('POST', '/api/videos', { ...body, slot: empty })).status, 409);
+  await call('PATCH', `${url}/slots/${empty}`, { video: null });
+  assert.equal((await get(draft.id)).planned, null);
+  const made = (await call('POST', '/api/videos', { ...body, slot: empty })).body;
+  assert.ok((await get(made._id)).planned);
+  await call('DELETE', `/api/videos/${made._id}`);
+  assert.equal((await call('GET', url)).body.items.find((i) => i._id === empty).video, null, 'a deleted video leaves an empty slot');
+
+  assert.equal((await call('POST', `${url}/slots`, { date: later, kind: 'long' })).status, 201);
+  assert.equal((await call('DELETE', `${url}/slots/${empty}`)).body.items.some((i) => i._id === empty), false);
+  await call('PATCH', `${url}/slots/${slot}`, { video: null });
+  const [one, two] = await Promise.all([call('POST', `${url}/fill`), call('POST', `${url}/fill`)]);
+  assert.equal(one.body.filled + two.body.filled, 2, 'two at once do not plan a video twice');
+  const used = two.body.items.map((i) => i.video?._id).filter(Boolean); assert.equal(new Set(used).size, used.length);
+});
+
+test('launch plan: a one-week plan from before is carried over', async () => {
+  const { addDays } = await import('../src/planner.js');
+  const { dayKey, monday } = await import('../src/lib.js');
+  const c = await M.Channel.create({ name: 'Old plan' }); const v = await M.Video.create({ title: 'Kept', channel: c._id });
+  const id = new mongoose.Types.ObjectId(); const start = dayKey(monday());
+  await M.Plan.collection.insertOne({ channel: c._id, hours: 6, shortsDays: [1, 3], longDay: 5, time: '18:30', weekStart: start, items: [{ day: 0, label: 'Write scripts', kind: 'task' }, { day: 5, label: 'Kept', kind: 'long', video: v._id, _id: id }] });
+  const [p] = (await Promise.all([1, 2, 3].map(() => call('GET', `/api/plans/${c.id}`)))).map((x) => x.body);
+  assert.deepEqual([p.shortsDays, p.longDays, p.time], [[1, 3], [5], '18:30']);
+  assert.deepEqual(p.items.filter((i) => i.video).map((i) => [i._id, i.date, i.video.title]), [[id.toString(), addDays(start, 5), 'Kept']]);
+  const again = (await call('GET', `/api/plans/${c.id}`)).body;
+  assert.equal(again.items.filter((i) => i.date >= addDays(start, 7)).length, 9, 'three more weeks, made once');
+  // Five weeks later: the unfinished video is still there to move, empty slots are not.
+  await M.Plan.collection.updateOne({ channel: c._id }, { $set: { through: addDays(start, -7), items: [{ _id: id, date: addDays(start, -2), kind: 'long', video: v._id }, { _id: new mongoose.Types.ObjectId(), date: addDays(start, -5), kind: 'short' }] } });
+  const past = (await call('GET', `/api/plans/${c.id}`)).body.items.filter((i) => i.date < start);
+  assert.deepEqual(past.map((i) => i.video.title), ['Kept']);
 });
 
 test('uploads check type and consent; clean-up and backup work', async () => {

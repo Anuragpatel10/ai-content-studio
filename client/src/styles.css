@@ -59,6 +59,11 @@ main:focus-visible { outline: none !important; }
 .nav.on { background: color-mix(in srgb, var(--c) 17%, var(--panel)); color: var(--text); font-weight: 600; }
 .nav b { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--red); }
 .side hr { border: 0; border-top: 1px solid var(--line); margin: 13px 0 0; }
+.with-art { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.mini { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--link); }
+.mini .art b, .pic .art b { font-size: 13px; }
+.pic { display: flex; align-items: center; gap: 7px; }
+.pic .art { width: 34px; height: 34px; border-radius: 50%; flex: none; }
 .recent { display: flex; align-items: center; gap: 7px; padding: 4px 0; font-size: 11px; color: var(--muted); }
 .recent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent:hover { color: var(--text); }
@@ -199,6 +204,7 @@ select option { background: var(--card); color: var(--text); }
 .lane { position: relative; }
 .clip { box-sizing: border-box; position: absolute; top: 0; bottom: 0; padding: 0 8px; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--c) 65%, transparent); background: color-mix(in srgb, var(--c) 27%, var(--card)); color: var(--c); font-size: 11px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; line-height: 34px; }
 .ruler span { position: absolute; font-size: 11px; color: var(--muted); }
+.clip img { float: left; width: 46px; height: 100%; object-fit: cover; margin: 0 7px 0 -8px; }
 .head-line { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--red); pointer-events: none; }
 input[type='range'] { width: 100%; accent-color: var(--sec); }
 
@@ -211,9 +217,16 @@ input[type='range'] { width: 100%; accent-color: var(--sec); }
 .day { border: 1px solid var(--line); border-radius: 12px; padding: 8px; min-height: 90px; }
 .day.over { border-color: var(--link); background: var(--sel); }
 .day strong { display: block; font: 400 19px/1.6 'IBM Plex Mono', monospace; }
-.item { display: block; width: 100%; border: 0; background: none; padding: 3px 0; text-align: left; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
-.item.mov { cursor: grab; }
-.item.mov:hover { color: var(--text); }
+.day.past { opacity: 0.6; }
+.day.today { border-color: var(--sec); }
+.day .add { border: 0; background: none; color: var(--muted); padding: 4px; margin: -4px; display: grid; }
+.day .add:hover { color: var(--text); }
+.fest { display: block; font-size: 11px; color: var(--amber); margin-bottom: 5px; }
+.slot { display: grid; gap: 4px; justify-items: start; width: 100%; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); padding: 7px; text-align: left; font-size: 12px; color: var(--text); cursor: pointer; overflow-wrap: anywhere; }
+.slot:hover { border-color: var(--link); }
+.slot small { color: var(--muted); font-size: 10.5px; }
+.slot b { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.slot.empty { border-style: dashed; background: none; color: var(--muted); }
 .drag { cursor: grab; border: 0; background: none; color: var(--muted); padding: 6px 2px; display: grid; }
 
 /* overlays */
@@ -272,6 +285,8 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
   .eng > .btn { order: 1; margin-left: 29px; }
   .ep > .grow { min-width: calc(100% - 180px); }
   .clip { padding: 0 2px; }
+  .clip img { display: none; }
+  .with-art { flex-direction: column; align-items: flex-start; gap: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
@@ -286,6 +301,7 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .tick small { display: block; font-size: 12px; }
 .grid.movies { grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
 .movie-card { display: grid; gap: 9px; align-content: start; }
+.movie-card .art { aspect-ratio: 16/9; }
 .movie-card h3 { font-size: 16px; }
 .movie-card:hover { border-color: color-mix(in srgb, var(--link) 55%, var(--line)); }
 .movie-meta { margin: -8px 0 17px; }

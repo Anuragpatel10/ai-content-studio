@@ -49,7 +49,7 @@ export default function Videos() {
               <Select className="btn" aria-label="Channel" value={params.get('channel')} onChange={(v) => set('channel', v)} options={[['', 'All channels'], ...(channels.data ?? []).map((x) => [x._id, x.name])]} />
             </div>
             {status === 'failed' && items.map((v) => v.error?.title && (
-              <Banner key={v._id} tone="bad" title={v.error.title} sub={`${v.title} · ${v.error.detail}`}><Btn kind="primary" disabled={busy} onClick={() => act(`/videos/${v._id}/${v.stage ? 'produce' : 'write'}`, { body: {} }, 'Trying again')}>Try again</Btn></Banner>
+              <Banner key={v._id} tone="bad" art={v.art} label={v.title} title={v.error.title} sub={`${v.title} · ${v.error.detail}`}><Btn kind="primary" disabled={busy} onClick={() => act(`/videos/${v._id}/${v.stage ? 'produce' : 'write'}`, { body: {} }, 'Trying again')}>Try again</Btn></Banner>
             ))}
             {items.length > 0 && <div className="grid">{items.map((v) => <VideoCard key={v._id} v={v} />)}</div>}
             {!items.length && (

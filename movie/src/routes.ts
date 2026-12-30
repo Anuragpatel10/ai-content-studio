@@ -6,7 +6,7 @@ import { blenderBin, config } from './config.ts';
 import { LANES, STAGES } from './contracts.ts';
 import type { Stage } from './contracts.ts';
 import { frameCount, movieDuration, sceneFrames } from './contracts.ts';
-import { AgentRecord, Approval, artifactStores, LibraryItem, Log, Memory, Project, RenderJob, Repair, Task } from './db.ts';
+import { AgentRecord, Approval, ARTIFACTS, artifactStores, LibraryItem, Log, Memory, Project, RenderJob, Repair, Task } from './db.ts';
 import type { ArtifactDoc, LibraryDoc, MemoryDoc, ProjectDoc, TaskDoc } from './db.ts';
 import { MovieError } from './errors.ts';
 import { FFMPEG } from './ffmpeg.ts';
@@ -37,9 +37,11 @@ export function stagesOf(tasks: Pick<TaskDoc, 'stage' | 'status'>[]) {
 /** Finished tasks by rough weight, so that rendering counts for more than writing a file. */
 const WEIGHT: Partial<Record<Stage, number>> = { images: 2, models: 2, rendering: 8 };
 const progressOf = (tasks: TaskDoc[]) => { let all = 0; let got = 0; for (const t of tasks) { const w = WEIGHT[t.stage] ?? 1; all += w; got += w * (t.status === 'completed' ? 1 : t.status === 'waiting_for_approval' ? 0.95 : t.status === 'running' ? t.progress * 0.95 : 0); } return tasks.length < 3 ? Math.round((got / Math.max(1, all)) * 5) : Math.round((got / all) * 100); };
+/** The film's poster, or its newest picture until there is one. */
+const posterOf = async (p: ProjectDoc) => (await latest(p._id, 'image', 'poster')) ?? (await ARTIFACTS.image.findOne({ project: p._id, kind: 'image', file: { $ne: null } }).sort({ createdAt: -1 }).lean<ArtifactDoc>());
 async function summary(p: ProjectDoc) {
-  const tasks = await Task.find({ project: p._id, superseded: false }).select('stage status progress').lean<TaskDoc[]>(); const v = await latest(p._id, 'video', p.slug);
-  return { _id: p._id, slug: p.slug, title: p.title, prompt: p.prompt, language: p.language, durationSec: p.durationSec, fps: p.fps, height: p.height, status: p.status, auto: p.auto, progress: p.status === 'completed' ? 100 : progressOf(tasks), stages: stagesOf(tasks), cost: p.cost, mode: p.mode, modeReason: p.modeReason, autonomy: p.autonomy ?? (p.auto ? 'autonomous' : 'manual'), limits: p.limits ?? null, repairs: { used: p.repairsUsed ?? 0, max: p.limits?.repairs ?? 0 }, usage: usageOf(p), elapsedMs: p.elapsedMs, error: p.error, updatedAt: p.updatedAt, createdAt: p.createdAt, video: v ? { url: urlOf(p, v.file), sec: v.meta.sec } : null };
+  const tasks = await Task.find({ project: p._id, superseded: false }).select('stage status progress').lean<TaskDoc[]>(); const [v, poster] = await Promise.all([latest(p._id, 'video', p.slug), posterOf(p)]);
+  return { _id: p._id, slug: p.slug, title: p.title, prompt: p.prompt, language: p.language, durationSec: p.durationSec, fps: p.fps, height: p.height, status: p.status, auto: p.auto, progress: p.status === 'completed' ? 100 : progressOf(tasks), stages: stagesOf(tasks), cost: p.cost, mode: p.mode, modeReason: p.modeReason, autonomy: p.autonomy ?? (p.auto ? 'autonomous' : 'manual'), limits: p.limits ?? null, repairs: { used: p.repairsUsed ?? 0, max: p.limits?.repairs ?? 0 }, usage: usageOf(p), elapsedMs: p.elapsedMs, error: p.error, updatedAt: p.updatedAt, createdAt: p.createdAt, art: poster ? urlOf(p, poster.file) : null, video: v ? { url: urlOf(p, v.file), sec: v.meta.sec } : null };
 }
 const taskView = (t: TaskDoc) => ({ taskId: t.taskId, agentId: t.agentId, action: t.action, title: t.title, stage: t.stage, status: t.status, gate: t.gate, dependencies: t.dependencies, input: t.input, output: t.output, error: t.error, attempts: t.attempts, maxAttempts: t.maxAttempts, progress: t.progress, note: t.note, startedAt: t.startedAt, finishedAt: t.finishedAt, elapsedMs: t.elapsedMs + (t.status === 'running' && t.startedAt ? Date.now() - t.startedAt.getTime() : 0) });
 

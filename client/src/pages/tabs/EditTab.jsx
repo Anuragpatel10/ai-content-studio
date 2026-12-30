@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Minus, Plus, Redo2, Undo2 } from 'lucide-react';
-import { mmss, two } from '../../api.js';
+import { mmss, src, two } from '../../api.js';
 import { Art, Btn, Text } from '../../ui.jsx';
 import Player from '../../Player.jsx';
 
@@ -31,7 +31,7 @@ export default function EditTab({ d, edit, undo, redo, canUndo, canRedo, locked,
   });
   const trim = () => edit((x) => ({ scenes: x.scenes.map((y, k) => (k === i ? { ...y, durationSec: inside } : y)) }));
   const seek = (e) => { const b = lane.current.getBoundingClientRect(); setAt(Math.round(Math.min(total, Math.max(0, ((e.clientX - b.left) / b.width) * total)))); };
-  const clips = (label, c, skip) => d.scenes.map((x, k) => { const t = label(x, k); return skip?.(x) || !t ? null : <span key={k} className="clip" title={t} style={{ left: pc(starts[k]), width: `max(3px, calc(${pc(x.durationSec)} - 4px))`, '--c': `var(--${c})` }}>{t}</span>; });
+  const clips = (label, c, skip, pic) => d.scenes.map((x, k) => { const t = label(x, k); return skip?.(x) || !t ? null : <span key={k} className="clip" title={t} style={{ left: pc(starts[k]), width: `max(3px, calc(${pc(x.durationSec)} - 4px))`, '--c': `var(--${c})` }}>{pic && src(x.art) && <img src={src(x.art)} alt="" loading="lazy" draggable={false} />}{t}</span>; });
 
   return (
     <>
@@ -48,7 +48,7 @@ export default function EditTab({ d, edit, undo, redo, canUndo, canRedo, locked,
             <div className="lane-view">
               <div className="lane-in" ref={lane} style={{ gridTemplateRows: LANES, width: `${zoom * 100}%`, cursor: 'pointer', touchAction: 'pan-y' }} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); seek(e); }} onPointerMove={(e) => e.buttons && seek(e)}>
                 <div className="lane ruler mono">{Array.from({ length: Math.ceil(total / step) }, (_, k) => <span key={k} style={{ left: pc(k * step) }}>{mmss(k * step)}</span>)}</div>
-                <div className="lane">{clips((x, k) => `${two(k + 1)} ${x.title}`, 'red')}</div>
+                <div className="lane">{clips((x, k) => `${two(k + 1)} ${x.title}`, 'red', null, true)}</div>
                 <div className="lane">{clips((x) => (x.speaker === 'Narrator' ? 'Narrator' : x.voice), 'blue', (x) => !x.narration)}</div>
                 <div className="lane">{d.setup.captions !== 'Off' && clips((x) => x.narration, 'amber')}</div>
                 <span className="head-line" style={{ left: pc(pos) }} />

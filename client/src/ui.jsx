@@ -20,16 +20,19 @@ export function Toasts() {
 export const CrumbContext = createContext(() => {});
 
 /** Page heading; `crumb` also feeds the top bar and the tab title. */
-export function Page({ crumb, eyebrow, title, sub, action, children }) {
+export function Page({ crumb, eyebrow, title, sub, action, art, children }) {
   const setCrumb = useContext(CrumbContext);
   useEffect(() => { setCrumb(crumb); document.title = `${crumb} · Content Studio`; }, [crumb, setCrumb]);
   return (
     <>
       <div className="head">
-        <div>
-          <p className="eyebrow">{eyebrow}</p>
-          <h1>{title}</h1>
-          {sub && <p className="sub">{sub}</p>}
+        <div className={src(art) && 'with-art'}>
+          {src(art) && <Thumb art={art} size={142} />}
+          <div>
+            <p className="eyebrow">{eyebrow}</p>
+            <h1>{title}</h1>
+            {sub && <p className="sub">{sub}</p>}
+          </div>
         </div>
         {action && <div>{action}</div>}
       </div>
@@ -73,6 +76,9 @@ export function Art({ art, h, ratio, dur, onPlay, playLabel = 'Play preview', st
   );
 }
 
+/** A small picture beside a title in a list. */
+export const Thumb = ({ size = 72, ...p }) => <Art {...p} style={{ width: size, aspectRatio: '16/9', flex: 'none' }} />;
+
 export const Tabs = ({ items }) => (
   <nav className="tabs" aria-label="Sections">
     {items.map(([to, label, on]) => (on === undefined
@@ -100,11 +106,12 @@ export const NeedChannel = ({ sub = 'The studio uses it to pick the audience, th
   <Empty title="Add your first channel" sub={sub}><Btn kind="primary" to="/channels">Add a channel</Btn></Empty>
 );
 
-export function Banner({ tone = 'ok', icon: Icon, title, sub, children }) {
+export function Banner({ tone = 'ok', icon: Icon, title, sub, art, label, children }) {
   const I = Icon ?? (tone === 'ok' ? Check : Sparkle);
   return (
     <section className="banner">
       <span className="icon-box" style={{ color: `var(--${tone})` }}><I size={17} /></span>
+      {label && <Thumb art={art} label={label} />}
       <Text title={title} sub={sub} />
       {children && <div className="acts">{children}</div>}
     </section>

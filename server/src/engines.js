@@ -1,6 +1,9 @@
 /** Small text helpers shared by the writer, the voices and the routes. */
 export const VOICES = ['Asha', 'Mohan', 'Neel'];
 
+/** The picture that stands for a video everywhere: the chosen thumbnail, else the first scene that has a picture. */
+export const coverOf = (v) => v.thumbnails?.find((t) => t.art)?.art || v.scenes?.find((s) => s.art)?.art || v.art || '';
+
 export const words = (s = '') => s.trim().split(/\s+/).filter(Boolean).length;
 
 /** Split a pasted script into scenes, one per paragraph (or per line when there are no blank lines). */

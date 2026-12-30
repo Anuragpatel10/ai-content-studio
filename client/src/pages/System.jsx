@@ -18,7 +18,7 @@ function Overview({ s }) {
       <div className="grid close two-up stats" style={{ '--n': 5 }}>{cards.map(([k, v, sub]) => <div className="card stat" style={{ padding: 12 }} key={k}><p className="eyebrow sec">{k}</p><strong style={{ fontSize: 22 }}>{v == null ? '—' : `${v}%`}</strong><Bar v={v ?? 0} c="sky" label={k} /><small style={{ display: 'block', marginTop: 7 }}>{sub}</small></div>)}</div>
       <div className="split">
         <section className="card stack tight"><h2>Running now</h2>
-          {s.job ? <><Art art={s.job.video.art} h={136} /><div className="row"><Text title={s.job.video.title} sub={s.job.hold ? `Paused · ${s.job.hold}` : [s.job.phase, s.job.scene && `scene ${s.job.scene} of ${s.job.scenes}`].filter(Boolean).join(' · ')} /><Badge s="working" /></div><Bar v={s.job.pct} /></> : <p className="muted">No job is running.</p>}
+          {s.job ? <><Art art={s.job.video.art} label={s.job.video.title} h={136} /><div className="row"><Text title={s.job.video.title} sub={s.job.hold ? `Paused · ${s.job.hold}` : [s.job.phase, s.job.scene && `scene ${s.job.scene} of ${s.job.scenes}`].filter(Boolean).join(' · ')} /><Badge s="working" /></div><Bar v={s.job.pct} /></> : <p className="muted">No job is running.</p>}
           <div><Btn kind="link" to="/overnight">Open queue</Btn></div>
         </section>
         <section className="card stack tight"><h2>GPU heat</h2>

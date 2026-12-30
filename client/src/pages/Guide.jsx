@@ -62,7 +62,7 @@ const TOPICS = [
   { tab: 'plan', title: 'Plan', rows: [
     ['Ideas', 'Tell the AI what you want ideas about, or start from a festival, a YouTube search or a viewer’s question.', '/ideas', 'Open Ideas'],
     ['Daily ideas', 'Off until you turn them on, because they use your AI limits every day.', '/ideas', 'Open Ideas'],
-    ['Launch plan', 'A week for one channel, filled with videos you already have. It does not make or publish them.', '/launch-plan', 'Open Launch plan'],
+    ['Launch plan', 'Four weeks for one channel. Choose which video comes out on which day. It does not make or publish them.', '/launch-plan', 'Open Launch plan'],
     ['Overnight', 'Add videos in the evening, and approve or reject them in the morning. Keep the computer on.', '/overnight', 'Open Overnight'],
     ['Series', 'Keep episodes in order. The AI reads the earlier ones, so that names, characters and looks can stay the same.', '/series', 'Open Series'],
   ] },

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Moon } from 'lucide-react';
 import { mmss, useAct, useGet, when } from '../api.js';
-import { Art, Badge, Bar, Btn, Field, Input, Load, Modal, Page, Text, useForm } from '../ui.jsx';
+import { Art, Badge, Bar, Btn, Field, Input, Load, Modal, Page, Text, Thumb, useForm } from '../ui.jsx';
 import Player from '../Player.jsx';
 
 function Hours({ s }) {
@@ -53,10 +53,10 @@ export default function Overnight() {
             <section className="card stack tight">
               <div className="row between"><h2>In the queue</h2><Btn kind="link" onClick={() => setAdd(true)}>Add video</Btn></div>
               <div className="list">{queue.map((j) => (
-                <div key={j._id}><div className="row"><Text title={j.video.title} sub={j.status === 'running' ? (j.hold ? `Paused · ${j.hold}` : `${j.phase} · Scene ${j.scene} of ${j.scenes}`) : j.overnight ? (settings.on ? `Starts after ${settings.from}` : 'Waits until the night queue is on') : 'Starts after current job'} /><Badge s={j.status === 'running' ? 'working' : 'waiting'} /></div>{j.status === 'running' && <div style={{ marginTop: 10 }}><Bar v={j.pct} /></div>}</div>
+                <div key={j._id}><div className="row"><Thumb art={j.video.art} label={j.video.title} /><Text title={j.video.title} sub={j.status === 'running' ? (j.hold ? `Paused · ${j.hold}` : `${j.phase} · Scene ${j.scene} of ${j.scenes}`) : j.overnight ? (settings.on ? `Starts after ${settings.from}` : 'Waits until the night queue is on') : 'Starts after current job'} /><Badge s={j.status === 'running' ? 'working' : 'waiting'} /></div>{j.status === 'running' && <div style={{ marginTop: 10 }}><Bar v={j.pct} /></div>}</div>
               ))}{!queue.length && <p className="muted">The queue is empty.</p>}</div>
               <h2>Decided</h2>
-              {decided.map((v) => <div className="row" key={v._id}><Text title={v.title} sub={`${v.overnight.state === 'approved' ? 'Approved' : 'Rejected'} ${when(v.overnight.at).toLowerCase()}${v.overnight.reason ? ` · ${v.overnight.reason}` : ''}`} />{v.overnight.state === 'approved' && <Badge s={v.status} />}</div>)}
+              {decided.map((v) => <div className="row" key={v._id}><Thumb art={v.art} label={v.title} /><Text title={v.title} sub={`${v.overnight.state === 'approved' ? 'Approved' : 'Rejected'} ${when(v.overnight.at).toLowerCase()}${v.overnight.reason ? ` · ${v.overnight.reason}` : ''}`} />{v.overnight.state === 'approved' && <Badge s={v.status} />}</div>)}
               {!decided.length && <p className="muted">Your decisions appear here.</p>}
             </section>
           </div>

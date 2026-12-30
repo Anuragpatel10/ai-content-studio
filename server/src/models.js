@@ -147,12 +147,14 @@ export const Idea = model('Idea', new Schema({
 
 export const Plan = model('Plan', new Schema({
   channel: { ...ref('Channel'), required: true, unique: true },
-  hours: { type: Number, default: 6, min: 1, max: 80 },
+  /** Publishing days, Monday is 0. */
   shortsDays: { type: [Number], default: [1, 3] },
-  longDay: { type: Number, default: 5, min: 0, max: 6 },
+  longDays: { type: [Number], default: [5] },
   time: { type: String, default: '18:30' },
-  weekStart: String,
-  items: [{ day: Number, label: String, kind: { type: String, enum: ['task', 'short', 'long'] }, video: ref('Video') }],
+  /** Monday of the last week that has its slots, and a counter that notices two changes at once. */
+  through: String,
+  rev: Number,
+  items: [{ date: String, kind: { type: String, enum: ['short', 'long'] }, video: ref('Video') }],
 }, opts));
 
 /** A public video on a linked YouTube channel, as YouTube's own feed reports it. */

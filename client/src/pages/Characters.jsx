@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Play } from 'lucide-react';
 import { api, say, useAct, useGet, videoLink, when } from '../api.js';
-import { Area, Art, Btn, Confirm, Empty, Field, Input, Load, Page, Select, Text, toast, useForm } from '../ui.jsx';
+import { Area, Art, Btn, Confirm, Empty, Field, Input, Load, Page, Select, Text, Thumb, toast, useForm } from '../ui.jsx';
 
 const VOICES = ['Asha · Hindi', 'Mohan · Hindi', 'Neel · Hindi'];
 
@@ -65,12 +65,13 @@ export function Characters() {
     <Page crumb="Characters" eyebrow="Make / Cast and voices" title="Characters" sub="People and animals who return in your stories, with the same look and voice each time." action={<Btn to="/characters/new">New character</Btn>}>
       <div className="stack">
         <Load q={q}>{(list) => (!list.length ? <Empty title="No characters yet" sub="Describe people or animals who return in your stories. The AI uses the look and the voice whenever a script includes them."><Btn kind="primary" to="/characters/new">New character</Btn></Empty> : <div className="grid">{list.map((c) => (
-          <section className="card stack" style={{ gap: 11 }} key={c._id}>
+          <section className="card stack" style={{ gap: 11, alignContent: 'start' }} key={c._id}>
             <Art art={c.art} label={c.name} ratio="337/214" alt={c.name} />
             <div className="row"><Text title={c.name} sub={c.tagline} /><Btn kind="link" to={`/characters/${c._id}`}>Edit</Btn></div>
             {c.look ? <p className="muted sm">{c.look}</p> : <p className="sm">No look yet. Describe it, so that the pictures can match.</p>}
             <div className="row"><Play size={16} color="var(--teal)" style={{ marginRight: 2 }} /><Text title={c.voice} sub="Voice" /><Btn aria-label={`Play ${c.name}’s voice`} disabled={!!loading} onClick={() => hear(c)}>{loading === c._id ? 'Loading…' : 'Play'}</Btn></div>
-            <p className="muted sm">{c.videos.length ? <>In {c.videos.slice(0, 3).map((v, i) => <span key={v._id}>{i > 0 && ', '}<Link className="lnk" to={videoLink(v)}>{v.title}</Link></span>)}{c.videos.length > 3 && ` and ${c.videos.length - 3} more`}</> : 'Not in a video yet.'}</p>
+            {c.videos.slice(0, 3).map((v) => <Link className="mini" key={v._id} to={videoLink(v)}><Thumb art={v.art} label={v.title} size={48} /><span className="trunc">{v.title}</span></Link>)}
+            {c.videos.length !== 0 && c.videos.length <= 3 ? null : <p className="muted sm">{c.videos.length ? `And ${c.videos.length - 3} more` : 'Not in a video yet.'}</p>}
           </section>
         ))}</div>)}</Load>
         <Voices />

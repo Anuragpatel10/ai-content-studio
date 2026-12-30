@@ -60,14 +60,14 @@ export function Producing() {
     const sub = `${v.title} · ${v.channel?.name}`;
     if (!j && v.error?.title) {
       return (
-        <Page crumb="Videos / Producing" eyebrow={EYE} title="The video was not made" sub={sub}>
+        <Page art={v.art} crumb="Videos / Producing" eyebrow={EYE} title="The video was not made" sub={sub}>
           <Banner tone="bad" title={v.error.title} sub={v.error.detail}><Btn to={`/videos/${id}/script`}>Open editor</Btn><Btn kind="primary" disabled={busy} onClick={() => act(`/videos/${id}/produce`, { body: {} })}>Try again</Btn></Banner>
         </Page>
       );
     }
     if (!j) {
       return (
-        <Page crumb="Videos / Producing" eyebrow={EYE} title="Video finished" sub={sub}>
+        <Page art={v.art} crumb="Videos / Producing" eyebrow={EYE} title="Video finished" sub={sub}>
           <div className="stack">
             <Banner title="Ready to check" sub="Watch it to the end, then upload it to YouTube."><Btn to={`/videos/${id}/script`}>Open editor</Btn><Btn kind="primary" to={`/videos/${id}/youtube`}>Upload steps</Btn></Banner>
             <section className="card"><Watch v={v} onStoryboard={() => setOpen(true)} /></section>
@@ -83,7 +83,7 @@ export function Producing() {
     const step = waiting ? -1 : Math.max(0, PHASES.findIndex(([k]) => k === j.phase));
     const shown = v.scenes[Math.max(0, (j.scene || 1) - 1)]?.art || v.scenes.findLast((s) => s.art)?.art;
     return (
-      <Page crumb="Videos / Producing" eyebrow={EYE} title={j.note ? 'Producing changes' : 'Producing video'} sub={sub}>
+      <Page art={v.art} crumb="Videos / Producing" eyebrow={EYE} title={j.note ? 'Producing changes' : 'Producing video'} sub={sub}>
         <div className="stack">
           <Banner tone="work" title={waiting ? 'Your video is in the queue' : j.note ? `The studio is rebuilding: ${j.note.toLowerCase()}` : 'The studio is making your video'} sub="You can leave this page. Keep this computer awake until it finishes.">
             {waiting && <Btn disabled={busy} onClick={() => act(`/videos/${id}/first`, {}, 'Moved to the front')}>Make this first</Btn>}

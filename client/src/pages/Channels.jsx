@@ -45,7 +45,7 @@ export function Channels() {
             <Tabs items={Object.entries(FILTERS).map(([k, [l, f]]) => [k === 'all' ? '/channels' : `/channels?show=${k}`, `${l} · ${all.filter(f).length}`, k === show])} />
             <div className={`six ${show === 'all' && list.length > 3 && list.length % 3 === 2 ? 'tail2' : ''}`}>{list.map((c) => (
               <section className="card stack" style={{ gap: 11 }} key={c._id}>
-                <Art art={c.art} h={148} />
+                <Art art={c.art || c.cover} label={c.name} h={148} />
                 <div className="row"><Text title={c.name} sub={c.handle} /><Linked c={c} /></div>
                 {c.blurb && <p className="muted">{c.blurb}</p>}
                 <p className="eyebrow" style={{ color: 'var(--muted)' }}>{c.videos} in the studio · {c.published} published</p>
@@ -98,7 +98,7 @@ function Detail({ c }) {
         {c.connected && yt?.error && <Banner tone="warn" title="The last YouTube check failed" sub={`${yt.error} The numbers from the check before are still shown.`} />}
         <div className="split collapse" style={{ '--cols': '380px minmax(0, 1fr)' }}>
           <section className="card stack" style={{ gap: 11, alignSelf: 'start' }}>
-            <Art art={c.art} ratio="346/214" />
+            <Art art={c.art} label={c.name} ratio="346/214" />
             <input ref={file} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="Channel picture" onChange={(e) => { picture(e.target.files[0]); e.target.value = ''; }} />
             <div><Btn disabled={sending} onClick={() => file.current.click()}>{c.art ? 'Change picture' : 'Add a picture'}</Btn></div>
             <div className="row"><Text title={c.name} sub={c.handle} /><Linked c={c} /></div>

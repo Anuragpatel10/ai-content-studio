@@ -1,6 +1,7 @@
 import { Character, Job, Settings, Video, settings } from './models.js';
 import { AI_NOTE, VoiceError, isDemo as silentVoices, plan, record } from './voice.js';
 import { WriterError } from './ai.js';
+import { coverOf } from './engines.js';
 import { targetSec, writeScript } from './writer.js';
 import { seriesBrief } from './series.js';
 import { castFor } from './cast.js';
@@ -164,9 +165,9 @@ async function make(job, signal) {
       await Video.updateOne({ _id: video._id }, { $push: log('Pictures drawn', `${count(todo.length, 'scene')} drawn by AI.`) });
     }
     video = await Video.findById(video._id);
-    const first = video.scenes[0].art;
     const used = video.scenes.map((s) => s.art).filter(Boolean);
-    await Video.updateOne({ _id: video._id }, { art: video.art || first, thumbnails: video.thumbnails.some((t) => t.art) ? video.thumbnails : [...new Set(used)].slice(0, 4).map((art) => ({ art, label: `Scene ${used.indexOf(art) + 1}` })) });
+    const thumbnails = video.thumbnails.some((t) => t.art) ? video.thumbnails : [...new Set(used)].slice(0, 4).map((art) => ({ art, label: `Scene ${used.indexOf(art) + 1}` }));
+    await Video.updateOne({ _id: video._id }, { art: coverOf({ ...video.toObject(), thumbnails }), thumbnails });
 
     part = 'video';
     await at('Render');

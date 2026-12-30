@@ -60,7 +60,7 @@ export default function Movie() {
       const p = d.project;
       const waiting = (d.approvals ?? []).filter((a) => a.status === 'pending').length;
       return (
-        <Page crumb={`AI studio / ${label}`} eyebrow="Make / AI studio" title={p.title || 'Untitled'} action={<div className="row wrap"><Controls d={d} p={p} /></div>}>
+        <Page art={p.art} crumb={`AI studio / ${label}`} eyebrow="Make / AI studio" title={p.title || 'Untitled'} action={<div className="row wrap"><Controls d={d} p={p} /></div>}>
           <p className="row wrap movie-meta"><State s={p.status} />{p.mode !== undefined && <span className="sm">{modeName(p.mode)}</span>}{AUTONOMY[p.autonomy] && <span className="sm muted">{AUTONOMY[p.autonomy][0]}</span>}<span className="muted sm mono">{Math.round(p.progress)}% · {span(p.elapsedMs)} · {cost(p.cost)}</span></p>
           {p.error && <div style={{ marginBottom: 17 }}><Banner tone={p.status === 'paused' ? 'warn' : 'bad'} title={p.status === 'paused' ? 'Production paused' : 'Production stopped'} sub={p.error}>{p.status === 'paused' ? tab !== 'overview' && <Btn to={`/movies/${id}/overview`}>See limits</Btn> : tab !== 'tasks' && <Btn to={`/movies/${id}/tasks`}>See failed tasks</Btn>}</Banner></div>}
           <Tabs items={Object.entries(TABS).map(([k, [l]]) => [`/movies/${id}/${k}`, k === 'overview' && waiting ? `${l} (${waiting})` : l, k === tab])} />

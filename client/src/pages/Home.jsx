@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { Check, Clapperboard, Lightbulb, Moon, Plus, SquarePlay } from 'lucide-react';
 import { left, two } from '../api.js';
-import { Badge, Bar, Btn, Load, Text, VideoCard } from '../ui.jsx';
+import { Art, Badge, Bar, Btn, Load, Text, Thumb, VideoCard } from '../ui.jsx';
 import { useSummary } from '../Shell.jsx';
 import { useContext, useEffect } from 'react';
 import { CrumbContext } from '../ui.jsx';
@@ -62,14 +62,15 @@ export default function Home() {
               <div className="stack" style={{ gap: 11 }}>
                 <div className="row between"><h2 className="h2">Recent videos</h2><Btn kind="link" to="/videos">View all</Btn></div>
                 {s.recent.length ? <div className="grid close">{s.recent.map((v) => <VideoCard key={v._id} v={v} ratio="1.83" />)}</div> : <section className="card"><Text title="Your drafts are in the library" sub="Videos show up here once you start making them." /></section>}
-                {s.latest && <Link to={`/videos/${s.latest._id}/preview`} className="card row"><SquarePlay size={17} color="var(--pink)" style={{ marginRight: 2 }} /><Text title="Latest publish" sub={`${s.latest.title} · ${s.latest.channel?.name}`} /><Badge s="published" /></Link>}
+                {s.latest && <Link to={`/videos/${s.latest._id}/preview`} className="card row"><Thumb art={s.latest.art} label={s.latest.title} /><Text title="Latest publish" sub={`${s.latest.title} · ${s.latest.channel?.name}`} /><Badge s="published" /></Link>}
               </div>
               <div className="stack tight">
                 <section className="card">
                   <div className="row between"><h2>Live</h2><Badge s={s.job ? 'working' : 'waiting'}>{s.job ? undefined : 'Idle'}</Badge></div>
                   {s.job ? (
                     <Link to={`/videos/${s.job.video._id}/producing`}>
-                      <p style={{ fontSize: 16, fontWeight: 600, margin: '6px 0 8px' }}>{s.job.video.title}</p>
+                      <div style={{ marginTop: 9 }}><Art art={s.job.video.art} label={s.job.video.title} ratio="16/9" /></div>
+                      <p style={{ fontSize: 16, fontWeight: 600, margin: '9px 0 8px' }}>{s.job.video.title}</p>
                       <p className="muted sm" style={{ marginBottom: 9 }}>{s.job.hold ? `Paused · ${s.job.hold}` : `${s.job.phase} · scene ${s.job.scene} of ${s.job.scenes}`}</p>
                       <Bar v={s.job.pct} />
                       <p className="row between mono" style={{ fontSize: 11, marginTop: 9 }}><span style={{ color: 'var(--link)' }}>{s.job.pct}% complete</span><span className="muted">~{left(s.job.left)} left</span></p>

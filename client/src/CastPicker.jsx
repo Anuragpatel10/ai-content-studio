@@ -1,4 +1,5 @@
 import { useGet } from './api.js';
+import { Art } from './ui.jsx';
 
 /** Tick the regular characters who should be in a video or series. Shows nothing while there are none. */
 export default function CastPicker({ value, onChange, label, hint }) {
@@ -8,8 +9,8 @@ export default function CastPicker({ value, onChange, label, hint }) {
     <div className="field" role="group" aria-label={label}>
       <span>{label}</span>
       <div className="row wrap">{list.map((c) => (
-        <label className="row tick" style={{ gap: 7, marginRight: 8 }} key={c._id}>
-          <input type="checkbox" checked={value.includes(c._id)} onChange={(e) => onChange(e.target.checked ? [...value, c._id] : value.filter((x) => x !== c._id))} />{c.name}
+        <label className="pic" style={{ marginRight: 12, cursor: 'pointer' }} key={c._id}>
+          <input type="checkbox" style={{ width: 17, height: 17, accentColor: 'var(--accent)' }} checked={value.includes(c._id)} onChange={(e) => onChange(e.target.checked ? [...value, c._id] : value.filter((x) => x !== c._id))} /><Art art={c.art} label={c.name} />{c.name}
         </label>
       ))}</div>
       <small>{hint}</small>

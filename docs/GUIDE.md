@@ -38,7 +38,7 @@ The menu on the left:
 | | **Series** | Episodes in order, written to fit the ones before them |
 | | **Characters** | People and animals who return in your stories |
 | Plan | **Ideas** | Topics, festival dates, YouTube searches and research |
-| | **Launch plan** | A weekly schedule for each channel |
+| | **Launch plan** | Which video comes out on which day, four weeks ahead |
 | | **Overnight** | Videos to make while you sleep |
 | Grow | **Channels** | Your channels, their briefs and YouTube links |
 | | **Network** | All channels together, your brand name and pronunciation |
@@ -112,6 +112,7 @@ Every video has six tabs. **Undo** and **Save** work across all of them.
 Good to know:
 
 - **Changes after production need a new video.** If you change a scene, the setup or the voice volume, the app asks you to produce again before publishing. A new title, description or tags do not need that.
+- **The thumbnail stands for the video everywhere in the app.** Choose it under **Video & YouTube**. Until you do, the app shows the first scene that has a picture, or the first letter of the title.
 - **Finished work is reused.** Producing again records only the lines that changed and draws only missing pictures. To replace a picture, make a new one in the **Script** tab.
 - **A new art style affects only new pictures.** Pictures you already have stay as they are.
 - **Scene lengths follow the voice.** A scene that is too short for its line is made longer. On the first production, extra silence is removed.
@@ -217,7 +218,15 @@ The last four can each start a request to the AI for ideas on that subject.
 
 Daily ideas are off until you turn them on, because they use Claude every day.
 
-**Launch plan** makes a week for one channel from your Shorts days, long-video day and publish time. It fills the days with videos you already have. It is only a plan: it does not make or publish anything.
+**Launch plan** shows this week and the next three for one channel. You choose the days for Shorts and for long videos, and it lays out a slot for each.
+
+- **An empty slot** lets you make a new video, choose one you already have, or start from one of your ideas. A new video made from a slot is planned for that day.
+- **Fill empty slots** uses the channel's videos that are not published yet, those nearest to done first.
+- **Move a video** by dragging it to another day, or select it and pick the day.
+- **If a planned day passes** and the video is not published, the page tells you, so that you can pick a new day.
+- **Change days** lays out the empty slots again. Videos keep their day.
+
+It is only a plan: it does not make or publish anything.
 
 **Overnight** makes queued videos between the hours you set (22:30 to 06:00 at first). Add videos in the evening. In the morning, approve or reject each one. A video that is still being made when the hours end is finished first.
 
@@ -402,7 +411,7 @@ Everything is under `/api` and uses JSON. Errors look like `{ "error": "message"
 | `/api/videos` | `routes/videos.js` | Videos, scripts, production, downloads, publishing |
 | `/api/channels` | `routes/channels.js` | Channels and YouTube links |
 | `/api/series`, `/characters`, `/voices`, `/uploads` | `routes/library.js` | Things videos use |
-| `/api/ideas`, `/searches`, `/plans`, `/overnight` | `routes/plan.js` | Planning |
+| `/api/ideas`, `/searches`, `/plans`, `/overnight` | `routes/plan.js`, `planner.js` | Planning |
 | `/api/analytics`, `/patterns` | `routes/grow.js` | Public numbers |
 | `/api/summary`, `/settings`, `/system`, `/ai`, `/speech` | `routes/studio.js` | Status, settings, the choice of AI, backups, speaking one line |
 | `/api/movies` | `movie/src/routes.ts` | AI studio ([details](../movie/CONTRACTS.md)) |
