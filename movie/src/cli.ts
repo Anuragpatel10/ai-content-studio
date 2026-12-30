@@ -8,7 +8,6 @@
  * Limits: --max-usd 0 --max-credits 0 --max-calls 60 --max-minutes 240 --repairs 2. Paid services stay off while the first two are 0.
  */
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { REPO } from './config.ts';
@@ -17,10 +16,6 @@ const env = path.join(REPO, 'server', '.env');
 if (fs.existsSync(env)) process.loadEnvFile(env);
 const { values: v, positionals: [command = 'help', ...rest] } = parseArgs({ allowPositionals: true, options: { title: { type: 'string' }, seconds: { type: 'string', default: '20' }, language: { type: 'string', default: 'Hindi' }, height: { type: 'string', default: '1080' }, fps: { type: 'string', default: '24' }, ask: { type: 'boolean', default: false }, supervised: { type: 'boolean', default: false }, mode: { type: 'string', default: 'animation-3d' }, 'max-usd': { type: 'string' }, 'max-credits': { type: 'string' }, 'max-calls': { type: 'string' }, 'max-minutes': { type: 'string' }, repairs: { type: 'string' } } });
 
-// The studio may already run its database. Two servers cannot share one data folder, so join it instead of starting another.
-const port = Number(process.env.LOCAL_DB_PORT) || 27027;
-const up = await new Promise<boolean>((ok) => { const s = net.connect(port, '127.0.0.1', () => { s.destroy(); ok(true); }); s.on('error', () => ok(false)); });
-if (!process.env.MONGODB_URI && up) process.env.MONGODB_URI = `mongodb://127.0.0.1:${port}/content_studio`;
 const { connect, disconnect } = await import('../../server/src/core/db.js');
 const { Orchestrator } = await import('./orchestrator.ts');
 const { Log, Project, Task } = await import('./db.ts');

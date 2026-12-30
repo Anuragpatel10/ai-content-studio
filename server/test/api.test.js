@@ -47,6 +47,8 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () =>
 });
 `, { mode: 0o755 });
 
+const { execFile, spawnSync } = await import('node:child_process');
+const { promisify } = await import('node:util');
 const { MongoMemoryServer } = await import('mongodb-memory-server-core');
 const { default: mongoose } = await import('mongoose');
 const { createApp } = await import('../src/app.js');
@@ -80,7 +82,7 @@ async function fixture() {
 let db; let server; let base;
 before(async () => {
   db = await MongoMemoryServer.create({ binary: { downloadDir: path.join(ROOT, '.data', 'bin') } });
-  await mongoose.connect(db.getUri('test'));
+  process.env.MONGODB_URI = db.getUri('test'); await mongoose.connect(process.env.MONGODB_URI);
   await fixture();
   server = createApp().listen(0, '127.0.0.1');
   await new Promise((ok) => server.once('listening', ok));
@@ -156,7 +158,6 @@ test('write, make a real MP4, edit, and publish by link', async () => {
   const bytes = Buffer.from(await file.arrayBuffer());
   assert.equal(bytes.length, v.output.bytes); assert.equal(bytes.toString('latin1', 4, 8), 'ftyp');
   const { default: ffmpeg } = await import('ffmpeg-static');
-  const { spawnSync } = await import('node:child_process');
   const info = spawnSync(ffmpeg, ['-i', path.join(process.env.RENDERS_DIR, v.output.file)]).stderr.toString();
   assert.match(info, /h264/); assert.match(info, /aac/);
   const [, m, sec] = info.match(/Duration: 00:(\d+):([\d.]+)/); assert.ok(Math.abs(m * 60 + Number(sec) - v.durationSec) < 0.2, info);
@@ -435,12 +436,23 @@ test('uploads check type and consent; clean-up and backup work', async () => {
   const left = fs.readdirSync(process.env.UPLOADS_DIR);
   assert.ok(left.includes(voice.body.url.split('/').pop())); assert.ok(!left.includes(pic.body.url.split('/').pop()));
   const b = (await call('POST', '/api/system/backup')).body;
-  assert.ok(JSON.parse(fs.readFileSync(path.join(process.env.BACKUPS_DIR, b.file), 'utf8')).data.Video.length > 5);
+  assert.match(b.file, /^studio-.*\.archive\.gz$/); const file = path.join(process.env.BACKUPS_DIR, b.file);
+  // The command in the guide really brings everything back, in another database here.
+  await promisify(execFile)('mongorestore', ['--quiet', `--uri=${db.getUri()}`, '--gzip', `--archive=${file}`, '--nsFrom=test.*', '--nsTo=back.*'], { timeout: 20_000 });
+  const copy = mongoose.connection.useDb('back').collection('videos'); assert.equal(await copy.countDocuments(), await M.Video.countDocuments()); assert.ok(await copy.countDocuments() > 5);
   const st = (await call('GET', '/api/system/storage')).body;
   assert.equal(st.backups[0].file, b.file); assert.ok(st.folders.find((f) => f.name === 'Backups').bytes >= st.backups[0].bytes);
-  assert.equal((await call('GET', `/api/system/backups/${b.file}`)).body.data.Video.length > 5, true);
+  assert.ok(st.folders.find((f) => f.name === 'Database').bytes > 0);
+  assert.deepEqual(Buffer.from(await (await fetch(`${base}/api/system/backups/${b.file}`)).arrayBuffer()), fs.readFileSync(file));
   fs.writeFileSync(path.join(process.env.BACKUPS_DIR, 'other.json'), '{}');
-  for (const bad of ['other.json', 'studio-none.json', '..%2Fother.json', '..%2F..%2Fpackage.json']) assert.equal((await call('GET', `/api/system/backups/${bad}`)).status, 404, bad);
+  for (const bad of ['other.json', 'studio-none.json', 'studio-none.archive.gz', '..%2Fother.json', '..%2F..%2Fpackage.json']) assert.equal((await call('GET', `/api/system/backups/${bad}`)).status, 404, bad);
+});
+
+test('a backup that fails leaves no file behind and does not show the address', async () => {
+  const right = process.env.MONGODB_URI; const before = fs.readdirSync(process.env.BACKUPS_DIR);
+  process.env.MONGODB_URI = 'mongodb://me:secret@/test';
+  try { const x = await call('POST', '/api/system/backup'); assert.equal(x.status, 500); assert.doesNotMatch(JSON.stringify(x.body), /secret/); } finally { process.env.MONGODB_URI = right; }
+  assert.deepEqual(fs.readdirSync(process.env.BACKUPS_DIR), before);
 });
 
 test('bad input returns clear errors', async () => {

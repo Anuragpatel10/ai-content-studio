@@ -132,7 +132,7 @@ function Backups({ s, list }) {
   return (
     <section className="card stack" style={{ gap: 14 }}>
       <div className="row wrap"><Text title="Backups" sub={s.backup.last ? `The last one was made ${when(s.backup.last, true).toLowerCase()}.` : 'No backup yet.'} /><Btn disabled={busy} onClick={() => act('/system/backup', {}, 'Backup finished')}>{busy ? 'Working…' : 'Back up now'}</Btn></div>
-      <p className="note">A backup holds your texts, plans and settings, not pictures, recordings or finished videos. It is on this same computer, so download one now and then and keep it somewhere else. The studio cannot put a backup back by itself yet.</p>
+      <p className="note">A backup holds your texts, plans and settings, not pictures, recordings or finished videos. It is on this same computer, so download one now and then and keep it somewhere else. The guide in docs/GUIDE.md shows how to put one back.</p>
       <form className="row wrap" style={{ alignItems: 'flex-end' }} onSubmit={async (e) => { e.preventDefault(); if (await act('/settings', { method: 'PATCH', body: { backup: { time: v.time } } }, 'Time saved')) reset(); }}>
         <Field label="Every day at" hint="If the studio is closed then, it backs up the next time you open it."><Input type="time" value={v.time} onChange={set('time')} required style={{ maxWidth: 160 }} /></Field>
         {dirty && <Btn kind="primary" type="submit" disabled={busy || !v.time}>Save time</Btn>}

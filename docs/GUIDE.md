@@ -49,7 +49,7 @@ The menu on the left:
 
 ## Start the app
 
-You need Node.js, and [Claude Code](https://claude.com/claude-code) or Codex. Sign in once: run `claude` in a terminal and type `/login`, or run `codex login`.
+You need Node.js, [MongoDB](https://www.mongodb.com/docs/manual/administration/install-community/) running on this computer, and [Claude Code](https://claude.com/claude-code) or Codex. Sign in once: run `claude` in a terminal and type `/login`, or run `codex login`.
 
 ```bash
 npm install
@@ -67,7 +67,6 @@ npm start
 
 Then open <http://localhost:4000>.
 
-- You do not have to install a database. The app downloads and runs its own.
 - The voices (145 MB) download once, the first time they are needed.
 - AI studio also needs a headless Chromium, and Blender for 3D films. See [movie/INSTALLATION.md](../movie/INSTALLATION.md).
 - **System > Engines** shows what is ready for **Videos**. **AI studio > Providers** shows the same for AI studio.
@@ -287,7 +286,7 @@ The choice also applies to AI studio. Where this guide says Claude writes or dra
 
 **Protection** pauses video production when the graphics card reaches 83°C, less than 20 GB of disk is free, or the computer runs on battery. You can change all three. They apply to **Videos** only, not to AI studio. On Windows (WSL) the free space of drive C: counts when it is the smaller one, because the Linux disk is a file on that drive.
 
-**Backups** run every night at 03:00, and the newest 14 are kept. If the app is closed then, the backup is made the next time it runs. They contain the text and settings of **Videos** and AI studio. They do **not** contain pictures, recordings, finished videos or film files, and the app has no restore button. To keep everything, also copy the folders listed under [Data and files](#data-and-files).
+**Backups** run every night at 03:00, and the newest 14 are kept. If the app is closed then, the backup is made the next time it runs. They contain the text and settings of **Videos** and AI studio. They do **not** contain pictures, recordings, finished videos or film files, and the app has no restore button; [Data and files](#data-and-files) shows the command, and the folders to copy as well.
 
 ## When something goes wrong
 
@@ -414,7 +413,7 @@ Daily ideas start only in the exact minute you set. If the app is off then, that
 
 | Where | What | In the nightly backup |
 |---|---|---|
-| `server/.data/db` | The database, unless `MONGODB_URI` is set | Yes, as JSON |
+| MongoDB, database `content_studio` | All texts, plans and settings. MongoDB keeps its files in `/var/lib/mongodb` | Yes |
 | `server/uploads` | Pictures and voice samples | No |
 | `server/.data/audio` | Recorded lines | No |
 | `server/.data/renders` | Finished videos, newest version only | No |
@@ -424,6 +423,12 @@ Daily ideas start only in the exact minute you set. If the app is off then, that
 | `library/` | AI studio characters and places to use again | No |
 
 None of these folders are in git.
+
+To put a backup back, stop the app and run this in the project folder with the name of the backup. It replaces what is in the database now:
+
+```bash
+mongorestore --drop --gzip --archive=server/backups/studio-….archive.gz
+```
 
 Main collections in `server/src/core/models.js`: `Channel`, `Video` (with its scenes inside), `Job`, `Series`, `Character`, `VoiceSample`, `Idea`, `Plan`, `YtVideo`, `ViewCount` and `Settings`. AI studio's collections start with `movie_` and are in `movie/src/db.ts`.
 
@@ -465,7 +470,7 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 
 | Setting | Default | For |
 |---|---|---|
-| `MONGODB_URI` | empty | Your own MongoDB. Required when `NODE_ENV=production` |
+| `MONGODB_URI` | empty | Another MongoDB. Empty means `mongodb://127.0.0.1:27017/content_studio` |
 | `PORT`, `HOST` | `4000`, `127.0.0.1` | Where the server listens |
 | `CLAUDE_MODEL` | `claude-opus-5-6` | Claude's default model |
 | `CLAUDE_BIN`, `CODEX_BIN` | found by itself | Where the commands are |

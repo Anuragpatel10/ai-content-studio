@@ -25,8 +25,8 @@ The studio starts empty and never adds sample data. Add a channel first, then ma
 
 ## Database
 
-Copy `server/.env.example` to `server/.env` and set `MONGODB_URI` to use your own MongoDB or Atlas.
-Leave it empty and the server downloads and runs a local MongoDB, with its data in `server/.data/db`.
+Install [MongoDB](https://www.mongodb.com/docs/manual/administration/install-community/) with its database tools and start it. The app uses the database `content_studio` on `127.0.0.1:27017`.
+To use another MongoDB, copy `server/.env.example` to `server/.env` and set `MONGODB_URI`.
 
 ## Scripts, ideas and pictures
 

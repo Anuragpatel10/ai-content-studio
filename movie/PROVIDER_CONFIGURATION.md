@@ -128,7 +128,7 @@ Effects, ambience and music are made by code. There is no provider for them.
 | `MOVIE_GL`, `MOVIE_RENDER_WORKERS` | `auto`, automatic | See [THREEJS_RENDERING.md](THREEJS_RENDERING.md) |
 | `MOVIE_LOG` | off | `1` prints the production log as JSON lines |
 
-`LOCAL_DB_PORT` (27027) and `MONGODB_URI` are shared with the server. `VOICE_ENGINE=silent` is for tests only.
+`MONGODB_URI` is shared with the server. `VOICE_ENGINE=silent` is for tests only.
 
 ## Adding a provider
 

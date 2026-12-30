@@ -25,7 +25,7 @@ Start with the **Log** tab of the film and the error on the failed task in **Tas
 | "No voices" or a language error | The studio voices speak Hindi and English only. Use `MOVIE_VOICE_PROVIDER=command` for others |
 | "The queue is not reachable" | RabbitMQ is down. Start it (work continues by itself), or empty `RABBITMQ_URL` and restart |
 | An extra worker does nothing | It needs the same `MONGODB_URI`, `RABBITMQ_URL` and project folder as the server |
-| The CLI or server says the database port is in use | Another studio process runs its own MongoDB on 27027. Stop it, or set `MONGODB_URI` |
+| "MongoDB does not answer" | Start it with `sudo systemctl start mongod`, or check `MONGODB_URI` |
 | The disk fills up | `projects/<slug>/renders/frames` holds every frame. Delete it once the film is finished; a redo renders them again |
 
 After a crash or power cut, just start the studio again. Interrupted tasks go back in line within a minute.

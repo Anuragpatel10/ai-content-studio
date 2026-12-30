@@ -8,7 +8,7 @@ Developed on Ubuntu in WSL 2 with Node 26. **Native Windows has not been tested.
 | Blender | 4.5 LTS used here | See [BLENDER_SETUP.md](BLENDER_SETUP.md) |
 | Chromium headless shell | the one Playwright asks for | Draws the frames |
 | ffmpeg | none to install | Comes with the `ffmpeg-static` package |
-| MongoDB | none to install | The server downloads and runs its own when `MONGODB_URI` is empty |
+| MongoDB | a running server | On this computer, port 27017, unless `MONGODB_URI` names another |
 | RabbitMQ | optional | Only for more than one worker process |
 | Claude Code or Codex | optional | Scripts, designs and drawings. Without it, built-in rules are used |
 
@@ -73,6 +73,6 @@ Then set `RABBITMQ_URL=amqp://guest:guest@127.0.0.1:5672` in `server/.env`. Chan
 node movie/src/worker-main.ts render,blender     # these lanes only; no argument takes all lanes
 ```
 
-A worker needs the same `MONGODB_URI`, `RABBITMQ_URL` and project files (`MOVIE_PROJECTS_DIR`) as the server. For a worker on the same computer as the studio's own MongoDB, use `mongodb://127.0.0.1:27027/content_studio`.
+A worker needs the same `MONGODB_URI`, `RABBITMQ_URL` and project files (`MOVIE_PROJECTS_DIR`) as the server. On the same computer that is `mongodb://127.0.0.1:27017/content_studio`.
 
 Lanes: `llm`, `cpu`, `gpu`, `blender`, `render`. Limits count per process, except for the GPU lock.
