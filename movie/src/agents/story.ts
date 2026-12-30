@@ -274,14 +274,14 @@ const checkBoards = (s: Script) => (b: z.infer<typeof Boards>) => {
 export function ruleBoards(s: Script): z.infer<typeof Boards> {
   return {
     scenes: s.scenes.map((sc, n) => {
-      const talks = sc.lines.some((l) => l.speaker !== 'narrator'); const still = { type: 'cut' as const, duration: 0 };
-      const actors = (from: number, to: number, animation: 'walk' | 'look' | 'talk' | 'idle') => sc.cast.map((id, i) => ({ id, from: [from - i * 1.1, 0, i * 0.7] as [number, number, number], to: [to - i * 1.1, 0, i * 0.7] as [number, number, number], animation, ...(animation === 'walk' ? {} : sc.props[0] ? { lookAt: sc.props[0] } : { rotationY: 20 }) }));
+      const talks = sc.lines.some((l) => l.speaker !== 'narrator'); const still = { type: 'cut' as const, duration: 0 }; const end = !talks && n > 0 && n === s.scenes.length - 1;
+      const actors = (from: number, to: number, animation: 'walk' | 'look' | 'talk' | 'cheer') => sc.cast.map((id, i) => ({ id, from: [from - i * 1.1, 0, i * 0.7] as [number, number, number], to: [to - i * 1.1, 0, i * 0.7] as [number, number, number], animation, ...(animation === 'walk' ? {} : sc.props[0] ? { lookAt: sc.props[0] } : { rotationY: 20 }) }));
       const props = (from: number, to: number) => sc.props.map((id, i) => { const p = s.props.find((x) => x.id === id)!; const flies = ['butterfly', 'bird', 'star'].includes(p.kind); return { id, from: [from + i, flies ? 1.3 : 0, 0.5 + i * 0.4] as [number, number, number], to: [flies ? to + i : from + i, flies ? 1.5 : 0, 0.5 + i * 0.4] as [number, number, number], motion: flies ? 'flutter' as const : 'none' as const }; });
       const subject = sc.cast[0] ?? sc.props[0]; const d = sc.duration;
       return { sceneId: sc.id, shots: [
         { type: 'wide', movement: n % 2 ? 'crane' : 'dolly-in', purpose: 'Show the place and who is in it', duration: d * 0.4, subject, actors: actors(-3, -0.8, 'walk'), props: props(1.2, 2), transition: { type: n ? 'dissolve' : 'fade', duration: 0.6 } },
         { type: 'tracking', movement: 'tracking', purpose: 'Move with the character', duration: d * 0.3, subject, actors: actors(-0.8, 0.8, 'walk'), props: props(2, 2.8), transition: still },
-        { type: 'close-up', movement: 'dolly-in', purpose: 'See the reaction', duration: d * 0.3, subject, actors: actors(0.8, 0.8, talks ? 'talk' : 'look'), props: props(2.8, 2.6), transition: still },
+        { type: end ? 'medium' : 'close-up', movement: 'dolly-in', purpose: end ? 'Be glad together' : 'See the reaction', duration: d * 0.3, subject, actors: actors(0.8, 0.8, talks ? 'talk' : end ? 'cheer' : 'look'), props: props(2.8, 2.6), transition: still },
       ] };
     }),
   };
@@ -304,7 +304,9 @@ Stage: metres, Y up, the camera is usually on the +Z side. The flat area is x -6
 A character faces the way it moves; standing still it needs rotationY (degrees, 0 = toward the camera, 90 = screen right) or lookAt (an id). A walking child-sized character covers about one body height per second, a running one two.
 Flying props (butterfly, bird, star) use motion "flutter" or "bob" at a height of 0.8 to 2 metres and may move; others stand at y 0 with motion "none".
 Each character continues in a shot where the last shot of the scene left it. Vary shot sizes, move the camera only for a reason, and give a new shot at least 1.5 seconds. Start the film with a fade; between scenes use dissolve or cut; inside a scene use cut (duration 0).
-Use shot type "over-the-shoulder" with the hero as subject to show what the hero sees.`,
+Movements ("animation"): walk and run only while moving; everything else in one place. Pick the one that shows what the character does or feels: talk, look (looks around), sit, dance, jump, wave (hello, goodbye), point (straight ahead, so set lookAt to the thing), clap, cheer (joy, success), laugh, sad, surprised, sleep (sitting, eyes shut), nod (yes). Use idle only when nothing else fits. Someone who speaks may also wave, point, laugh, nod or be sad. A feeling needs at least 1.5 seconds and a medium shot or closer.
+Shot types: "wide" shows the place, "medium" and "close-up" a character, "tracking" goes along. "two-shot" shows two together, for talking and for friends: the subject and the one it looks at. "low-angle" looks up and makes the subject big, brave or frightening. "high-angle" looks down and makes it small, lost or alone. Use an angle at most once or twice in a scene. Use "over-the-shoulder" with the hero as subject to show what the hero sees.
+Camera movements: zoom-in for a sudden discovery, dolly-in for a feeling that grows, zoom-out or dolly-out to show what is around, crane to reveal, orbit for a special moment, static when the character moves enough.`,
           prompt: `Characters and heights in metres: ${script.cast.map((c) => `${c.id} (${c.species}) ${heights[c.id]}`).join(', ')}\n\nScenes:\n${script.scenes.map((x) => `${x.id} "${x.title}", ${x.duration} seconds, place ${script.places.find((p) => p.id === x.place)!.kind}, cast [${x.cast}], props [${x.props}]: ${x.action} Lines: ${x.lines.map((l) => `${l.speaker}: ${l.text}`).join(' / ') || 'none'}`).join('\n')}\n\nThe shot lengths of a scene must add up to its length. Use 1 shot for each 2 to 4 seconds.${before}${ctx.feedback ? `\nThe creator watched the last version and asked for this: ${ctx.feedback}` : ''}`,
         }), () => ruleBoards(script));
         const boards = { scenes: script.scenes.map((sc) => ({ sceneId: sc.id, shots: settle(value.scenes.find((x) => x.sceneId === sc.id)!.shots, sc.duration, heights) })) };

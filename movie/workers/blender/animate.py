@@ -107,6 +107,24 @@ class Pose:
             self.arm(s, (0.56 + sway, 0.04, -0.83), (0.30 + sway, -0.26, -0.92))
         return self
 
+    def reach(self, s, at, bend=(0.7, 0.35, -0.6)):
+        """Bring the wrist to `at`: a place in the resting model, carried along by the chest. The elbow points towards `bend`. Short arms stop on the way."""
+        r = self.r
+        if not r.arms:
+            return self
+        k = 1 if s == 'L' else -1
+        up, low, hand = (r.head.get(f'{b}_{s}', r.tip[f'lower_arm_{s}']) for b in ('upper_arm', 'lower_arm', 'hand'))
+        a, b = (low - up).length, (hand - low).length
+        d = Vector((at[0] * k, at[1], at[2])) - up
+        L = max(abs(a - b) * 1.02 + 1e-4, min(d.length, (a + b) * 0.98))
+        d.normalize()
+        out = Vector((bend[0] * k, bend[1], bend[2]))
+        out = (out - d * out.dot(d)).normalized()
+        c = max(-1, min(1, (a * a + L * L - b * b) / (2 * a * L)))
+        elbow = d * a * c + out * a * math.sqrt(1 - c * c)
+        self.aim(f'upper_arm_{s}', f'lower_arm_{s}', elbow)
+        return self.aim(f'lower_arm_{s}', f'hand_{s}', d * L - elbow)
+
     def hip(self, s):
         r = self.r
         c = r.head['hips']
@@ -255,21 +273,29 @@ def look(r, t):
     return p.foot('L').foot('R')
 
 
+def seat(r, p, t, lean=-9.0, wiggle=7.0):
+    """Hips on the ground, legs out in front."""
+    if not r.legs:
+        return p
+    low = r.head['upper_leg_L'].z - 0.082 * r.H
+    reach = (r.thigh + r.shin) * 0.93
+    p.shift = Vector((0, 0.06 * r.H, -low + 0.001 * sin(TAU * t * 2) * r.H))
+    p.turn('hips', R(lean, 0.8 * sin(TAU * t), 0))
+    for k in 'LR':
+        wig = wiggle * max(0, sin(TAU * t * 2 + (0 if k == 'L' else 2.4)))
+        sg = 1 if k == 'L' else -1
+        hip = p.hip(k)
+        at = Vector((hip.x + 0.055 * sg * r.H, hip.y - reach, r.stand + 0.02 * r.H)) - r.head[f'foot_{k}']
+        p.foot(k, at, -58 + wig, 0.15)
+    return p
+
+
 def sit(r, t):
     """Sitting on the ground, legs out in front."""
     b, s = sin(TAU * t * 2), sin(TAU * t)
-    p = Pose(r)
+    p = seat(r, Pose(r), t)
     if r.legs:
-        low = r.head['upper_leg_L'].z - 0.082 * r.H
-        reach = (r.thigh + r.shin) * 0.93
-        p.shift = Vector((0, 0.06 * r.H, -low + 0.001 * b * r.H))
         p.spine((-9, 0.8 * s, 0), (6 - 0.8 * b, 0, 0), (4 - 1.0 * b, 0, 1.5 * s), (0, 0, 0), (1 + 0.8 * b, 2.5 * s, 5 * s))
-        for k in 'LR':
-            wig = 7 * max(0, sin(TAU * t * 2 + (0 if k == 'L' else 2.4)))
-            sg = 1 if k == 'L' else -1
-            hip = p.hip(k)
-            at = Vector((hip.x + 0.055 * sg * r.H, hip.y - reach, r.stand + 0.02 * r.H)) - r.head[f'foot_{k}']
-            p.foot(k, at, -58 + wig, 0.15)
     p.ears((3 * sin(TAU * 2 * t - 0.8), 3, 0), (3 * sin(TAU * 2 * t - 1.1) - 8 * bump(0.4, 0.46, t), 3 + 8 * bump(0.4, 0.46, t), 0))
     for k in 'LR':
         p.arm(k, (0.50, -0.30, -0.81), (0.10, -0.62, -0.62))
@@ -293,6 +319,143 @@ def dance(r, t):
     return p
 
 
+# The movements below are held for a whole shot, so they have no beginning and no end: the engine blends into them.
+def wave(r, t):
+    """Greeting with the left arm, twice to and fro in a second."""
+    s, w = sin(TAU * t), sin(TAU * 4 * t)
+    p = Pose(r)
+    p.shift = Vector((-0.010, 0, -0.004)) * r.H
+    p.spine((0, -1.5, 0), (0, -2.0 + 0.6 * w, 0), (-2, -2.0, 2 * s), (0, 1, 0), (-2 + 1.2 * sin(TAU * 2 * t), 7 + 2 * s, 3 * s))
+    p.ears((3 * sin(TAU * 4 * t - 0.8), 4, 0), (3 * sin(TAU * 4 * t - 1.1), 2, 0))
+    p.rest_arms(0.012 * s)
+    p.arm('L', (0.88, -0.16, 0.40 + 0.04 * w), (0.42 + 0.42 * w, -0.16, 0.90))
+    p.turn('tail', R(0, 0, 12 * sin(TAU * 2 * t)))
+    return p.foot('L').foot('R')
+
+
+def point(r, t):
+    """Pointing straight ahead with the left arm."""
+    b, j = sin(TAU * t * 2), bump(0.10, 0.24, t) + bump(0.24, 0.38, t)
+    p = Pose(r)
+    p.shift = Vector((0, -0.012 - 0.006 * j, -0.006)) * r.H
+    p.spine((2, 0, -3), (2 - 0.8 * b, 0, -4), (2 - 0.8 * b + 1.5 * j, 0, -5), (0, 0, 5), (-2 + 0.8 * b, 0, 7))
+    p.ears((-6 + 2 * b, 0, 0), (-6 + 2 * b, 0, 0))
+    p.rest_arms(0.012 * b)
+    p.arm('L', (0.42, -0.95, 0.02 + 0.03 * b), (0.10 - 0.06 * j, -1.0, 0.10 + 0.03 * b))
+    p.turn('tail', R(-6, 0, 5 * b))
+    return p.foot('L').foot('R')
+
+
+def clap(r, t):
+    beat = 0.5 + 0.5 * cos(TAU * 4 * t)  # 1 = hands together
+    s = sin(TAU * t)
+    p = Pose(r)
+    p.shift = Vector((0.008 * s, 0, -0.010 - 0.008 * beat)) * r.H
+    p.spine((1, 1.5 * s, 0), (1, -1 * s, 0), (2 * beat, 0, 2 * s), (0, 0, 0), (3 * beat - 2, 4 * s, 3 * s))
+    p.ears((5 * sin(TAU * 4 * t - 0.8), 4, 0), (5 * sin(TAU * 4 * t - 1.1), 4, 0))
+    if r.arms:
+        sh, wrist = r.head['upper_arm_L'], r.head.get('hand_L', r.tip['lower_arm_L'])
+        arm = (r.head['lower_arm_L'] - sh).length + (wrist - r.head['lower_arm_L']).length
+        x = 0.05 * r.H + (1 - beat) * 0.55 * arm
+        for k in 'LR':
+            p.reach(k, (x, sh.y - math.sqrt(max((0.35 * arm) ** 2, (0.94 * arm) ** 2 - (sh.x - x) ** 2)), sh.z - 0.10 * arm))
+    p.turn('tail', R(0, 0, 14 * sin(TAU * 2 * t)))
+    return p.foot('L').foot('R')
+
+
+def cheer(r, t):
+    """Small hops on both feet, arms up."""
+    H = r.H
+    k = (t * 2) % 1  # two hops
+    air = min(1, max(0, (k - 0.30) / 0.52))
+    up = 4 * air * (1 - air)
+    crouch = bump(-0.18, 0.30, k) + bump(0.82, 1.30, k)
+    s = sin(TAU * t)
+    p = Pose(r)
+    p.shift = Vector((0, 0, (0.085 * up - 0.040 * crouch) * H))
+    p.spine((6 * crouch - 2, 2.5 * s, 0), (3 * crouch - 2 * up, 0, 0), (-4 * up, 0, 3 * s), (0, 0, 0), (-5 - 3 * up + 3 * crouch, 4 * s, 0))
+    v = (1 - 2 * air) * (1 if 0 < air < 1 else 0)
+    p.ears((16 * v * up ** 0.5 + 4 * crouch, 5, 0), (14 * v * up ** 0.5 + 4 * crouch, 5, 0))
+    for a, o in (('L', 0.0), ('R', 0.35)):
+        w = sin(TAU * 2 * t + o)
+        p.arm(a, (0.86, -0.10, 0.46 + 0.14 * up), (0.52 + 0.10 * w, -0.16, 0.88))
+        p.foot(a, (0, 0.012 * up * H, 0.085 * up * H + 0.012 * up * H), 22 * up, 0.2 * up)
+    p.turn('tail', R(-10 * v, 0, 10 * s))
+    return p
+
+
+def laugh(r, t):
+    """Shaking with laughter, hands at the belly."""
+    ha = sin(TAU * 9 * t) * (0.55 + 0.45 * cos(TAU * t))  # it swells and fades
+    s = sin(TAU * t)
+    p = Pose(r)
+    p.shift = Vector((0.004 * s, 0.008, -0.012 + 0.006 * ha)) * r.H
+    p.spine((-3, 0, 0), (-4 + 1.5 * ha, 1.5 * s, 0), (-4 + 2.0 * ha, 0, 0), (0, 0, 0), (-10 + 2.6 * ha - 4 * cos(TAU * t), 4 * s, 3 * s))
+    p.ears((-6 + 4 * sin(TAU * 9 * t - 0.8), 5, 0), (-6 + 4 * sin(TAU * 9 * t - 1.1), 5, 0))
+    for k in 'LR':
+        p.arm(k, (0.80, -0.06 - 0.03 * ha, -0.60), (-0.62, -0.74, -0.24 + 0.06 * ha))
+    p.turn('tail', R(0, 0, 8 * sin(TAU * 3 * t)))
+    return p.foot('L').foot('R')
+
+
+def sad(r, t):
+    """Head and shoulders hanging, now and then a sob."""
+    b = sin(TAU * t * 2)
+    sob = bump(0.30, 0.38, t) + 0.8 * bump(0.40, 0.48, t)
+    no = sin(TAU * t)
+    p = Pose(r)
+    p.shift = Vector((0, 0.004, -0.014 - 0.002 * b)) * r.H
+    p.spine((3, 0, 0), (7 - 0.8 * b, 0, 0), (9 - 1.0 * b - 2.5 * sob, 0, 0), (6, 0, 0), (17 + 0.8 * b - 3 * sob, 2 * no, 5 * no))
+    p.ears((16 + 2 * b, 22, 0), (16 + 2 * b, 22, 0))
+    for k in 'LR':
+        p.arm(k, (0.40, -0.12, -0.92), (0.10, -0.24 - 0.02 * sob, -0.97))
+    p.turn('tail', R(14, 0, 2 * b))
+    return p.foot('L').foot('R')
+
+
+def surprised(r, t):
+    """Leaning back, arms thrown open, trembling a little."""
+    b, q = sin(TAU * t), sin(TAU * 8 * t)
+    p = Pose(r)
+    p.shift = Vector((0, 0.014, 0.006 + 0.002 * b)) * r.H
+    p.spine((-4, 0, 0), (-5 + 0.5 * q, 0, 0), (-5 - 1.0 * b, 0, 0), (4, 0, 0), (2 + 0.6 * q, 2.5 * b, 0))
+    p.ears((-10 + 1.5 * q, -3, 0), (-10 + 1.5 * q, -3, 0))
+    for k, o in (('L', 0.0), ('R', 1.1)):
+        w = sin(TAU * 8 * t + o)
+        p.arm(k, (0.88, -0.30, 0.02 + 0.03 * b), (0.42 + 0.03 * w, -0.42, 0.80))
+    p.turn('tail', R(-22, 0, 1.5 * q))
+    lift = 0.006 * r.H
+    return p.foot('L', (0, 0, lift), 7).foot('R', (0, 0, lift), 7)
+
+
+def sleep(r, t):
+    """Sitting asleep: one slow breath per loop, the head sunk to one side."""
+    b = sin(TAU * t)
+    p = seat(r, Pose(r), 0, 2.0, 0.0)
+    if r.legs:
+        p.spine((2, 0, 0), (8 - 1.6 * b, 1.5, 0), (8 - 2.0 * b, 2.0, 0), (5, 3, 0), (15 + 2.2 * b, 9 + 0.8 * b, 0))
+    else:
+        p.spine((2, 0, 0), (5 - 1.6 * b, 1, 0), (6 - 2.0 * b, 1, 0), (5, 3, 0), (15 + 2.2 * b, 9, 0))
+    p.ears((12 + 1.5 * b, 14, 0), (12 + 1.5 * b, 8, 0))
+    for k in 'LR':
+        p.arm(k, (0.46, -0.34, -0.82), (0.04, -0.60, -0.70))
+    p.turn('tail', R(6, 0, 1.0 * b))
+    return p
+
+
+def nod(r, t):
+    """Yes: three nods, then a moment of rest."""
+    n = bump(0.04, 0.26, t) + bump(0.26, 0.48, t) + 0.7 * bump(0.48, 0.70, t)
+    b = sin(TAU * t)
+    p = Pose(r)
+    p.shift = Vector((0, 0, -0.004 - 0.004 * n)) * r.H
+    p.spine((0, 0, 0), (1.0 * n, 0, 0), (2.0 * n - 0.6 * b, 0, 0), (3 * n, 0, 0), (15 * n - 2, 2 * b, 0))
+    p.ears((-7 * n, 2, 0), (-7 * n, 2, 0))
+    p.rest_arms(0.012 * b)
+    p.turn('tail', R(0, 0, 6 * b))
+    return p.foot('L').foot('R')
+
+
 def step_time(kind):
     """Seconds per cycle that keep the legs within reach."""
     def f(r):
@@ -303,7 +466,8 @@ def step_time(kind):
     return f
 
 
-CLIPS = {'idle': (4.0, idle), 'walk': (step_time('walk'), gait('walk')), 'run': (step_time('run'), gait('run')), 'jump': (1.25, jump), 'talk': (3.0, talk), 'look': (4.0, look), 'sit': (4.0, sit), 'dance': (2.0, dance)}
+CLIPS = {'idle': (4.0, idle), 'walk': (step_time('walk'), gait('walk')), 'run': (step_time('run'), gait('run')), 'jump': (1.25, jump), 'talk': (3.0, talk), 'look': (4.0, look), 'sit': (4.0, sit), 'dance': (2.0, dance),
+         'wave': (2.0, wave), 'point': (3.0, point), 'clap': (1.6, clap), 'cheer': (1.4, cheer), 'laugh': (2.4, laugh), 'sad': (4.0, sad), 'surprised': (2.0, surprised), 'sleep': (4.0, sleep), 'nod': (2.0, nod)}
 
 
 def bake(rig, name):

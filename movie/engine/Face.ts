@@ -24,6 +24,21 @@ export function mouthAt(lines: Speech[], t: number): MouthPose {
   }
   return sum;
 }
+/** Faces that belong to a movement: the mouth, and how far the eyes are shut. Other movements leave the face alone. */
+const FEEL: Record<string, { mouth?: MouthPose; shake?: number; shut?: number }> = {
+  laugh: { mouth: { open: 0.62, wide: 1.1, teeth: 0.8, tongue: 0.6 }, shake: 0.18, shut: 0.35 }, cheer: { mouth: { open: 0.7, wide: 1.05, teeth: 0.7, tongue: 0.6 } },
+  surprised: { mouth: { open: 0.6, wide: 0.6, teeth: 0, tongue: 0.2 } }, sad: { shut: 0.3 }, sleep: { shut: 1 },
+};
+/** Adds the faces of the movements in play to what the mouth and the eyes do already. A mouth that speaks, or is about to, keeps to its words. */
+export function feel(layers: { clip: string; weight: number }[], lines: Speech[], t: number, mouth: MouthPose, blink: number): { mouth: MouthPose; blink: number; asleep: boolean } {
+  const on = layers.filter((l) => FEEL[l.clip] && l.weight > 0); if (!on.length) return { mouth, blink, asleep: false };
+  const away = Math.min(1, ...lines.map((l) => Math.max(0, l.at - t, t - l.at - l.sec) / 0.2)); const m = { ...mouth }; let shut = 0;
+  for (const { clip, weight } of on) {
+    const f = FEEL[clip]; shut += weight * (f.shut ?? 0); if (!f.mouth) continue;
+    for (const k of ['open', 'wide', 'teeth', 'tongue'] as const) m[k] += (f.mouth[k] + (k === 'open' ? (f.shake ?? 0) * Math.sin(t * 23) : 0) - mouth[k]) * weight * away;
+  }
+  return { mouth: m, blink: Math.max(blink, Math.min(1, shut)), asleep: shut > 0.98 };
+}
 const chance = (a: number, b: number) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
 /** 0 = eyes open, 1 = shut. Everybody blinks in a rhythm of their own, about every four seconds. */
 export function blinkAt(who: number, t: number): number {
@@ -35,6 +50,7 @@ export function blinkAt(who: number, t: number): number {
   return 0;
 }
 
+const SHUT_ROW = 7; // a sleeping head hangs, so the line is a little above the edge of the lid
 const COLS = 25; const ROWS = 13; const GRID = 41;
 const DARK = new THREE.Color(0.055, 0.008, 0.012); const TONGUE = new THREE.Color(0.5, 0.075, 0.085); const TEETH = new THREE.Color(0.86, 0.84, 0.78); const LIP = new THREE.Color(0.03, 0.008, 0.01);
 const step = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -57,7 +73,7 @@ function sheet(cols: number, rows: number) {
 export class Face {
   private group = new THREE.Group();
   private mouth: { mesh: THREE.Mesh; at: THREE.Vector3; w: number; /** How far it opens. */ gape: number; corner: number; human: boolean; depth: (x: number, y: number) => number } | null = null;
-  private lids: { mesh: THREE.Mesh; at: THREE.Vector3; r: number; high: number; turn: THREE.Matrix4 }[] = [];
+  private lids: { mesh: THREE.Mesh; at: THREE.Vector3; r: number; high: number; turn: THREE.Matrix4; skin: THREE.Color; lash: THREE.Color }[] = [];
   private jaw: THREE.Object3D | null = null;
   private jawRest = new THREE.Quaternion();
   private jawTurn = new THREE.Quaternion();
@@ -94,7 +110,7 @@ export class Face {
       const g = sheet(17, 11); const skinColor = colorNear(skins, new THREE.Vector3(at.x, at.y + high, at.z + high * 0.35)); const lash = skinColor.clone().multiplyScalar(0.22);
       for (let n = 0; n < 17 * 11; n++) { const c = n >= 17 * 10 ? lash : skinColor; g.attributes.color.setXYZ(n, c.r, c.g, c.b); }
       const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }));
-      this.lids.push({ mesh, at, r: high / 1.16, high, turn: new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z) }); this.add(mesh);
+      this.lids.push({ mesh, at, r: high / 1.16, high, turn: new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z), skin: skinColor, lash }); this.add(mesh);
     }
     const jaw = skin.skeleton.bones.findIndex((b) => b.name === 'jaw');
     if (jaw >= 0 && m.jaw && m.jaw_tip) {
@@ -106,11 +122,11 @@ export class Face {
   }
   private add(mesh: THREE.Mesh) { mesh.visible = false; mesh.frustumCulled = false; mesh.receiveShadow = true; this.group.add(mesh); }
 
-  /** Call after the clips have posed the skeleton. */
-  update(pose: MouthPose, blink: number) {
+  /** Call after the clips have posed the skeleton. `asleep` draws the line of a closed eye on the lid. */
+  update(pose: MouthPose, blink: number, asleep = false) {
     if (this.mouth) { this.mouth.mesh.visible = pose.open > 0.04; if (this.mouth.mesh.visible) this.shapeMouth(pose); }
     if (this.jaw) this.jaw.quaternion.copy(this.jawRest).multiply(this.jawTurn.setFromAxisAngle(this.jawAxis, pose.open * 0.5));
-    for (const l of this.lids) { l.mesh.visible = blink > 0.02; if (l.mesh.visible) this.shapeLid(l, blink); }
+    for (const l of this.lids) { l.mesh.visible = blink > 0.02; if (l.mesh.visible) this.shapeLid(l, blink, asleep); }
   }
 
   private shapeMouth(p: MouthPose) {
@@ -136,7 +152,9 @@ export class Face {
     pos.needsUpdate = true; col.needsUpdate = true; mesh.geometry.computeVertexNormals();
   }
 
-  private shapeLid({ mesh, at, r, high, turn }: Face['lids'][number], blink: number) {
+  private shapeLid({ mesh, at, r, high, turn, skin, lash }: Face['lids'][number], blink: number, asleep: boolean) {
+    const col = mesh.geometry.attributes.color as THREE.BufferAttribute; const c = asleep ? lash : skin;
+    if (Math.abs(col.getX(SHUT_ROW * 17) - c.r) > 1e-4) { for (let k = 0; k < 17; k++) col.setXYZ(SHUT_ROW * 17 + k, c.r, c.g, c.b); col.needsUpdate = true; }
     const pos = mesh.geometry.attributes.position as THREE.BufferAttribute; const p = new THREE.Vector3(); const from = 2.1; const to = 0.9 - blink * 1.95; const over = 1.24; // clear of the painted highlights
     for (let j = 0; j < 11; j++) for (let k = 0; k < 17; k++) {
       const el = from + ((to - from) * j) / 10; const az = (Math.PI * k) / 16;

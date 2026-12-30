@@ -48,7 +48,7 @@ The roadmap asks for these, and the code has them: a task graph in MongoDB with 
 | P2-4 | Consistency score for characters in pictures and clips. *In Videos with a button; in films opt-in, with repair. The chosen AI judges, code makes the score. Left: a run with real AI video clips (needs a video model)* | ✅ | P1-2 |
 | P2-5 | Colour grading: one colour mood for a whole film (Edit tab, on export) or video (Setup tab). *Left: evening out scenes that differ from each other, own colour tables* | ✅ | – |
 | P2-6 | Asset search, tags, duplicates and "used in": the page **Files**. *Left: choosing a file from there for a scene, finding pictures that only look alike* | ✅ | P1-2 |
-| P2-7 | More movements and camera choices | 🔨 | – |
+| P2-7 | More movements and camera choices: nine movements (wave, point, clap, cheer, laugh, sad, surprised, sleep, nod), three shots (two-shot, low and high angle), zoom. *Left: characters in the library keep their eight old movements; the dog's arms do not move (skeleton fault); no picking up of things* | ✅ | – |
 
 ## Phase 4: learning
 

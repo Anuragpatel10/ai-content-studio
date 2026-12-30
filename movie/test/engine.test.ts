@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { TimelineManager } from '../engine/TimelineManager.ts';
 import { CameraManager } from '../engine/CameraManager.ts';
 import { CharacterManager } from '../engine/CharacterManager.ts';
-import { blinkAt, Face, mouthAt, MOUTHS } from '../engine/Face.ts';
+import { blinkAt, Face, feel, mouthAt, MOUTHS } from '../engine/Face.ts';
 import { SHAPES } from '../../server/src/engines/speech/sounds.js';
 import { LOOKS } from '../engine/LightingManager.ts';
 import type { Asset } from '../engine/AssetLoader.ts';
@@ -61,6 +61,8 @@ test('lenses are in millimetres, orbits keep their distance and tracking follows
   const track = shot({ shotId: 't', start: 0, end: 1, movement: 'tracking', camera: { position: [0, 1, 4], target: [0, 1, 0], toPosition: [0, 1, 4], toTarget: [0, 1, 0], focalLength: 35, follow: 'hero' } });
   cams.update(track, 0.5, new THREE.Vector3(3, 0, -1));
   assert.deepEqual(cams.camera.position.toArray(), [3, 1, 3]);
+  const zoom = shot({ shotId: 'z', start: 0, end: 1, movement: 'zoom-in', camera: { position: [0, 1, 4], target: [0, 1, 0], toPosition: [0, 1, 4], toTarget: [0, 1, 0], focalLength: 40, toFocalLength: 60 } });
+  cams.update(zoom, 0.5, null); near(cams.camera.fov, cams.fov(50)); assert.deepEqual(cams.camera.position.toArray(), [0, 1, 4]);
 });
 
 test('characters walk at a steady pace, face where they go and take steps by distance', () => {
@@ -95,6 +97,12 @@ test('mouths follow the line, close between lines and give the same answer in an
   const times = Array.from({ length: 120 }, (_, i) => i / 48); const read = () => times.map((t) => mouthAt(lines, t).open); const a = read(); assert.deepEqual([...times].reverse().map((t) => mouthAt(lines, t).open).reverse(), a);
   assert.ok(a.every((x, i) => !i || Math.abs(x - a[i - 1]) < 0.45), 'it moves instead of jumping');
   const b = Array.from({ length: 24 * 60 }, (_, i) => blinkAt(0.3, i / 24)); const shut = b.filter((x, i) => x > 0 && !b[i - 1]).length; assert.ok(shut >= 12 && shut <= 20, `${shut} blinks in a minute`); assert.equal(Math.max(...b), 1);
+});
+
+test('some movements have a face of their own, and a speaking mouth keeps to its words', () => {
+  const quiet = mouthAt([], 5); const lines = [{ id: 'hero', at: 1, sec: 1, mouth: [[0, 'closed']] }] as NonNullable<SceneConfig['speech']>; const on = (clip: string, weight = 1) => [{ clip, weight }];
+  assert.equal(feel(on('walk'), [], 5, quiet, 0.4).mouth, quiet, 'older movements change nothing'); assert.deepEqual(feel(on('sleep'), [], 5, quiet, 0), { mouth: quiet, blink: 1, asleep: true }); assert.equal(feel(on('idle'), [], 5, quiet, 1).asleep, false, 'a blink is not sleep');
+  assert.ok(feel(on('surprised'), lines, 5, quiet, 0).mouth.open > 0.55); near(feel(on('surprised'), lines, 1.5, mouthAt(lines, 1.5), 0).mouth.open, 0); near(feel(on('surprised', 0.5), [], 5, quiet, 0).mouth.open, 0.3);
 });
 
 test('a face is drawn on the head where the maker says it is, and a model without marks is left alone', () => {

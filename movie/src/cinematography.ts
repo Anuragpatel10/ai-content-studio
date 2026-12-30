@@ -1,4 +1,5 @@
 /** Turns "close-up of the rabbit, dolly in" into camera positions. Pure geometry, so framing is the same every time and never random. */
+import { lowered } from './clips.ts';
 import { ActorCue, MOVES, PropCue, SHOT_TYPES, TRANSITIONS, LIGHTS } from './contracts.ts';
 import type { Camera, Shot, Vec3 } from './contracts.ts';
 import { z } from 'zod';
@@ -24,7 +25,9 @@ const heading = (deg: number): Vec3 => [Math.sin((deg * Math.PI) / 180), 0, Math
 const distance = (height: number, mm: number) => (height * mm * ASPECT) / FILM;
 
 /** Lens, how much of the subject fills the frame (in body heights) and where to aim (share of the height). */
-const FRAME = { wide: [28, 2.6, 0.75], medium: [45, 1.55, 0.6], 'close-up': [70, 0.8, 0.76], 'extreme-close-up': [90, 0.42, 0.8], 'over-the-shoulder': [40, 1.7, 0.75], tracking: [38, 1.9, 0.6] } as const;
+const FRAME = { wide: [28, 2.6, 0.75], medium: [45, 1.55, 0.6], 'close-up': [70, 0.8, 0.76], 'extreme-close-up': [90, 0.42, 0.8], 'over-the-shoulder': [40, 1.7, 0.75], tracking: [38, 1.9, 0.6], 'two-shot': [40, 1.35, 0.55], 'low-angle': [20, 1.6, 0.78], 'high-angle': [35, 2, 0.45] } as const;
+/** How far the camera is above what it looks at, per metre of distance. */
+const RISE: Partial<Record<Board['type'], number>> = { wide: 0.16, 'low-angle': -0.28, 'high-angle': 0.75 };
 
 /** Middle of the face as a share of the full height. Long ears count as height, so a rabbit's face is much lower than a bear's. */
 export const faceAt = (species?: string) => (species === 'rabbit' ? 0.52 : 0.7);
@@ -43,15 +46,20 @@ export function planCamera(shot: Board, heights: Record<string, number>, index: 
   const at = (id: string) => { const c = cues.find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; };
   const actor = shot.actors.find((a) => a.id === cue.id);
   const h = heights[cue.id] ?? 1; const travel = flat(cue.from, cue.to);
-  const [mm, share, usual] = FRAME[shot.type];
+  // The other one in a shot of two: whoever the subject looks at, else the nearest character, else the nearest thing.
+  const gap = (c: { from: Vec3; to: Vec3 }) => flat(mix(c.from, c.to, 0.5), mix(cue.from, cue.to, 0.5)); const near = <T extends { id: string; from: Vec3; to: Vec3 }>(l: T[]) => l.filter((c) => c.id !== cue.id).sort((a, b) => gap(a) - gap(b))[0];
+  const other = shot.type !== 'two-shot' ? undefined : cues.find((c) => c.id !== cue.id && c.id === actor?.lookAt) ?? near(shot.actors) ?? near(shot.props);
+  const type = shot.type === 'two-shot' && !other ? 'medium' as const : shot.type;
+  const [mm, share, usual] = FRAME[type]; const down = lowered(actor?.animation, faces[cue.id]);
   const lower = 0.7 - (faces[cue.id] ?? 0.7); // close shots are about the face: follow it down, and leave room below it for a subtitle
-  const aim = shot.type === 'close-up' ? usual - lower * 0.9 : shot.type === 'extreme-close-up' ? usual - lower * 1.45 : usual;
-  const follows = shot.type === 'tracking' || shot.movement === 'tracking' || (travel > 0.8 && shot.type !== 'wide');
+  const aim = (type === 'close-up' ? usual - lower * 0.9 : type === 'extreme-close-up' ? usual - lower * 1.45 : usual) - down;
+  const beside = !!other && flat(sub(cue.to, cue.from), sub(other.to, other.from)) < 0.3; // both go the same way
+  const follows = other ? beside && travel > 0.05 : type === 'tracking' || shot.movement === 'tracking' || (travel > 0.8 && type !== 'wide');
   // Alternate the angle a little between shots, but stay on one side of the action, so left stays left on screen.
   const lean = [22, -18, 30, -26][index % 4];
   const side: Vec3 = turn([0, 0, 1], lean);
   let view = side;
-  if (actor && ['close-up', 'extreme-close-up', 'medium'].includes(shot.type) && travel < 0.8) {
+  if (actor && ['close-up', 'extreme-close-up', 'medium', 'low-angle', 'high-angle'].includes(type) && travel < 0.8) {
     view = turn(heading(facing(actor, at)), lean); // see the face
   } else if (follows && travel > 0.05) {
     const go = heading(facing({ ...cue, animation: 'walk' } as ActorCue, at));
@@ -61,12 +69,24 @@ export function planCamera(shot: Board, heights: Record<string, number>, index: 
   let height = share * h; let aimAt: Vec3 = [0, aim * h, 0];
   if (!actor) { height = Math.max(height * 1.6, 0.8); aimAt = [0, 0, 0]; } // a small flying thing needs air around it
   let target = add(mix(cue.from, cue.to, 0.5), aimAt);
-  if (shot.type === 'wide') { // keep the whole path and everyone in it
+  if (other) { // stand beside the line between the two, on the side that sees their faces
+    const at2 = (c: { from: Vec3; to: Vec3 }) => (follows ? [mix(c.from, c.to, 0.5)] : [c.from, c.to]); const ends = [...at2(cue), ...at2(other)];
+    const line = sub(mix(other.from, other.to, 0.5), mix(cue.from, cue.to, 0.5)); const n = Math.hypot(line[0], line[2]);
+    if (n > 0.05) {
+      const v = turn([line[0] / n, 0, line[2] / n], 90); const seen = shot.actors.filter((a) => a === actor || a.id === other.id).reduce((a, c) => { const f = heading(facing(c, at)); return a + f[0] * v[0] + f[2] * v[2]; }, 0);
+      view = turn(v, (Math.abs(seen) > 0.3 ? seen : v[2]) < 0 ? 180 : 0); view = turn(view, lean * 0.4);
+    }
+    const tall = Math.max(...[cue, other].map((c) => { const isActor = shot.actors.some((a) => a === c); return Math.max(c.from[1], c.to[1]) + (heights[c.id] ?? 1) * (isActor ? 1 : 0.5); }));
+    const side2 = turn(view, 90); const along = ends.map((p) => p[0] * side2[0] + p[2] * side2[2]);
+    height = Math.max(share * tall, (Math.max(...along) - Math.min(...along) + 1.1 * tall) / ASPECT);
+    const [xs, zs] = [ends.map((p) => p[0]), ends.map((p) => p[2])]; target = [(Math.max(...xs) + Math.min(...xs)) / 2, usual * tall, (Math.max(...zs) + Math.min(...zs)) / 2];
+  }
+  if (type === 'wide') { // keep the whole path and everyone in it
     const all = cues.flatMap((c) => [c.from, c.to]); const xs = all.map((p) => p[0]); const zs = all.map((p) => p[2]);
     height = Math.max(height, 2.1, (Math.max(...xs) - Math.min(...xs) + 2.2 * h) / ASPECT);
     target = [(Math.max(...xs) + Math.min(...xs)) / 2, Math.max(aim * h, height * 0.32), (Math.max(...zs) + Math.min(...zs)) / 2];
   }
-  let d = distance(height, mm); let rise = shot.type === 'wide' ? 0.16 : 0.05;
+  let rise = RISE[type] ?? 0.05; let d = distance(height, mm); if (type === 'high-angle') d /= Math.hypot(1, rise);
   const over = shot.type === 'over-the-shoulder' ? shot.actors.find((a) => a.id !== shot.subject) ?? null : null;
   if (shot.type === 'over-the-shoulder' && actor && !over) { // over the subject's own shoulder: see what it sees
     view = turn(heading(facing(actor, at) + 180), 24); rise = 0.24; const see = heading(facing(actor, at)); target = add(target, [see[0] * h * 1.5, -0.15 * h, see[2] * h * 1.5]); d *= 0.95;
@@ -76,27 +96,30 @@ export function planCamera(shot: Board, heights: Record<string, number>, index: 
   }
   const place = (dist: number, v = view, up = rise): Vec3 => { const p = add(target, [v[0] * dist, up * dist, v[2] * dist]); return [p[0], Math.max(0.22, p[1]), p[2]]; };
   let position = place(d); let toPosition = position; let toTarget = target;
-  const across = turn(view, 90);
+  const across = turn(view, 90); const zoom = ['medium', 'tracking', 'low-angle', 'high-angle', 'over-the-shoulder'].includes(type) ? 1.3 : 1.13; let lens: [number, number] = [mm, mm];
   switch (shot.movement) {
     case 'dolly-in': position = place(d * 1.16); toPosition = place(d * 0.88); break;
     case 'dolly-out': position = place(d * 0.88); toPosition = place(d * 1.2); break;
-    case 'pan': { const w = height * 0.28; const a = target; target = add(a, [-across[0] * w, 0, -across[2] * w]); toTarget = add(a, [across[0] * w, 0, across[2] * w]); break; }
+    case 'pan': { const w = height * (other ? 0.12 : 0.28); const a = target; target = add(a, [-across[0] * w, 0, -across[2] * w]); toTarget = add(a, [across[0] * w, 0, across[2] * w]); break; }
     case 'tilt': target = add(target, [0, height * 0.2, 0]); toTarget = add(target, [0, -height * 0.24, 0]); break;
     case 'orbit': position = place(d, turn(view, -16)); toPosition = place(d, turn(view, 16)); break;
     case 'crane': position = place(d, view, rise + 0.02); toPosition = place(d * 1.12, view, rise + 0.34); break;
+    case 'zoom-in': lens = [mm * 0.9, mm * zoom]; break; // the camera stands still, the lens gets longer
+    case 'zoom-out': lens = [mm * zoom, mm * 0.9]; break;
     default: break;
   }
-  const c: Camera = { position: round(position), target: round(target), toPosition: round(toPosition), toTarget: round(toTarget), focalLength: mm };
-  if (follows && shot.type !== 'wide') { // offsets from the moving subject
+  const optics = lens[0] === lens[1] ? { focalLength: mm } : { focalLength: Math.round(lens[0] * 10) / 10, toFocalLength: Math.round(lens[1] * 10) / 10 };
+  const c: Camera = { position: round(position), target: round(target), toPosition: round(toPosition), toTarget: round(toTarget), ...optics };
+  if (follows && type !== 'wide') { // offsets from the moving subject
     const mid = mix(cue.from, cue.to, 0.5);
-    return { position: round(sub(c.position, mid)), target: round(sub(c.target, mid)), toPosition: round(sub(c.toPosition, mid)), toTarget: round(sub(c.toTarget, mid)), focalLength: mm, follow: cue.id };
+    return { position: round(sub(c.position, mid)), target: round(sub(c.target, mid)), toPosition: round(sub(c.toPosition, mid)), toTarget: round(sub(c.toTarget, mid)), ...optics, follow: cue.id };
   }
   return c;
 }
 
 /** Make a storyboard playable: one unbroken path per actor, positions on the set, gaits that fit the distance, and the exact length. */
 export function settle(boards: Board[], sceneSec: number, heights: Record<string, number>): Board[] {
-  const total = boards.reduce((a, b) => a + b.duration, 0); const where = new Map<string, Vec3>();
+  const total = boards.reduce((a, b) => a + b.duration, 0); const where = new Map<string, Vec3>(); const faced = new Map<string, number>();
   const keep = (v: Vec3, prop: boolean): Vec3 => [Math.max(-6, Math.min(6, v[0])), prop ? Math.max(0, Math.min(4, v[1])) : 0, Math.max(-4, Math.min(4, v[2]))];
   return boards.map((b) => {
     const duration = (b.duration / total) * sceneSec;
@@ -110,7 +133,13 @@ export function settle(boards: Board[], sceneSec: number, heights: Record<string
       if (speed > 3) { const to = mix(a.from, a.to, 3 / speed); where.set(a.id, to); return { ...a, to, animation: 'run' as const }; } // too far for the time
       return { ...a, animation: a.animation === 'jump' ? 'jump' as const : speed > 1.7 ? 'run' as const : 'walk' as const };
     });
-    return { ...b, duration, actors, props: b.props.map((p) => walk(p, true)) };
+    const props = b.props.map((p) => walk(p, true)); const all = [...actors, ...props]; const at = (id: string) => { const c = all.find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; };
+    // Someone who stands still with no direction keeps the last one, as the engine does. Said here, so that the camera finds the face.
+    const turned = actors.map((a) => {
+      const last = faced.get(a.id); const open = a.rotationY === undefined && flat(a.from, a.to) <= 0.05 && !(a.lookAt && a.lookAt !== a.id && at(a.lookAt));
+      const c = open && last !== undefined ? { ...a, rotationY: Math.round(last) } : a; faced.set(a.id, facing(c, at)); return c;
+    });
+    return { ...b, duration, actors: turned, props };
   });
 }
 /** Where the subject's head is in the picture at a moment, as −1…1 across and up; null when it is behind the camera. */
@@ -118,12 +147,12 @@ export function onScreen(shot: Shot, id: string, height: number, u: number, shar
   const cues = [...shot.actors, ...shot.props]; const c = cues.find((x) => x.id === id); if (!c) return null;
   const f = shot.camera.follow ? cues.find((x) => x.id === shot.camera.follow) : null; const base: Vec3 = f ? mix(f.from, f.to, u) : [0, 0, 0];
   const eye = add(mix(shot.camera.position, shot.camera.toPosition, u), base); const look = add(mix(shot.camera.target, shot.camera.toTarget, u), base);
-  const p = add(mix(c.from, c.to, u), [0, shot.actors.some((a) => a.id === id) ? height * share : 0, 0]);
+  const actor = shot.actors.find((a) => a.id === id); const p = add(mix(c.from, c.to, u), [0, actor ? height * (share - lowered(actor.animation, share)) : 0, 0]);
   const z0 = sub(look, eye); const n = Math.hypot(...z0); const zf = z0.map((x) => x / n) as Vec3;
   const rn = Math.hypot(zf[2], zf[0]) || 1; const xr: Vec3 = [-zf[2] / rn, 0, zf[0] / rn];
   const up: Vec3 = [xr[1] * zf[2] - xr[2] * zf[1], xr[2] * zf[0] - xr[0] * zf[2], xr[0] * zf[1] - xr[1] * zf[0]];
   const v = sub(p, eye); const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; const depth = dot(v, zf);
   if (depth < 0.05) return null;
-  const k = (2 * shot.camera.focalLength) / FILM;
+  const { focalLength: mm, toFocalLength = mm } = shot.camera; const k = (2 * (mm + (toFocalLength - mm) * u)) / FILM;
   return [(dot(v, xr) / depth) * k, (dot(v, up) / depth) * k * ASPECT];
 }

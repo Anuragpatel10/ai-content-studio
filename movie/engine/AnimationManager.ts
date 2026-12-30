@@ -1,7 +1,7 @@
 import * as THREE from 'three';
+import { closest } from '../src/clips.ts';
 
 export interface Layer { clip: string; time: number; weight: number }
-const NEAR: Record<string, string[]> = { run: ['walk'], walk: ['run'], talk: ['idle'], look: ['idle'], dance: ['jump', 'idle'], jump: ['idle'], sit: ['idle'] };
 
 /** Poses one model from clips at exact times, instead of playing them forward. */
 export class AnimationManager {
@@ -18,11 +18,8 @@ export class AnimationManager {
   }
 
   private find(name: string) {
-    for (const n of [name, ...(NEAR[name] ?? []), 'idle']) {
-      const hit = this.actions.get(n);
-      if (hit) return hit;
-    }
-    return undefined;
+    const hit = closest(name, (n) => this.actions.has(n));
+    return hit ? this.actions.get(hit) : undefined;
   }
   has(name: string) { return this.actions.has(name); }
 

@@ -16,7 +16,7 @@ export interface Moment extends Beat {
 }
 interface Entry { scene: SceneConfig; sceneIndex: number; shot: Shot; shotIndex: number; sceneStart: number; start: number; end: number; cam: { p: number }; mix: { v: number } }
 
-const EASE: Record<string, string> = { tracking: 'none', orbit: 'sine.inOut', pan: 'sine.inOut', tilt: 'sine.inOut', crane: 'power2.inOut', 'dolly-in': 'sine.inOut', 'dolly-out': 'sine.inOut', static: 'none' };
+const EASE: Record<string, string> = { tracking: 'none', orbit: 'sine.inOut', pan: 'sine.inOut', tilt: 'sine.inOut', crane: 'power2.inOut', 'dolly-in': 'sine.inOut', 'dolly-out': 'sine.inOut', 'zoom-in': 'sine.inOut', 'zoom-out': 'sine.inOut', static: 'none' };
 
 /** Maps film time to scenes and shots. A paused GSAP timeline holds the easing, so any moment can be read in any order. */
 export class TimelineManager {

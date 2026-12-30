@@ -8,7 +8,8 @@ import { newestSteps } from '../src/steps.ts';
 import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
 import { faceAt, onScreen, planCamera, settle } from '../src/cinematography.ts';
-import { AGENT_IDS, SceneConfig, Script, sceneFrames, frameCount } from '../src/contracts.ts';
+import { closest } from '../src/clips.ts';
+import { AGENT_IDS, CLIPS, MOVES, SceneConfig, Script, sceneFrames, frameCount } from '../src/contracts.ts';
 import type { Shot } from '../src/contracts.ts';
 import { inspectGlb } from '../src/glb.ts';
 import { ambience, mixdown, music, RATE, readWav } from '../src/sound.ts';
@@ -37,15 +38,45 @@ const shots = ruleBoards(script).scenes.map((s, i) => settle(s.shots, script.sce
 const film = script.scenes.map((s, i): SceneConfig => { let t = 0; return SceneConfig.parse({ sceneId: s.id, title: s.title, duration: s.duration, environment: { id: s.place, model: 'a.glb', kind: 'forest', colors: { ground: '#000000', foliage: '#000000', accent: '#000000', water: '#000000' } }, characters: [{ id: 'rabbit', model: 'r.glb', scale: 1 }], props: [{ id: 'butterfly', model: 'b.glb', scale: 1 }], lighting: { type: 'day', shadows: true }, shots: shots[i].map(({ duration, subject: _s, ...b }, k) => { const start = t; t = k === shots[i].length - 1 ? s.duration : t + duration; return { ...b, shotId: `${s.id}-${k}`, start, end: t, camera: planCamera(shots[i][k], heights, k) }; }) }); });
 test('cameras keep their subject in the picture and above the ground, in every shot type and move', () => {
   const cue = { id: 'rabbit', from: [-2, 0, 0] as any, to: [1, 0, 0] as any, animation: 'walk' as const }; const still = { ...cue, from: [0, 0, 0] as any, to: [0, 0, 0] as any, animation: 'idle' as const };
-  for (const a of [cue, still, { ...still, rotationY: 180 }]) for (const type of ['wide', 'medium', 'close-up', 'extreme-close-up', 'tracking'] as const) for (const movement of ['static', 'dolly-in', 'dolly-out', 'pan', 'tilt', 'orbit', 'crane', 'tracking'] as const) for (let i = 0; i < 4; i++) {
+  for (const a of [cue, still, { ...still, rotationY: 180 }, { ...still, animation: 'sit' as const }, { ...still, animation: 'sleep' as const }]) for (const type of ['wide', 'medium', 'close-up', 'extreme-close-up', 'tracking', 'two-shot', 'low-angle', 'high-angle'] as const) for (const movement of MOVES) for (let i = 0; i < 4; i++) {
     const b = { type, movement, purpose: '', duration: 3, subject: 'rabbit', actors: [a], props: [], transition: { type: 'cut' as const, duration: 0 } }; const shot = { ...b, shotId: 's', start: 0, end: 3, camera: planCamera(b, heights, i) } as Shot;
     for (const u of [0, 0.5, 1]) { const p = onScreen(shot, 'rabbit', 1, u); assert.ok(p && Math.abs(p[0]) < 0.95 && Math.abs(p[1]) < 1, `${type} ${movement} ${i} ${u}: ${p}`); }
     if (!shot.camera.follow) assert.ok(shot.camera.position[1] >= 0.2);
   }
 });
+test('a shot of two shows both faces, wherever the two stand, and moves along when they walk together', () => {
+  const actor = (id: string, from: number[], to: number[], more: object = {}) => ({ id, from, to, animation: 'talk', ...more }) as any; const tall = { rabbit: 1, bear: 1.6 }; const cut = { type: 'cut' as const, duration: 0 };
+  const plan = (movement: any, actors: any[], props: any[] = []) => { const b = { type: 'two-shot' as const, movement, purpose: '', duration: 3, subject: 'rabbit', actors, props, transition: cut }; return { ...b, shotId: 's', start: 0, end: 3, camera: planCamera(b, { ...tall, fly: 0.3 }, 1) } as Shot; };
+  const pairs = [
+    [actor('rabbit', [-1, 0, 0], [-1, 0, 0], { lookAt: 'bear' }), actor('bear', [1, 0, 0], [1, 0, 0], { lookAt: 'rabbit' })], [actor('rabbit', [0, 0, 1], [0, 0, 1], { lookAt: 'bear' }), actor('bear', [0, 0, -1.5], [0, 0, -1.5], { lookAt: 'rabbit' })],
+    [actor('rabbit', [-3, 0, 0], [0, 0, 0], { animation: 'walk' }), actor('bear', [-4.5, 0, 0.5], [-1.5, 0, 0.5], { animation: 'walk' })], [actor('rabbit', [-4, 0, 0], [-1, 0, 0], { animation: 'walk' }), actor('bear', [1, 0, 0], [1, 0, 0], { rotationY: 0 })],
+  ];
+  for (const [i, p] of pairs.entries()) for (const movement of MOVES) { const s = plan(movement, p); assert.equal(s.camera.follow, i === 2 ? 'rabbit' : undefined); for (const id of ['rabbit', 'bear'] as const) for (const u of [0, 0.5, 1]) { const at = onScreen(s, id, tall[id], u); assert.ok(at && Math.abs(at[0]) < 1 && Math.abs(at[1]) < 1, `${i} ${movement} ${id} ${u}: ${at}`); } }
+  const away = plan('static', [actor('rabbit', [-1, 0, -3], [-1, 0, -3], { rotationY: 180 }), actor('bear', [1, 0, -3], [1, 0, -3], { rotationY: 180 })]); assert.ok(away.camera.position[2] < -3, 'two who look away are seen from the front');
+  const fly = plan('static', [actor('rabbit', [0, 0, 0], [0, 0, 0], { lookAt: 'fly' })], [{ id: 'fly', from: [1.5, 1.6, 0], to: [1.5, 1.6, 0], motion: 'flutter' }]); const p = onScreen(fly, 'fly', 0.3, 0.5)!; assert.ok(Math.abs(p[0]) < 0.95 && Math.abs(p[1]) < 0.95, String(p));
+  assert.deepEqual(plan('static', [pairs[0][0]]).camera, planCamera({ ...plan('static', [pairs[0][0]]), type: 'medium', duration: 3, subject: 'rabbit' } as any, tall, 1), 'alone it is a medium shot');
+});
+test('angles look up and down, a zoom moves only the lens, and the camera follows a head that sits lower', () => {
+  const b = (type: any, movement: any, animation: any = 'idle') => planCamera({ type, movement, purpose: '', duration: 3, subject: 'rabbit', actors: [{ id: 'rabbit', from: [0, 0, 0], to: [0, 0, 0], animation }], props: [], transition: { type: 'cut', duration: 0 } }, heights, 0);
+  const low = b('low-angle', 'static'); const high = b('high-angle', 'static'); assert.ok(low.position[1] < low.target[1] - 0.3 && low.position[1] >= 0.2); assert.ok(high.position[1] > high.target[1] + 1.5);
+  const zoom = b('medium', 'zoom-in'); assert.deepEqual([zoom.position, zoom.target], [zoom.toPosition, zoom.toTarget]); assert.ok(zoom.toFocalLength! > zoom.focalLength); assert.equal(b('medium', 'zoom-out').toFocalLength, zoom.focalLength); assert.equal(b('medium', 'dolly-in').toFocalLength, undefined);
+  for (const [species, faceSit, faceSleep] of [['rabbit', 0.415, 0.312], ['bear', 0.545, 0.39]] as const) for (const [clip, y] of [['sit', faceSit], ['sleep', faceSleep]] as const) for (const type of ['close-up', 'extreme-close-up'] as const) { // measured on the finished models
+    const s = { type, movement: 'static' as const, purpose: '', duration: 3, subject: 'rabbit', actors: [{ id: 'rabbit', from: [0, 0, 0] as any, to: [0, 0, 0] as any, animation: clip }], props: [], transition: { type: 'cut' as const, duration: 0 } };
+    const shot = { ...s, shotId: 's', start: 0, end: 3, camera: planCamera(s, heights, 0, { rabbit: faceAt(species) }) } as Shot; const p = onScreen({ ...shot, actors: [{ ...s.actors[0], animation: 'idle' }] }, 'rabbit', 1, 0.5, y)!; assert.ok(Math.abs(p[1]) < 0.55, `${species} ${clip} ${type}: ${p[1]}`);
+  }
+  assert.ok(b('close-up', 'static', 'sleep').target[1] < b('close-up', 'static', 'sit').target[1] && b('close-up', 'static', 'sit').target[1] < b('close-up', 'static').target[1]);
+});
+test('Blender can make every movement, and an older model has a stand-in for each', () => {
+  const made = fs.readFileSync(new URL('../workers/blender/animate.py', import.meta.url), 'utf8').match(/^CLIPS = \{[\s\S]*?\}$/m)![0]; assert.deepEqual([...made.matchAll(/'([a-z]+)': \(/g)].map((m) => m[1]).sort(), [...CLIPS].sort());
+  const old = ['idle', 'walk', 'run', 'jump', 'talk', 'look', 'sit', 'dance']; for (const c of CLIPS) { const use = closest(c, (n) => old.includes(n))!; assert.ok(old.includes(use)); if (old.includes(c)) assert.equal(use, c); else assert.notEqual(use, 'walk'); }
+  assert.equal(closest('sleep', (n) => old.includes(n)), 'sit'); assert.equal(closest('cheer', (n) => n === 'idle'), 'idle'); assert.equal(closest('wave', () => false), null);
+});
 test('characters move without jumps, and the walk fits the distance', () => {
   for (const s of shots) { const at = new Map<string, any>(); for (const b of s) for (const a of b.actors) { if (at.has(a.id)) assert.deepEqual(a.from, at.get(a.id)); at.set(a.id, a.to); } }
   const [b] = settle([{ ...shots[0][0], actors: [{ id: 'rabbit', from: [-6, 0, 0], to: [6, 0, 9], animation: 'walk' }] }], 2, heights); assert.equal(b.actors[0].animation, 'run'); assert.ok(b.actors[0].to[2] <= 4);
+  const still = (more: object) => ({ ...shots[0][0], props: [], actors: [{ id: 'rabbit', from: [1, 0, 0] as any, to: [1, 0, 0] as any, animation: 'sad' as const, ...more }] });
+  const l = settle([{ ...still({}), actors: [{ id: 'rabbit', from: [-1, 0, 0], to: [1, 0, 0], animation: 'walk' }] }, still({}), still({ rotationY: 10 }), still({})], 12, heights); assert.deepEqual(l.map((x) => x.actors[0].rotationY), [undefined, 90, 10, 10], 'standing still keeps the last direction');
+  const cam = planCamera({ ...l[1], type: 'close-up' }, heights, 0); assert.ok(cam.position[0] > 2, 'and the camera goes to where the face is');
 });
 test('scenes grow only when the voices do not fit, and lines never overlap', () => {
   const l = (sceneId: string, sec: number) => ({ sceneId, index: 0, speaker: 'narrator', text: 'एक दो तीन', file: null, sec });

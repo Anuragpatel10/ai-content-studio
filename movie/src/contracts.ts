@@ -45,7 +45,7 @@ export type Vec3 = z.infer<typeof Vec3>;
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 export const SPECIES = ['rabbit', 'bear', 'cat', 'fox', 'dog', 'mouse', 'lion', 'elephant', 'monkey', 'bird', 'child', 'adult'] as const;
-export const CLIPS = ['idle', 'walk', 'run', 'jump', 'talk', 'look', 'sit', 'dance'] as const;
+export const CLIPS = ['idle', 'walk', 'run', 'jump', 'talk', 'look', 'sit', 'dance', 'wave', 'point', 'clap', 'cheer', 'laugh', 'sad', 'surprised', 'sleep', 'nod'] as const;
 export type Clip = (typeof CLIPS)[number];
 export const PLACES = ['forest', 'river', 'village', 'house', 'mountains', 'interior', 'meadow'] as const;
 export const PROP_KINDS = ['butterfly', 'bird', 'flower', 'lantern', 'treasure', 'tree', 'rock', 'mushroom', 'ball', 'star'] as const;
@@ -88,8 +88,8 @@ export const EnvironmentDesign = z.object({
 export type EnvironmentDesign = z.infer<typeof EnvironmentDesign>;
 
 // --- Shots and scenes -------------------------------------------------------------------------------------------
-export const SHOT_TYPES = ['wide', 'medium', 'close-up', 'extreme-close-up', 'over-the-shoulder', 'tracking'] as const;
-export const MOVES = ['static', 'dolly-in', 'dolly-out', 'pan', 'tilt', 'orbit', 'crane', 'tracking'] as const;
+export const SHOT_TYPES = ['wide', 'medium', 'close-up', 'extreme-close-up', 'over-the-shoulder', 'tracking', 'two-shot', 'low-angle', 'high-angle'] as const;
+export const MOVES = ['static', 'dolly-in', 'dolly-out', 'pan', 'tilt', 'orbit', 'crane', 'tracking', 'zoom-in', 'zoom-out'] as const;
 export const TRANSITIONS = ['cut', 'fade', 'dissolve'] as const;
 
 /**

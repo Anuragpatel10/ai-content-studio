@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SceneConfig, Shot, Vec3 } from '../src/contracts.ts';
 import type { Asset } from './AssetLoader.ts';
 import { AnimationManager, type Layer } from './AnimationManager.ts';
-import { blinkAt, Face, mouthAt } from './Face.ts';
+import { blinkAt, Face, feel, mouthAt } from './Face.ts';
 
 type ActorCue = Shot['actors'][number];
 type PropCue = Shot['props'][number];
@@ -127,7 +127,7 @@ export class CharacterManager {
       }
       a.holder.rotation.set(0, yaw, 0);
       a.anim.pose(layers);
-      a.face?.update(mouthAt(a.lines, t), blinkAt(seed(a.id), t));
+      if (a.face) { const f = feel(layers, a.lines, t, mouthAt(a.lines, t), blinkAt(seed(a.id), t)); a.face.update(f.mouth, f.blink, f.asleep); }
     }
     for (const p of this.props.values()) {
       const i = this.scene.shots.findLastIndex((s, n) => n <= shotIndex && s.props.some((c) => c.id === p.id));

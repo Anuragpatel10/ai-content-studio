@@ -1,12 +1,15 @@
 # Animation system
 
-Clips in every character GLB: `idle walk run jump talk look sit dance`. They loop and stay in place; the engine moves the character.
+Clips in every new character GLB: `idle walk run jump talk look sit dance wave point clap cheer laugh sad surprised sleep nod`. They loop and stay in place; the engine moves the character.
 
 - **Position:** `from` → `to` over the whole shot. Someone who is not in a shot waits where they were last seen.
 - **Speed:** walking fits about 1 body height per second, running 2.2. The engine adapts the clip to the distance, so feet hold the ground, but an extreme speed still looks wrong. The storyboard step changes `walk` to `run` or shortens the path when needed.
 - **Direction:** the way of movement, then `rotationY`, then `lookAt` an id.
 - **Talking:** the animation director changes `idle` and `look` to `talk` while a character speaks. The mouth follows the sounds (`speech` in the scene file, drawn by `engine/Face.ts`) when the model has face marks; the model kit writes them, generated models have none.
 - **Between clips** the engine blends for a moment.
+- **Pointing** goes straight ahead, so set `lookAt` to the thing. **Sleeping** is done sitting.
+- **Faces:** laugh, cheer, surprised, sad and sleep also move the mouth or the eyelids (`feel` in `engine/Face.ts`). A mouth that speaks keeps to its words.
+- **Older models** have only the first eight clips. The scene builder then takes the nearest one (`movie/src/clips.ts`) and says so in the log. Redo `animate.<id>` to add the new ones; a library character keeps its own.
 - **Props:** `motion` is `none`, `flutter`, `bob` or `spin`.
 
 ## Natural staging
@@ -14,5 +17,5 @@ Stop before looking at something. Give a reaction its own shot, 1.5 to 3 seconds
 
 ## A new clip
 1. Add it in `movie/workers/blender/animate.py` and to `CLIPS` in `movie/src/contracts.ts`.
-2. Its last pose must equal its first.
+2. Its last pose must equal its first. Give it a stand-in for older models in `movie/src/clips.ts`, and if the head sinks, a value in `lowered`.
 3. Redo `animate.<id>`; the check fails when a clip in `CLIPS` is missing.

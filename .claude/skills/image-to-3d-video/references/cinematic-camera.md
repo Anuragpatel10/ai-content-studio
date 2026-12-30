@@ -10,14 +10,17 @@ The storyboard chooses type, movement and subject. `planCamera` in `movie/src/ci
 | `medium` | 45 mm | about knees up |
 | `close-up` | 70 mm | head and shoulders |
 | `extreme-close-up` | 90 mm | eyes and mouth |
+| `two-shot` | 40 mm | the subject and the one it looks at, both faces |
+| `low-angle` | 20 mm | looks up: big, brave, frightening |
+| `high-angle` | 35 mm | looks down: small, lost, alone |
 
-Moves: `static dolly-in dolly-out pan tilt orbit crane tracking`.
+Moves: `static dolly-in dolly-out pan tilt orbit crane tracking zoom-in zoom-out`. A zoom changes only the lens.
 
 - A camera has `position`, `target`, `toPosition`, `toTarget`, `focalLength` (36 mm wide sensor) and optionally `toFocalLength`. With `follow`, all positions are offsets from that character.
 - Distance for a picture height h: `h × focalLength × 1.78 / 36`.
 
 ## Choosing
-- **Move for a reason:** dolly in for a discovery or feeling, dolly out for loneliness or an ending, crane to reveal, tracking to travel along. Otherwise `static`.
+- **Move for a reason:** dolly in for a feeling that grows, zoom in for a sudden discovery, dolly out for loneliness or an ending, crane to reveal, tracking to travel along. Otherwise `static`.
 - **A simple scene:** wide (where), medium or tracking (what), close-up (what it means).
 - **Continuity:** the planner stays on one side of the action, so someone who walks right keeps walking right. Neighbouring shots should differ clearly in size or angle.
 - **Length:** 2 to 4 seconds for a shot, at least 1.5.

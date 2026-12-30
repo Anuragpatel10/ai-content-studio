@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { closest } from '../clips.ts';
 import { faceAt, onScreen, planCamera } from '../cinematography.ts';
 import type { Board } from '../cinematography.ts';
 import { frameCount, Movie, SceneConfig, Shot } from '../contracts.ts';
-import type { Cue, EnvironmentDesign, Script } from '../contracts.ts';
+import type { Clip, Cue, EnvironmentDesign, Script } from '../contracts.ts';
 import { inspectGlb } from '../glb.ts';
 import { checkScene, onStage } from '../render.ts';
 import { speechOf } from '../speech.ts';
@@ -19,7 +20,7 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 export const cinematographer: Agent = {
   id: 'cinematographer', name: 'Cinematographer', tools: ['Camera planner', 'Framing check'],
-  responsibilities: ['Choose camera positions and lenses', 'Plan dolly, pan, tilt, orbit, crane and tracking moves', 'Stay on one side of the action', 'Keep the subject in the picture'],
+  responsibilities: ['Choose camera positions and lenses', 'Plan dolly, zoom, pan, tilt, orbit, crane and tracking moves', 'Stay on one side of the action', 'Keep the subject in the picture'],
   retry: { attempts: 2, backoffMs: 1000 }, lane: () => 'cpu',
   actions: {
     'plan-cameras': action({
@@ -63,9 +64,16 @@ export const sceneBuilder: Agent = {
       },
       async run({ id }, ctx) {
         const { script } = ctx.dep<{ script: Script }>('script'); const sc = script.scenes.find((x) => x.id === id)!; const design = ctx.dep<{ design: EnvironmentDesign }>(`design.${sc.place}`).design;
-        const shots = ctx.dep('cameras').scenes.find((x: { sceneId: string }) => x.sceneId === id).shots;
+        const shots: z.infer<typeof Shot>[] = structuredClone(ctx.dep('cameras').scenes.find((x: { sceneId: string }) => x.sceneId === id).shots);
+        // A character from the library, or from an earlier version of this film, may be older than a movement.
+        const swapped = new Set<string>();
+        for (const shot of shots) for (const a of shot.actors) {
+          const clips: { name: string }[] = ctx.dep(`animate.${a.id}`).clips ?? []; const use = closest(a.animation, (n) => clips.some((c) => c.name === n));
+          if (use && use !== a.animation) { swapped.add(`The model of ${a.id} has no movement "${a.animation}", so it uses "${use}"`); a.animation = use as Clip; }
+        }
+        for (const s of swapped) ctx.log(s, 'warn');
         const scene: SceneConfig = {
-          sceneId: id, title: sc.title, duration: shots.at(-1).end,
+          sceneId: id, title: sc.title, duration: shots.at(-1)!.end,
           environment: { id: sc.place, model: ctx.dep(`check.${sc.place}`).ref.file, kind: design.kind, colors: design.colors },
           characters: sc.cast.map((c) => ({ id: c, model: ctx.dep(`animate.${c}`).ref.file, scale: 1 })),
           props: sc.props.map((p) => ({ id: p, model: ctx.dep(`check.${p}`).ref.file, scale: 1 })),
