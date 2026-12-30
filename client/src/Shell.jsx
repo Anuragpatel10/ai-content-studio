@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
-import { BookOpen, Box, CalendarDays, ChartColumn, Check, Clapperboard, Cpu, House, Lightbulb, Menu, Moon, Network, Pause, Plus, SquarePlay, Sun, TvMinimalPlay, UserRound } from 'lucide-react';
+import { BookOpen, Box, CalendarDays, ChartColumn, Check, Clapperboard, Cpu, House, Lightbulb, Menu, Moon, Network, Palette, Pause, Plus, SquarePlay, Sun, TvMinimalPlay, UserRound } from 'lucide-react';
 import { useGet, videoLink } from './api.js';
+import { adopt } from './theme.js';
 import { Art, Badge, Bar, CrumbContext, Toasts } from './ui.jsx';
 
 export const NAV = [
@@ -9,7 +10,7 @@ export const NAV = [
   ['MAKE', [['/videos', 'Videos', SquarePlay, 'red'], ['/movies', 'AI studio', Box, 'violet'], ['/series', 'Series', TvMinimalPlay, 'indigo'], ['/characters', 'Characters', UserRound, 'teal']]],
   ['PLAN', [['/ideas', 'Ideas', Lightbulb, 'amber'], ['/launch-plan', 'Launch plan', CalendarDays, 'orange'], ['/overnight', 'Overnight', Moon, 'indigo']]],
   ['GROW', [['/channels', 'Channels', SquarePlay, 'pink'], ['/network', 'Network', Network, 'violet'], ['/analytics', 'Analytics', ChartColumn, 'green']]],
-  ['STUDIO', [['/system', 'System', Cpu, 'sky'], ['/guide', 'Guide', BookOpen, 'lime']]],
+  ['STUDIO', [['/system', 'System', Cpu, 'sky'], ['/guide', 'Guide', BookOpen, 'lime'], ['/theme', 'Theme', Palette, 'pink']]],
 ];
 
 export const useSummary = () => useGet('/summary', { refetchInterval: 3000 });
@@ -25,6 +26,7 @@ export default function Shell() {
   const name = s?.brand?.name || 'Content Studio';
   const m = s?.metrics;
 
+  useEffect(() => adopt(s?.appearance), [s?.appearance]);
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); main.current?.focus({ preventScroll: true }); }, [pathname]);
   useEffect(() => {
     if (!open) return undefined;
@@ -44,7 +46,7 @@ export default function Shell() {
         {s?.job && <Link to={`/videos/${s.job.video._id}/producing`} className="top-job mono"><Badge s="working" />{s.job.phase} {s.job.pct}%</Link>}
         <span className="local"><Cpu size={14} color="var(--sky)" />{isError ? 'Server not responding' : 'Runs on this machine'}</span>
         <Link className="btn primary" to="/videos/new" aria-label="New video"><Plus size={15} />New<span className="long" style={{ marginLeft: -3 }}>video</span></Link>
-        <Link className="btn theme-btn" to="/appearance"><Sun size={16} />Theme</Link>
+        <Link className="btn theme-btn" to="/theme"><Sun size={16} />Theme</Link>
       </header>
       <div className="frame">
         <aside id="side" className={`side ${open ? 'open' : ''}`}>

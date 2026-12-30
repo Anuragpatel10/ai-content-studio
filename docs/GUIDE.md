@@ -45,6 +45,7 @@ The menu on the left:
 | | **Analytics** | Public views of your YouTube videos, what stands out and what to make next. You can link a channel here |
 | Studio | **System** | Computer health, engines, limits and backups |
 | | **Guide** | First steps, short explanations and fixes, what is wrong right now, and a search that understands questions |
+| | **Theme** | Light or dark, and the main colour |
 
 ## Start the app
 
@@ -330,7 +331,6 @@ Browser (React)  ──►  Server (Express)  ──►  MongoDB
 | `client/` | The pages, built with React and Vite |
 | `server/` | The API, the worker and everything for **Videos** |
 | `movie/` | AI studio: orchestrator, agents, providers and drawing engines |
-| `Design/` | Pictures of the original screen designs. Some show pages that no longer exist |
 | `videos/` | Films made from code outside the app. The app does not use this folder |
 | `.claude/` | Agents and skills for working on this repository with Claude Code |
 

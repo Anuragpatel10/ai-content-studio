@@ -88,7 +88,7 @@ function StudioName({ name }) {
     <form className="card stack" style={{ gap: 12 }} onSubmit={async (e) => { e.preventDefault(); if (await act('/settings', { method: 'PATCH', body: { brand: { name: v.name.trim() } } }, 'Name saved')) reset(); }}>
       <Field label="Studio name" hint="Shown at the top left of this app. Viewers do not see it."><Input value={v.name} onChange={set('name')} required maxLength={60} /></Field>
       <div className="row"><Btn kind="primary" type="submit" disabled={busy || !dirty || !v.name.trim()}>Save name</Btn>{dirty && <Btn kind="link" onClick={reset}>Discard</Btn>}</div>
-      <p className="muted sm">Colours and light or dark are under <Link to="/appearance" style={{ color: 'var(--link)' }}>Theme</Link>.</p>
+      <p className="muted sm">Colours and light or dark are under <Link to="/theme" style={{ color: 'var(--link)' }}>Theme</Link>.</p>
     </form>
   );
 }

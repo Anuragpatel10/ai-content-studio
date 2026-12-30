@@ -1,40 +1,4 @@
-import { useState } from 'react';
-import { Sparkle } from 'lucide-react';
-import { useAct } from '../api.js';
 import { Badge, Bar, Btn, Field, Input, Page, Text } from '../ui.jsx';
-
-const resolve = (t) => (t === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t);
-matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (localStorage.theme === 'auto') document.documentElement.dataset.theme = resolve('auto'); });
-
-export function Appearance() {
-  const [now, setNow] = useState({ theme: localStorage.theme || 'dark', accent: localStorage.accent || 'blue' });
-  const [act] = useAct();
-  const use = (patch) => {
-    const n = { ...now, ...patch };
-    Object.assign(localStorage, n);
-    document.documentElement.dataset.theme = resolve(n.theme);
-    document.documentElement.dataset.accent = n.accent;
-    setNow(n);
-    act('/settings', { method: 'PATCH', body: { appearance: n } });
-  };
-  const themes = [['dark', 'Dark', 'Default studio theme', '#080d16', '#11182b', '#fff', '#263348'], ['light', 'Light', 'A brighter workspace', '#f3f5fa', '#fff', '#111827', '#111827'], ['auto', 'Auto', 'Match system appearance', '#263348', '#11182b', '#fff', '#263348']];
-  return (
-    <Page crumb="Appearance" eyebrow="Studio / Preferences" title="Appearance" sub="Choose an interface theme and your studio accent.">
-      <div className="stack">
-        <div className="grid">{themes.map(([k, t, sub, bg, card, fg, line]) => (
-          <section className="card stack" style={{ gap: 12 }} key={k}>
-            <div aria-hidden style={{ background: bg, color: fg, border: `1px solid ${line}`, borderRadius: 8, padding: 14 }}><p style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>Content Studio</p><p style={{ background: card, border: `1px solid ${line}`, borderRadius: 8, padding: 8, fontSize: 12 }}>Creator workspace</p></div>
-            <Text title={t} sub={sub} /><div><Btn className={now.theme === k ? 'on' : ''} aria-pressed={now.theme === k} onClick={() => use({ theme: k })}>{now.theme === k ? 'In use' : `Use ${t.toLowerCase()}`}</Btn></div>
-          </section>
-        ))}</div>
-        <section className="card stack" style={{ gap: 12 }}><h2>Accent colour</h2>
-          <div className="row wrap">{[['blue', 'Studio blue', '#397bff'], ['violet', 'Violet', '#a78bfa'], ['teal', 'Teal', '#2dd4bf']].map(([k, l, c]) => <Btn key={k} className={now.accent === k ? 'on' : ''} aria-pressed={now.accent === k} onClick={() => use({ accent: k })}><Sparkle size={16} color={c} />{l}</Btn>)}</div>
-          <p className="muted">Studio blue is the default. Status colours stay the same.</p>
-        </section>
-      </div>
-    </Page>
-  );
-}
 
 export const UiKit = () => (
   <Page crumb="UI kit" eyebrow="Content Studio / Design system" title="Studio UI kit" sub="Examples of the interface parts. The texts here are samples, not real activity.">

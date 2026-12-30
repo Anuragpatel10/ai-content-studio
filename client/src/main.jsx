@@ -31,7 +31,8 @@ import NetworkPage from './pages/Network.jsx';
 import Analytics from './pages/Analytics.jsx';
 import System from './pages/System.jsx';
 import Guide from './pages/Guide.jsx';
-import { Appearance, UiKit } from './pages/Studio.jsx';
+import { UiKit } from './pages/Studio.jsx';
+import Theme from './pages/Theme.jsx';
 
 function Oops() {
   const e = useRouteError();
@@ -54,7 +55,7 @@ const router = createBrowserRouter([{
     p('/ideas', <Ideas />), p('/ideas/:tab', <Ideas />), p('/launch-plan', <LaunchPlan />), p('/overnight', <Overnight />),
     p('/channels', <Channels />), p('/channels/:id', <ChannelPage />), p('/network', <NetworkPage />),
     p('/analytics', <Analytics />), p('/analytics/:tab', <Analytics />), p('/system', <System />), p('/system/:tab', <System />),
-    p('/guide', <Guide />), p('/guide/:tab', <Guide />), p('/appearance', <Appearance />), p('/ui-kit', <UiKit />), p('*', <Missing />),
+    p('/guide', <Guide />), p('/guide/:tab', <Guide />), p('/theme', <Theme />), p('/appearance', <Navigate to="/theme" replace />), p('/ui-kit', <UiKit />), p('*', <Missing />),
   ],
 }]);
 
