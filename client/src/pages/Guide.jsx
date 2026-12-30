@@ -31,7 +31,7 @@ const TOPICS = [
     ['Another language', 'You get a copy to translate yourself. The voices speak Hindi and English.'],
     ['Music', 'These videos have voice only. Add music in a video editor or YouTube Studio.'],
     ['AI voice note', 'The description says the voice is made by AI. The voice licence asks for this, so keep the line.'],
-    ['Characters', 'Save a name, a look and a voice. The AI uses them when a script includes that character.', '/characters', 'Open Characters'],
+    ['Characters', 'Save a name, a look and a voice. Choose who is in a video, or let the AI use them when the topic fits.', '/characters', 'Open Characters'],
     ['Words said wrongly', 'Add the word under Shared pronunciation and write how it sounds in Hindi letters.', '/network', 'Open Network'],
   ] },
   { tab: 'studio', title: 'Kinds of film', sub: 'Describe the film in one sentence. You can choose the kind, or let the studio choose.', rows: [
@@ -64,7 +64,7 @@ const TOPICS = [
     ['Daily ideas', 'Off until you turn them on, because they use your AI limits every day.', '/ideas', 'Open Ideas'],
     ['Launch plan', 'A week for one channel, filled with videos you already have. It does not make or publish them.', '/launch-plan', 'Open Launch plan'],
     ['Overnight', 'Add videos in the evening, and approve or reject them in the morning. Keep the computer on.', '/overnight', 'Open Overnight'],
-    ['Series', 'Put related videos in order and get a suggestion for the next episode.', '/series', 'Open Series'],
+    ['Series', 'Keep episodes in order. The AI reads the earlier ones, so that names, characters and looks can stay the same.', '/series', 'Open Series'],
   ] },
   { tab: 'plan', title: 'Grow', rows: [
     ['Link a channel', 'Use its handle, such as @yourchannel. The studio reads only what YouTube shows to everyone.', '/channels', 'Open Channels'],
@@ -88,7 +88,7 @@ const TOPICS = [
   { tab: 'help', title: 'Your files and privacy', rows: [
     ['Backups', 'Made every night while the studio runs. They hold text and settings, not pictures, recordings or videos.', '/system/storage', 'Open Backups'],
     ['Disk space', 'Clean-up removes only files that nothing uses.', '/system/storage', 'Open Storage'],
-    ['What the AI receives', 'Your topics, notes, briefs, scripts and character descriptions. For ideas, also your video titles and public view counts.'],
+    ['What the AI receives', 'Your topics, notes, briefs, scripts and character descriptions, and the earlier episodes of a series. For ideas, also your video titles and public view counts.'],
     ['What stays here', 'Voices for your videos and the video files are made on this computer.'],
     ['Publishing', 'The studio never publishes. You upload every video yourself.'],
   ] },

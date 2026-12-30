@@ -43,6 +43,8 @@ const videoSchema = new Schema({
   title: { type: String, required: true, trim: true, maxlength: 100 },
   channel: { ...ref('Channel'), required: true, index: true },
   note: { type: String, maxlength: 500 },
+  /** Regular characters the user wants in the story. Empty: the AI decides. */
+  characters: [ref('Character')],
   type: { type: String, default: 'Short story' },
   format: { type: String, enum: ['long', 'short'], default: 'long' },
   durationSec: { type: Number, default: 0 },
@@ -110,10 +112,14 @@ export const Series = model('Series', new Schema({
   channel: { ...ref('Channel'), required: true },
   blurb: { type: String, maxlength: 300 },
   episodes: [ref('Video')],
+  /** Regular characters who are chosen for each new episode. */
+  cast: [ref('Character')],
 }, opts));
 
 export const Character = model('Character', new Schema({
   name: { type: String, required: true, trim: true, maxlength: 60 },
+  /** Other spellings, separated by commas, such as the name in English letters. */
+  aka: { type: String, maxlength: 120 },
   tagline: { type: String, maxlength: 120 },
   look: { type: String, maxlength: 600 },
   voice: { type: String, default: 'Asha · Hindi' },

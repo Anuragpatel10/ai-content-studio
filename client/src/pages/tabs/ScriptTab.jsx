@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Cpu, UserRound } from 'lucide-react';
-import { api, mmss, two } from '../../api.js';
+import { api, mmss, two, useGet } from '../../api.js';
 import { Area, Art, Btn, Field, Input, Text, toast } from '../../ui.jsx';
 import Player from '../../Player.jsx';
 
 const words = (s = '') => s.trim().split(/\s+/).filter(Boolean).length;
+/** Opens the form for a new character with what this video says about them. */
+function asCharacter(name, d, design) {
+  const voice = d.scenes.find((x) => x.speaker?.trim().toLowerCase() === name.toLowerCase())?.voice;
+  const about = (design ?? '').split(/(?<=[.;।])\s+/).filter((t) => t.toLowerCase().includes(name.toLowerCase())).join(' ').slice(0, 600);
+  return `/characters/new?${new URLSearchParams({ name: name.slice(0, 60), ...(voice && { voice }), ...(about && { look: about }) })}`;
+}
 const uniq = (l) => [...new Set(l.map((x) => x.trim()).filter(Boolean))];
 
 /** One text box that edits two values written as "First · Second". */
@@ -21,6 +27,8 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
   const [player, setPlayer] = useState(null);
   const [busy, setBusy] = useState(false);
   const file = useRef(null);
+  const saved = useGet('/characters').data;
+  const known = new Set((saved ?? []).flatMap((c) => [c.name, ...(c.aka ?? '').split(',')]).map((x) => x.trim().toLowerCase()));
   const s = d.scenes[scene];
   if (!s) return <section className="card"><Text title="No scenes yet" sub="The script appears here when it is written." /></section>;
 
@@ -57,7 +65,7 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
   const checks = [
     ['Check & fix', Check, fast.length ? n(fast.length, 'pacing suggestion') : 'Pacing looks good', fast.map(([i, r]) => [i, `${r.toFixed(1)} words a second is fast. Shorten the line or add ${Math.max(1, Math.ceil(words(d.scenes[i].narration) / 2.2 - d.scenes[i].durationSec))} seconds.`])],
     ['Fact check', Cpu, claims.length ? `${n(claims.length, 'number')} to verify` : 'No claims to verify', claims.map(([i, m]) => [i, `Check ${m.join(', ')} against a source.`])],
-    ['Cast & places', UserRound, `${n(cast.length, 'character')} · ${n(places.length, 'place')}`, [[null, `Characters: ${cast.join(', ') || 'none named'}`], [null, `Places: ${places.join(', ') || 'none named'}`]]],
+    ['Cast & places', UserRound, `${n(cast.length, 'character')} · ${n(places.length, 'place')}`, [...(cast.length ? [] : [[null, 'Characters: none named']]), [null, `Places: ${places.join(', ') || 'none named'}`]]],
   ];
   const addScene = () => { edit((x) => ({ scenes: [...x.scenes, { title: 'नया दृश्य', narration: '', speaker: 'Narrator', voice: 'Asha', art: '', shows: '', cast: '', place: '', sound: '', camera: '', durationSec: 10 }] })); setScene(d.scenes.length); };
   const remove = () => { edit((x) => ({ scenes: x.scenes.filter((_, i) => i !== scene) })); setScene(Math.max(0, scene - 1)); };
@@ -71,6 +79,7 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
         {open !== null && (
           <section className="card stack tight" aria-label={checks[open][0]}>
             {checks[open][3].length ? checks[open][3].map(([i, t]) => <div className="row between" key={`${i}${t}`}><p>{i !== null && <b>Scene {two(i + 1)} · </b>}{t}</p>{i !== null && <Btn kind="link" onClick={() => setScene(i)}>Open scene</Btn>}</div>) : <p className="muted">Nothing to fix.</p>}
+            {open === 2 && cast.map((name) => <div className="row between" key={name}><p>{name}</p>{known.has(name.toLowerCase()) ? <span className="muted sm">Saved</span> : saved && <Btn kind="link" aria-label={`Save ${name} as a character`} to={asCharacter(name, d, v.design)}>Save as character</Btn>}</div>)}
           </section>
         )}
       </div>

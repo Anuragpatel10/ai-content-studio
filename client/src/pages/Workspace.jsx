@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, useBlocker, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router';
 import { api, useAct, useGet } from '../api.js';
 import { Badge, Banner, Btn, Load, Modal, Page, Tabs, toast } from '../ui.jsx';
 import { metaLine } from './VideoStates.jsx';
@@ -84,7 +84,7 @@ function Inner({ v, tab, id }) {
 
   const ctx = { v, id, ...draft, act, busy, locked, scene: Math.min(scene, Math.max(0, d.scenes.length - 1)), setScene, suggest, draw };
   return (
-    <Page crumb={`Videos / ${TABS[tab][0]}`} eyebrow="Make / Video workspace" title={d.title || 'Untitled'} sub={metaLine({ ...v, format: d.format })}>
+    <Page crumb={`Videos / ${TABS[tab][0]}`} eyebrow="Make / Video workspace" title={d.title || 'Untitled'} sub={<>{metaLine({ ...v, format: d.format })}{v.series && <>{'  ·  '}<Link className="lnk" to="/series">Episode {v.series.number} of {v.series.name}</Link></>}</>}>
       <div className="stack">
         {banner}
         {!(v.format === 'short' && tab === 'youtube') && <ol className="steps" aria-label="Production steps" style={{ gridTemplateColumns: `repeat(${STEPS.length}, minmax(0, 1fr))` }}>{STEPS.map(([s, at], i) => { const done = at < v.stage; const now = !done && (i === 0 || STEPS[i - 1][1] < v.stage); return <li key={s} className={done ? 'done' : now ? 'now' : ''} aria-current={now ? 'step' : undefined}><i>{done ? '✓' : `0${i + 1}`}</i>{s}{done && <span className="sr"> done</span>}</li>; })}</ol>}

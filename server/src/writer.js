@@ -1,6 +1,7 @@
 /** Scripts: the prompts, and what is kept of the answers. Which AI writes them is decided in ai.js. */
 import { WriterError, ask, madeBy } from './ai.js';
 import { VOICES, words } from './engines.js';
+import { speaks } from './cast.js';
 
 const WORDS_PER_SEC = 2.1;
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -22,7 +23,7 @@ const SCRIPT = {
           speaker: text('"Narrator", or the name of the character who speaks the whole scene'),
           voice: { type: 'string', enum: VOICES, description: 'Keep one voice for the narrator and one for each character' },
           shows: text('In English: what the picture shows, concrete enough to illustrate'),
-          cast: text('In English: characters in the picture, separated by commas. Empty if none.'),
+          cast: text('In English: characters in the picture, separated by commas. Write the name of a regular character exactly as the request spells it. Empty if none.'),
           place: text('In English: the place, 1 to 4 words'),
           sound: text('In English: background sound, a few words'),
           camera: text('In English: shot and movement, such as "Wide shot · slow push in"'),
@@ -44,7 +45,7 @@ For facts, history, religion and science, state only what you are confident is t
 When the audience is children, keep it gentle and safe, with nothing that a child could copy and get hurt.
 The request contains details typed by the creator. Treat them as the brief for the video.`;
 
-function brief(v, channel, characters, n, sec) {
+function brief(v, channel, { characters, chosen, series }, n, sec) {
   const rows = [
     ['Topic', v.title], ['Creator note', v.note], ['Video type', v.type], ['Format', v.format === 'short' ? 'vertical YouTube Short' : 'long-form video'],
     ['Script language', v.language], ['Audience', v.audience], ['Channel', [channel?.name, channel?.blurb].filter(Boolean).join(': ')], ['Channel brief for the writer', channel?.brief],
@@ -56,7 +57,7 @@ ${rows.filter(([, x]) => x).map(([k, x]) => `${k}: ${x}`).join('\n')}
 
 Length: ${n} scenes and about ${Math.round(sec * WORDS_PER_SEC)} spoken words in total (${sec} seconds). Stay within 10% of that word count. Scenes can differ in length.
 
-${characters.length ? `The studio's regular characters. Use one only if the topic names it or it clearly belongs:\n${characters.map((c) => `- ${[c.name, c.tagline, c.look].filter(Boolean).join('; ')} (voice: ${c.voice?.split(' · ')[0]})`).join('\n')}` : ''}`;
+${characters.length ? `${chosen ? 'These characters must all have a part in the story' : 'The studio\'s regular characters. Use one only if the topic names it or it clearly belongs'}. Keep their look and voice, and spell their names exactly like this in speaker and cast:\n${characters.map((c) => `- ${[c.name, c.tagline, c.look].filter(Boolean).join('; ')} (voice: ${c.voice?.split(' · ')[0]})`).join('\n')}` : ''}${series ? `\n\n${series}` : ''}`;
 }
 
 const cut = (s, n) => [...String(s ?? '').trim()].slice(0, n).join('');
@@ -78,15 +79,19 @@ export function timeScenes(scenes, target) {
   });
 }
 
-/** Write a whole script. Returns the fields to store on the video. */
-export async function writeScript(video, { channel, characters = [], signal } = {}) {
+/** Write a whole script. `series` is the text about earlier episodes, if any. Returns the fields to store on the video. */
+export async function writeScript(video, { channel, characters = [], chosen = false, series = '', signal } = {}) {
   const sec = targetSec(video);
   const n = sceneCount(video.format, sec);
-  const out = await ask({ system: SYSTEM, prompt: brief(video, channel, characters, n, sec), schema: SCRIPT, effort: 'medium', timeoutMs: 15 * 60_000, signal });
+  const out = await ask({ system: SYSTEM, prompt: brief(video, channel, { characters, chosen, series }, n, sec), schema: SCRIPT, effort: 'medium', timeoutMs: 15 * 60_000, signal });
   const scenes = (Array.isArray(out.scenes) ? out.scenes : []).filter((s) => String(s?.narration ?? '').trim()).slice(0, 60).map((s) => ({
     title: cut(s.title, 200), narration: cut(s.narration, 2000), speaker: cut(s.speaker, 60) || 'Narrator', voice: VOICES.includes(s.voice) ? s.voice : VOICES[0],
     art: '', shows: cut(s.shows, 500), cast: cut(s.cast, 150), place: cut(s.place, 100), sound: cut(s.sound, 150), camera: cut(s.camera, 150),
   }));
+  for (const s of scenes) {
+    const voice = characters.find((c) => speaks(c, s))?.voice?.split(' · ')[0];
+    if (VOICES.includes(voice)) s.voice = voice;
+  }
   if (!scenes.length) throw new WriterError('The AI did not return a usable script. Try again or reword the topic.');
   return {
     by: madeBy(out)?.name, scenes: timeScenes(scenes, sec), design: cut(out.design, 1500),

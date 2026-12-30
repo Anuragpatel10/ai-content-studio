@@ -312,6 +312,82 @@ test('Claude writes the script, without tools and from the channel brief', async
   assert.equal((await call('GET', '/api/system')).body.writer.state, 'ready');
 });
 
+test('a new episode joins its series, and the writer knows only the earlier ones', async () => {
+  const kids = await M.Channel.findOne({ name: 'Kahani Kids' });
+  const make = (title, narration, design) => M.Video.create({ title, channel: kids._id, design, scenes: [{ narration }] });
+  const one = await make('पहली कड़ी', `मीकू बंदर नदी पर गया। ${'बीच '.repeat(760)}मीकू घर लौटा।`, 'Meeku: small brown monkey, red scarf');
+  const later = await make('बाद की कड़ी', 'यह बाद में होता है।', 'Later look');
+  const { body: s } = await call('POST', '/api/series', { name: 'मीकू की यात्रा', channel: kids.id, blurb: 'एक बंदर की कहानी' });
+  await call('PATCH', `/api/series/${s._id}`, { episodes: [one.id] });
+  const body = { channel: kids.id, title: 'दूसरी कड़ी', format: 'short', durationSec: 45, series: s._id };
+  const other = await M.Channel.create({ name: 'Other channel' });
+  const count = await M.Video.countDocuments();
+  assert.equal((await call('POST', '/api/videos', { ...body, channel: other.id })).status, 400);
+  assert.equal((await call('POST', '/api/videos', { ...body, series: other.id })).status, 404);
+  assert.equal(await M.Video.countDocuments(), count, 'nothing is made when the series is wrong');
+  await other.deleteOne();
+  const made = await call('POST', '/api/videos', body);
+  assert.equal(made.status, 201);
+  const ids = [one.id, made.body._id, later.id];
+  assert.equal((await call('PATCH', `/api/series/${s._id}`, { episodes: ids })).status, 200);
+  await tick(1000, noon); await writersDone();
+  const { input } = JSON.parse(fs.readFileSync(path.join(tmp, 'last.json'), 'utf8'));
+  for (const t of ['episode 2 of the series "मीकू की यात्रा"', 'एक बंदर की कहानी', '1. पहली कड़ी', 'मीकू बंदर नदी पर गया।', 'मीकू घर लौटा।', 'red scarf']) assert.ok(input.includes(t), t);
+  for (const t of ['बाद की कड़ी', 'यह बाद में होता है।', 'Later look']) assert.ok(!input.includes(t), t);
+  assert.ok(input.length < 8000, 'long stories are shortened');
+  const v = await get(made.body._id);
+  assert.equal(v.status, 'draft'); assert.deepEqual([v.series.name, v.series.number, v.series.total], ['मीकू की यात्रा', 2, 3]);
+  assert.equal((await get((await M.Video.findOne({ title: 'चालाक लोमड़ी' })).id)).series, null);
+  const saved = await call('PATCH', `/api/series/${s._id}`, { name: 'नया नाम', blurb: '' });
+  assert.deepEqual([saved.body.name, saved.body.blurb, saved.body.episodes.length], ['नया नाम', '', 3], 'renaming keeps the episodes');
+});
+
+test('characters: matched by either spelling, chosen for a video, drawn and listed', async () => {
+  const { inScene } = await import('../src/cast.js');
+  const last = () => JSON.parse(fs.readFileSync(path.join(tmp, 'last.json'), 'utf8')).input;
+  const { body: c } = await call('POST', '/api/characters', { name: 'मीकू', aka: 'Meeku, Miku', look: 'Small monkey, red scarf', voice: 'Mohan · Hindi' });
+  const { body: d } = await call('POST', '/api/characters', { name: 'Mia', look: 'Tall girl' });
+  assert.ok(inScene(c, { cast: 'an elephant, Meeku' })); assert.ok(inScene(c, { speaker: 'मीकू' }));
+  assert.ok(!inScene(c, { cast: 'मीकूला, Meekus' })); assert.ok(!inScene(d, { cast: 'Miami' }), 'whole names only');
+
+  const kids = await M.Channel.findOne({ name: 'Kahani Kids' });
+  const body = { channel: kids.id, title: 'मेले की सैर', format: 'short', durationSec: 45 };
+  assert.equal((await call('POST', '/api/videos', { ...body, characters: [kids.id] })).status, 400);
+  const { body: v } = await call('POST', '/api/videos', { ...body, characters: [c._id, c._id] });
+  assert.deepEqual(v.characters, [c._id]);
+  const videosOf = async (id) => (await call('GET', '/api/characters')).body.find((x) => x._id === id).videos.map((x) => x.title);
+  assert.deepEqual(await videosOf(c._id), ['मेले की सैर'], 'chosen, not written yet');
+  await tick(1000, noon); await writersDone();
+  assert.ok(last().includes('must all have a part') && last().includes('red scarf')); assert.ok(!last().includes('Tall girl'));
+  assert.deepEqual(await videosOf(c._id), [], 'the script does not name it');
+  const scenes = (await get(v._id)).scenes.map((s, i) => (i ? s : { ...s, cast: 'Meeku' }));
+  await call('PATCH', `/api/videos/${v._id}`, { scenes });
+  assert.deepEqual(await videosOf(c._id), ['मेले की सैर']);
+  assert.equal((await call('POST', `/api/videos/${v._id}/scenes/${scenes[0]._id}/picture`)).status, 200);
+  assert.ok(last().includes('red scarf'), 'the English spelling brings the look');
+
+  assert.equal((await call('POST', '/api/characters/draw', { name: 'x' })).status, 400);
+  const drawn = await call('POST', '/api/characters/draw', { name: 'मीकू', look: 'Small monkey' });
+  assert.match(drawn.body.art, /^\/uploads\/.+\.png$/);
+  assert.equal((await call('POST', '/api/characters/draw', { look: 'NOPIC' })).status, 502);
+
+  const { body: s } = await call('POST', '/api/series', { name: 'With a cast', channel: kids.id, cast: [c._id, d._id] });
+  assert.equal((await call('PATCH', `/api/series/${s._id}`, { name: 'Same cast' })).body.cast.length, 2);
+  await call('DELETE', `/api/characters/${c._id}`); await call('DELETE', `/api/characters/${d._id}`);
+  assert.equal((await M.Series.findById(s._id)).cast.length, 0); assert.equal((await M.Video.findById(v._id)).characters.length, 0);
+});
+
+test('a regular character always speaks with its own voice', async () => {
+  const { writeScript } = await import('../src/writer.js');
+  const answer = { design: '', altTitles: [], description: '', tags: [], reels: '', whatsapp: '', scenes: [{ narration: 'एक', speaker: 'Meeku', voice: 'Asha' }, { narration: 'दो', speaker: 'Narrator', voice: 'Asha' }] };
+  const out = await (async () => {
+    const file = path.join(tmp, 'claude'); const old = fs.readFileSync(file);
+    fs.writeFileSync(file, `#!${process.execPath}\nif (process.argv[2] === 'auth') console.log('{"loggedIn":true}'); else process.stdin.on('data', () => {}).on('end', () => console.log(${JSON.stringify(JSON.stringify({ is_error: false, structured_output: answer }))}));`);
+    try { return await writeScript({ title: 't', format: 'short', durationSec: 45 }, { characters: [{ name: 'मीकू', aka: 'Meeku', voice: 'Mohan · Hindi' }] }); } finally { fs.writeFileSync(file, old); }
+  })();
+  assert.deepEqual(out.scenes.map((x) => x.voice), ['Mohan', 'Asha']);
+});
+
 test('the user picks the AI, and it can hand over to the other one', async () => {
   const { choice, dropNulls, strictSchema, madeBy, ask } = await import('../src/ai.js');
   const id = String((await M.Video.findOne({ title: 'लाल किले की कहानी' }))._id);

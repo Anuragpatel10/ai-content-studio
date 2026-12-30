@@ -42,7 +42,7 @@ r.patch('/ideas/:id', async (req, res) => {
 r.delete('/ideas/:id', async (req, res) => { must(await Idea.findByIdAndDelete(req.params.id), 'Idea'); res.json({ ok: true }); });
 r.get('/searches', async (req, res) => res.json({ items: await searches(typeof req.query.q === 'string' ? req.query.q : '') }));
 r.get('/series/:id/suggest', async (req, res) => {
-  const s = must(await Series.findById(req.params.id).populate('channel').populate('episodes', 'title'), 'Series');
+  const s = must(await Series.findById(req.params.id).populate('channel').populate('episodes', 'title scenes.narration'), 'Series');
   must(s.channel, 'Channel');
   res.json({ ...(await viaAi(nextEpisode(s))), channel: s.channel._id });
 });

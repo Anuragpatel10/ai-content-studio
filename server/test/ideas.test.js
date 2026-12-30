@@ -77,10 +77,11 @@ test('users keep their own ideas and questions', async () => {
 });
 
 test('the next episode follows the series', async () => {
+  await M.Video.updateOne({ title: 'प्यासा कौआ' }, { scenes: [{ narration: 'कौए ने कंकड़ डाले।' }] });
   const s = await M.Series.create({ name: 'पंचतंत्र', channel: (await M.Channel.findOne())._id, episodes: [(await M.Video.findOne())._id] });
   reply({ is_error: false, structured_output: { title: 'बंदर और मगरमच्छ', why: 'Next tale' } });
   assert.equal((await call('GET', `/api/series/${s.id}/suggest`)).body.title, 'बंदर और मगरमच्छ');
-  assert.ok(asked().includes('पंचतंत्र') && asked().includes('1. प्यासा कौआ'));
+  assert.ok(asked().includes('पंचतंत्र') && asked().includes('1. प्यासा कौआ') && asked().includes('कौए ने कंकड़ डाले।'));
 });
 
 test('searches are what YouTube returns, and failures are said', async () => {

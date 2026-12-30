@@ -10,6 +10,8 @@ import { RENDERS, removeRender } from '../render.js';
 import { YouTubeError, checkVideo } from '../youtube.js';
 import { VoiceError, track } from '../voice.js';
 import { WriterError, choice } from '../ai.js';
+import { placeOf } from '../series.js';
+import { pickCast } from '../cast.js';
 import { rewriteLine, sceneCount, targetSec } from '../writer.js';
 
 const r = Router();
@@ -22,7 +24,8 @@ async function view(video) {
   const job = await Job.findOne({ video: video._id, status: { $in: ['running', 'waiting'] } });
   let behind = null;
   if (job?.status === 'waiting') behind = (await Job.findOne({ kind: 'produce', status: 'running' }).populate('video', 'title'))?.video?.title ?? null;
-  return { ...video.toObject(), job: job && { ...describe(job), behind }, writer: (await choice('writing')).name };
+  const place = await placeOf(video._id);
+  return { ...video.toObject(), series: place && pick(place, ['_id', 'name', 'number', 'total']), job: job && { ...describe(job), behind }, writer: (await choice('writing')).name };
 }
 const startScript = (video) => enqueue(video, 'script', { scenes: sceneCount(video.format, targetSec(video)) });
 
@@ -48,19 +51,24 @@ r.post('/', async (req, res) => {
   const { title, channel, script } = req.body ?? {};
   if (!str(title)?.trim()) throw new HttpError(400, 'Add a topic for your video');
   const ch = must(await Channel.findById(channel), 'Channel');
+  const series = req.body.series ? must(await Series.findById(req.body.series), 'Series') : null;
+  if (series && !series.channel.equals(ch._id)) throw new HttpError(400, 'That series belongs to another channel');
+  const characters = await pickCast(req.body.characters);
   const type = str(req.body.type) || ch.defaultType;
   const format = req.body.format === 'short' ? 'short' : 'long';
   const scenes = str(script)?.trim() ? splitScript(script) : [];
   const target = Math.min(3600, Math.max(5, Number(req.body.durationSec) || (format === 'short' ? 45 : 450)));
   const name = title.trim();
   const video = await Video.create({
-    title: name, channel: ch._id, type, format, scenes, note: str(req.body.note),
+    title: name, channel: ch._id, characters, type, format, scenes, note: str(req.body.note),
     durationSec: scenes.length ? scenes.reduce((a, s) => a + s.durationSec, 0) : target,
     status: scenes.length ? 'draft' : 'writing', stage: scenes.length ? 2 : 0,
     audience: ch.madeForKids ? 'Made for kids' : 'Not made for kids', visibility: ch.defaultVisibility === 'date' ? 'private' : ch.defaultVisibility,
     tags: [ch.name], description: name, social: { reels: `${name} ✨`, whatsapp: `${name} — परिवार के साथ देखें।` },
     activity: [{ at: new Date(), title: 'Draft created', detail: scenes.length ? 'Script pasted by you.' : 'Topic entered by you.' }],
   });
+  // Before the script starts, so that the writer knows the earlier episodes.
+  if (series) await Series.updateOne({ _id: series._id }, { $addToSet: { episodes: video._id } });
   if (!scenes.length) await startScript(video);
   res.status(201).json(video);
 });
@@ -236,7 +244,7 @@ r.post('/:id/scenes/:scene/picture', async (req, res) => {
   const stop = new AbortController();
   res.on('close', () => stop.abort());
   try {
-    return res.json({ art: await drawScene({ video, scene, characters: await Character.find().limit(20).lean(), signal: stop.signal }) });
+    return res.json({ art: await drawScene({ video, scene, characters: await Character.find().lean(), signal: stop.signal }) });
   } catch (e) {
     if (stop.signal.aborted) return undefined;
     throw e instanceof WriterError ? new HttpError(502, e.message) : e;

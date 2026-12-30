@@ -3,6 +3,7 @@ import { Channel, Idea, Video, YtVideo } from './models.js';
 import { HttpError, dayKey } from './lib.js';
 import { ask, madeBy } from './ai.js';
 import { upcoming } from './festivals.js';
+import { storySoFar } from './series.js';
 
 const SYSTEM = `You suggest video topics to a small creator who makes Hindi videos for Indian audiences.
 Every idea must be specific enough to write a script from: a particular story, question, place, person or event, not a theme. Mix familiar favourites with less obvious picks, and fit each channel's brief and audience.
@@ -73,7 +74,7 @@ export async function nextEpisode(series, { signal } = {}) {
   const out = await ask({
     system: SYSTEM, effort: 'low', timeoutMs: 2 * 60_000, signal,
     schema: { type: 'object', additionalProperties: false, required: ['title', 'why'], properties: { title: { type: 'string' }, why: { type: 'string' } } },
-    prompt: `Suggest the next episode of a series.\n\nSeries: ${line(series.name)}\n${series.blurb ? `What ties it together: ${line(series.blurb, 300)}\n` : ''}Episodes so far: ${series.episodes.map((e, i) => `${i + 1}. ${line(e.title, 100)}`).join(' ') || 'none yet'}\n\nChannel\n${await about(series.channel)}`,
+    prompt: `Suggest the next episode of a series. It must fit the earlier episodes without repeating one. Continue the plot only if they tell one connected story.\n\nSeries: ${line(series.name)}\n${series.blurb ? `What ties it together: ${line(series.blurb, 300)}\n` : ''}${storySoFar(series.episodes)}\n\nChannel\n${await about(series.channel)}`,
   });
   const title = line(out.title, 100);
   if (!title) throw new HttpError(502, 'The AI did not suggest an episode. Try again.');

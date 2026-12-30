@@ -2,6 +2,8 @@ import { Character, Job, Settings, Video, settings } from './models.js';
 import { AI_NOTE, VoiceError, isDemo as silentVoices, plan, record } from './voice.js';
 import { WriterError } from './ai.js';
 import { targetSec, writeScript } from './writer.js';
+import { seriesBrief } from './series.js';
+import { castFor } from './cast.js';
 import { drawScene } from './pictures.js';
 import { RenderError, removeRender, render } from './render.js';
 import { runIdeas } from './ideas.js';
@@ -47,7 +49,7 @@ async function write(job, signal) {
     const video = await Video.findById(job.video).populate('channel');
     if (!video) return void (await claim('cancelled'));
     if (video.status !== 'writing') return void (await claim('done')); // saved just before a restart
-    const script = await writeScript(video, { channel: video.channel, characters: await Character.find().limit(20).lean(), signal });
+    const script = await writeScript(video, { channel: video.channel, ...(await castFor(video)), series: await seriesBrief(video._id), signal });
     const now = await Video.findById(job.video);
     if (!now || !(await Job.exists({ _id: job._id, status: 'running' }))) return; // cancelled or deleted meanwhile
     // Fill in only the placeholders made with the video, never details the user typed.
@@ -142,7 +144,7 @@ async function make(job, signal) {
     await at('Visuals');
     const todo = video.scenes.filter((s) => !s.art?.startsWith('/uploads/'));
     if (todo.length) {
-      const characters = await Character.find().limit(20).lean();
+      const characters = await Character.find().lean();
       const t0 = Date.now(); let done = 0; const queue = [...todo.entries()];
       const draw = async () => {
         for (let next = queue.shift(); next; next = queue.shift()) {

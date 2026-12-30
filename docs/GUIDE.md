@@ -35,7 +35,7 @@ The menu on the left:
 | | **Home** | Current work, recent videos and shortcuts |
 | Make | **Videos** | All your videos, by status |
 | | **AI studio** | Films made by agents |
-| | **Series** | Related videos in order, and a suggestion for the next episode |
+| | **Series** | Episodes in order, written to fit the ones before them |
 | | **Characters** | People and animals who return in your stories |
 | Plan | **Ideas** | Topics, festival dates, YouTube searches and research |
 | | **Launch plan** | A weekly schedule for each channel |
@@ -121,7 +121,23 @@ Good to know:
 
 ### Characters and pronunciation
 
-A character has a name, a look and a voice. Claude uses them when a script includes that character, so they look and sound alike in every video. Voice samples are only stored; the app cannot copy a voice.
+A character has a name, a look and a voice, so that they look and sound alike in every video.
+
+- **Choose who is in a video** under **Who is in it** in the New video form. The AI then gives each of them a part. If you choose nobody, it uses a character only when the topic fits.
+- **A series can have a regular cast.** It is chosen for each new episode, and you can change it for one video.
+- **Add other spellings.** If the name is in Hindi, add it in English letters too, because a script may use that for the pictures. A picture gets the saved look only when the scene names the character by one of these spellings.
+- **Draw portrait** shows you the look before you make a video. The AI draws each scene from the description, not from the portrait.
+- **Save as character** is in the **Script** tab of a video, under **Cast & places**. It fills in what the video already says about that character.
+- **Voice samples** are only stored; the app cannot copy a voice.
+
+### Series
+
+A series keeps the episodes of one channel in order. Say under **What ties it together** who returns and whether the story continues, because the AI reads this for every episode.
+
+- **New episode** opens the New video form with the series already chosen. The video joins the series as soon as you create it. You can also choose a series in the form yourself.
+- **The AI reads the earlier episodes first**: all their titles, what is said in the last three that have a script, and the look of the last one. It is asked to keep names, characters and looks the same and not to repeat a story. Check this when you read the script.
+- **Suggest next** gives you a topic that follows from the earlier episodes.
+- **Order matters.** Only episodes above the new one count. Changing the order does not rewrite scripts you already have.
 
 If a word is spoken wrongly, add it under **Network > Edit brand > Shared pronunciation** and write how it sounds in Hindi letters. It applies to every video made after that.
 
@@ -289,7 +305,7 @@ The pages ask the server for news every few seconds while something is running. 
 Topic ─► Script (Claude) ─► you check ─► Voices ─► Pictures (Claude) ─► MP4 (ffmpeg) ─► you check ─► YouTube link
 ```
 
-1. **Script** (`writer.js`, `ai.js`). The server runs the chosen AI, `claude -p` or `codex exec`, with the topic, channel brief, target length and up to 20 characters. It must answer in a fixed JSON format. Claude gets no tools. Codex is an agent, so its shell and other tools are switched off and it runs in an empty read-only folder. Each scene gets time in proportion to its words.
+1. **Script** (`writer.js`, `ai.js`). The server runs the chosen AI, `claude -p` or `codex exec`, with the topic, channel brief, target length, up to 20 characters and, for a series, its earlier episodes (`series.js`). It must answer in a fixed JSON format. Claude gets no tools. Codex is an agent, so its shell and other tools are switched off and it runs in an empty read-only folder. Each scene gets time in proportion to its words.
 2. **Voices** (`voice.js`, `voice-engine.js`, `hindi.js`). Numbers and your pronunciation words are turned into spoken text. Supertonic 3 then speaks each line in a separate process, on the processor. File names come from the text and voice, so an unchanged line is never recorded twice.
 3. **Pictures** (`pictures.js`). Claude draws each missing scene as SVG code. The server refuses anything that is not a plain drawing, such as scripts, links or embedded images, and turns the rest into a PNG. Two pictures are drawn at a time.
 4. **MP4** (`render.js`). ffmpeg makes a clip for each scene with a slow move and captions, joins them, adds the voices and evens out the loudness. The result is 30 frames a second, 1080p, H.264 with AAC sound.
@@ -405,7 +421,7 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 ## Privacy and security
 
 - **There is no login.** The server listens only on your own computer and refuses changes sent from other websites. Do not change `HOST` without adding a login.
-- **The AI you chose** (Claude from Anthropic, or Codex from OpenAI) receives your topics, notes, briefs, scripts and character descriptions. For ideas it also gets your video titles and public view counts. This counts towards your usage there. With Claude, if `ANTHROPIC_API_KEY` is set, it may be billed to that account instead.
+- **The AI you chose** (Claude from Anthropic, or Codex from OpenAI) receives your topics, notes, briefs, scripts and character descriptions. A new episode of a series also sends the earlier episodes. For ideas it also gets your video titles and public view counts. This counts towards your usage there. With Claude, if `ANTHROPIC_API_KEY` is set, it may be billed to that account instead.
 - **Google receives** the words you type under **Searches**, and YouTube sees requests for the channels and videos you link.
 - **Voices and video files** are made on your computer.
 - **Cloud services in AI studio**, such as Runway, Gemini or Tripo, receive what they need to make a clip or model. They need a key, and a limit above 0.

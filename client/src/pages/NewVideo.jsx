@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Blocks, BookOpen, Check, Flame, Ghost, Leaf, Lightbulb, Moon, PencilLine, Smartphone } from 'lucide-react';
 import { useAct, useGet } from '../api.js';
+import CastPicker from '../CastPicker.jsx';
 import { Area, Art, Btn, Field, Input, Load, NeedChannel, Page, Select } from '../ui.jsx';
 
 const TYPES = [['Sleep and bedtime', Moon, 'indigo'], ['Short story', BookOpen, 'orange'], ['Kids cartoon 3D', Blocks, 'pink'], ['Horror and mystery', Ghost, 'violet'], ['YouTube Short', Smartphone, 'red'], ['Facts and explainers', Lightbulb, 'amber'], ['Devotional', Flame, 'orange'], ['Relax and nature', Leaf, 'green'], ['Hand-drawn story', PencilLine, 'teal']];
@@ -10,16 +11,20 @@ const LENGTHS = { long: [[150, '2–3 minutes'], [270, '4–5 minutes'], [450, '
 function Form({ channels }) {
   const [params] = useSearchParams();
   const first = channels.find((c) => c._id === params.get('channel')) ?? channels[0];
-  const [f, setF] = useState({ channel: first?._id, title: params.get('title') ?? '', type: first?.defaultType ?? 'Short story', format: params.get('format') === 'short' ? 'short' : 'long', durationSec: params.get('format') === 'short' ? 45 : 450, script: '' });
+  const [f, setF] = useState({ channel: first?._id, series: params.get('series') ?? '', title: params.get('title') ?? '', type: TYPES.find(([t]) => t === params.get('type'))?.[0] ?? first?.defaultType ?? 'Short story', format: params.get('format') === 'short' ? 'short' : 'long', durationSec: params.get('format') === 'short' ? 45 : 450, script: '' });
   const [paste, setPaste] = useState(false);
   const [act, busy] = useAct();
   const go = useNavigate();
+  const all = useGet('/series').data ?? [];
+  const mine = all.filter((s) => s.channel?._id === f.channel);
+  const series = mine.find((s) => s._id === f.series);
+  const cast = f.cast ?? series?.cast ?? []; // the series decides until the user does
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const format = (v) => set({ format: v, durationSec: v === 'short' ? 45 : 450 });
   const submit = async (e) => {
     e.preventDefault();
-    const { script, ...rest } = f;
-    const v = await act('/videos', { body: { ...rest, ...(paste && script.trim() && { script }) } });
+    const { script, series: picked, cast: _, ...rest } = f;
+    const v = await act('/videos', { body: { ...rest, ...(picked && { series: picked }), characters: cast, ...(paste && script.trim() && { script }) } });
     if (!v) return;
     const idea = params.get('idea');
     if (idea) await act(`/ideas/${idea}`, { method: 'PATCH', body: { status: 'used' } });
@@ -29,9 +34,11 @@ function Form({ channels }) {
     <form onSubmit={submit}>
       <section className="card stack tight">
         <div className="split">
-          <Field label="Channel"><Select value={f.channel} onChange={(id) => set({ channel: id, type: channels.find((c) => c._id === id).defaultType })} options={channels.map((c) => [c._id, c.name])} /></Field>
+          <Field label="Channel"><Select value={f.channel} onChange={(id) => set({ channel: id, series: '', cast: undefined, type: channels.find((c) => c._id === id).defaultType })} options={channels.map((c) => [c._id, c.name])} /></Field>
           <Field label="Topic" hint={params.get('why') ?? 'One sentence is enough.'}><Input value={f.title} onChange={(title) => set({ title })} maxLength={100} required placeholder="शेर और चतुर खरगोश की कहानी" /></Field>
         </div>
+        {mine.length > 0 && <Field label="Series" hint={series ? `This becomes episode ${series.episodes.length + 1}.${paste || !series.episodes.length ? '' : ' The AI reads the earlier episodes first.'}` : 'Optional.'}><Select value={f.series} onChange={(id) => set({ series: id, cast: undefined })} options={[['', 'Not in a series'], ...mine.map((s) => [s._id, s.name])]} /></Field>}
+        {!paste && <CastPicker label="Who is in it" value={cast} onChange={(x) => set({ cast: x })} hint={cast.length ? 'The AI gives each of them a part.' : 'Optional. If you choose nobody, the AI uses a character only when the topic fits.'} />}
         {paste && <Field label="Your script" hint="Leave a blank line between scenes."><Area rows={6} value={f.script} onChange={(script) => set({ script })} /></Field>}
         <div><Btn kind="link" onClick={() => setPaste(!paste)}>{paste ? 'Write it for me instead' : 'Paste your own script'}</Btn></div>
       </section>
