@@ -167,6 +167,8 @@ If a word is spoken wrongly, add it under **Network > Words the voices say wrong
 4. The title, picture size and limits already have sensible values. Open **Title, quality and limits** to change them.
 5. Choose **Make the film**, or **Save as draft** to start it later.
 
+The studio first writes a **creative brief**: kind of film, audience, look, scenes, characters, voices, music and what must be right. Unless the film is Autonomous, it waits for you. Choose **Approve**, **Ask for changes** to send a note, or **Change it myself** to edit it and approve in one step. The whole film follows this brief.
+
 On the **AI studio** page every film shows where it stands and one button for its next step. Films that need you come first. **Regenerate** makes the whole film again as a new version, with your note about what should be different. The earlier film stays, and **Versions** on the film's page switches between them. **Make a similar one** opens the form with the same idea and settings.
 
 | Kind | Best for | Note |
@@ -180,7 +182,7 @@ On the **AI studio** page every film shows where it stands and one button for it
 | Level | When it stops for you |
 |---|---|
 | Autonomous | Never |
-| Supervised | For the script and the final video |
+| Supervised | For the creative brief, the script and the final video |
 | Manual | At every checkpoint |
 
 ### Limits

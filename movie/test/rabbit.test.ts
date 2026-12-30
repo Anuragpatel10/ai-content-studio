@@ -6,7 +6,7 @@ import amqp from 'amqplib';
 import type { Context, TaskSpec } from '../src/agents/base.ts';
 import { LANES } from '../src/contracts.ts';
 import type { AgentId, Lane, TaskMessage } from '../src/contracts.ts';
-import { fakeAgents, testDb, until } from './helpers.ts';
+import { fakeAgents, passBrief, testDb, until } from './helpers.ts';
 
 const url = process.env.RABBITMQ_TEST_URL ?? '';
 const skip = url ? false : 'RABBITMQ_TEST_URL is not set: this suite needs a running RabbitMQ';
@@ -34,7 +34,7 @@ async function film(title: string, workers: number, graph: TaskSpec[], work: (ke
   const name = prefix();
   const agents = fakeAgents(async (_i, ctx) => { if (ctx.task.key === 'plan') { ctx.spawn(graph); return { value: 1 }; } return { value: await work(ctx.task.key, ctx) }; }, { lane });
   const queues = Array.from({ length: workers }, () => new Q.RabbitQueue(url, name)); const all = queues.map((queue) => new O.Orchestrator({ queue, agents }));
-  const p = await all[0].create({ title, prompt: 'x' }); for (const o of all) await o.start(); await all[0].begin(p._id);
+  const p = await all[0].create({ title, prompt: 'x' }); for (const o of all) await o.start(); await all[0].begin(p._id); await passBrief(all[0], p._id);
   const done = () => until(`${title} to finish`, async () => (await D.Project.findById(p._id).lean())!.status === 'completed', 25_000);
   return { name, queues, all, id: p._id, done, stop: () => Promise.all(all.map((o) => o.stop())) };
 }

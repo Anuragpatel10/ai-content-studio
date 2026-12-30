@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { z } from 'zod';
 import { blender } from '../blender.ts';
+import { briefOf } from '../brief.ts';
 import { CharacterDesign, EnvironmentDesign } from '../contracts.ts';
 import type { Script } from '../contracts.ts';
 import { FatalError } from '../errors.ts';
@@ -17,6 +18,7 @@ import { used } from '../trace.ts';
 
 const Which = z.object({ id: z.string() }).passthrough();
 export const seedOf = (s: string) => [...s].reduce((a, c) => (Math.imul(a, 31) + c.codePointAt(0)!) >>> 0, 7) % 2 ** 31;
+const lookOf = async (ctx: Context) => { const b = await briefOf(ctx.project); return b ? `\nLook of the whole film: ${b.look}\nAudience: ${b.audience}` : ''; };
 const asked = (ctx: Context) => (ctx.feedback ? `\nThe creator rejected the last version and asked for this: ${ctx.feedback}` : '');
 const NEGATIVE = 'text, watermark, logo, extra limbs, deformed, blurry, cropped, scary';
 const FUR: Record<string, [string, string, string]> = { rabbit: ['#d9b48f', '#fff3e2', '#f2a7a7'], bear: ['#8a5a3b', '#d9b48f', '#5b3a26'], cat: ['#e79a4b', '#fff0dc', '#b8652a'], fox: ['#e2703a', '#fff4e6', '#5a2f1f'], dog: ['#c99762', '#fbead2', '#7a5234'], mouse: ['#a9a9b4', '#eceaf0', '#f2a7b5'], lion: ['#e5b159', '#fbe6b8', '#a8622a'], elephant: ['#9aa6b8', '#c9d1dd', '#e8b4b8'], monkey: ['#8c6242', '#e8c7a0', '#5c3c26'], bird: ['#4f9fe0', '#f4f0dc', '#f2a93b'], child: ['#d79f78', '#d79f78', '#2f2320'], adult: ['#c98f68', '#c98f68', '#2a201d'] };
@@ -32,10 +34,10 @@ export const characterDesigner: Agent = {
       async run({ id }, ctx) {
         const { script } = ctx.dep<{ script: Script }>('script'); const c = script.cast.find((x) => x.id === id);
         if (!c) throw new FatalError(`${id} is not in the script`);
-        const { value, ai } = await thinkOr(ctx, () => think({
+        const { value, ai } = await thinkOr(ctx, async () => think({
           schema: CharacterDesign, effort: 'low', signal: ctx.signal,
           system: 'You design characters for stylised 3D animated family films: simple readable shapes, big expressive eyes, a clear silhouette and a limited, warm palette. Animals stand upright on two legs. Colours are #rrggbb. "prompt" describes the character alone in an A-pose for an image model, in English.',
-          prompt: `Design ${c.name}, id "${c.id}", species "${c.species}" (${c.role}). ${c.look}\nFilm: ${script.logline}\nOther characters, who must look clearly different: ${script.cast.filter((x) => x.id !== id).map((x) => `${x.name} (${x.species}): ${x.look}`).join('; ') || 'none'}\nHeight in metres: about ${TALL[c.species]} for this species as the hero scale of the film. headScale between 1.1 and 1.5 looks cute.${asked(ctx)}`,
+          prompt: `Design ${c.name}, id "${c.id}", species "${c.species}" (${c.role}). ${c.look}\nFilm: ${script.logline}${await lookOf(ctx)}\nOther characters, who must look clearly different: ${script.cast.filter((x) => x.id !== id).map((x) => `${x.name} (${x.species}): ${x.look}`).join('; ') || 'none'}\nHeight in metres: about ${TALL[c.species]} for this species as the hero scale of the film. headScale between 1.1 and 1.5 looks cute.${asked(ctx)}`,
         }), (): CharacterDesign => {
           const [body, belly, accent] = FUR[c.species];
           return { id: c.id, name: c.name, species: c.species, description: c.look, clothing: 'a small scarf', materials: 'soft matte fur', height: TALL[c.species], headScale: 1.25, colors: { body, belly, accent, clothes: '#3f8fbf', eyes: '#2b1b14' }, prompt: `cute stylised 3D ${c.species} character, ${c.look}, small scarf, A-pose, full body`, negativePrompt: NEGATIVE };
@@ -69,10 +71,10 @@ export const environmentDesigner: Agent = {
       async run({ id }, ctx) {
         const { script } = ctx.dep<{ script: Script }>('script'); const p = script.places.find((x) => x.id === id);
         if (!p) throw new FatalError(`${id} is not in the script`);
-        const { value, ai } = await thinkOr(ctx, () => think({
+        const { value, ai } = await thinkOr(ctx, async () => think({
           schema: EnvironmentDesign, effort: 'low', signal: ctx.signal,
           system: 'You design environments for stylised 3D animated family films: rich but readable, a limited palette, and light that carries the mood. Colours are #rrggbb of the materials in neutral light. "prompt" describes the place without characters for an image model, in English.',
-          prompt: `Design ${p.name}, id "${p.id}", kind "${p.kind}". ${p.look}\nFilm: ${script.logline}\nHappens here: ${script.scenes.filter((s) => s.place === id).map((s) => s.action).join(' ')}\nOther places: ${script.places.filter((x) => x.id !== id).map((x) => `${x.name}: ${x.look}`).join('; ') || 'none'}${asked(ctx)}`,
+          prompt: `Design ${p.name}, id "${p.id}", kind "${p.kind}". ${p.look}\nFilm: ${script.logline}${await lookOf(ctx)}\nHappens here: ${script.scenes.filter((s) => s.place === id).map((s) => s.action).join(' ')}\nOther places: ${script.places.filter((x) => x.id !== id).map((x) => `${x.name}: ${x.look}`).join('; ') || 'none'}${asked(ctx)}`,
         }), (): EnvironmentDesign => ({ id: p.id, name: p.name, kind: p.kind, description: p.look, atmosphere: 'warm and calm', lighting: SUN[p.kind], colors: { ground: '#6f9a4a', foliage: '#4e8f3f', accent: '#f2b84b', water: '#4fb3c9' }, density: 0.7, prompt: `stylised 3D ${p.kind}, ${p.look}, animated film background`, negativePrompt: NEGATIVE }));
         const design = { ...value, id: p.id, name: p.name, kind: p.kind };
         return { design, ref: refOf(await ctx.save({ kind: 'environment', name: p.id, folder: 'environments', ext: 'json', data: design, ...origin(ai) })) };

@@ -7,7 +7,7 @@ import { DEFAULT_LIMITS, Limits, MODES, MotionScene } from '../src/media.ts';
 import type { Autonomy, Slide } from '../src/media.ts';
 import { MODE_INFO, routeByRules } from '../src/router.ts';
 import { DEPARTMENTS } from '../src/specialists.ts';
-import { fakeAgents, testDb, tinyGlb, until } from './helpers.ts';
+import { fakeAgents, passBrief, testDb, tinyGlb, until } from './helpers.ts';
 
 let db: Awaited<ReturnType<typeof testDb>>;
 let O: typeof import('../src/orchestrator.ts'); let D: typeof import('../src/db.ts'); let Q: typeof import('../src/queue.ts');
@@ -19,7 +19,7 @@ async function film(title: string, graph: TaskSpec[], work: (key: string, ctx: C
   const agents = fakeAgents(async (_i, ctx) => { if (ctx.task.key === 'plan') { ctx.spawn(graph); return { value: 1 }; } return { value: await work(ctx.task.key, ctx) }; }, { problems: (out) => o.problems?.(out.value) as Problem[] });
   const orch = new O.Orchestrator({ queue: new Q.LocalQueue(), agents });
   const p = await orch.create({ title, prompt: 'x', mode: 'explainer', autonomy: o.autonomy ?? 'autonomous', auto: (o.autonomy ?? 'autonomous') === 'autonomous', limits: { ...DEFAULT_LIMITS, ...o.limits } });
-  await orch.start(); await orch.begin(p._id);
+  await orch.start(); await orch.begin(p._id); if (o.autonomy && o.autonomy !== 'autonomous') await passBrief(orch, p._id);
   const project = () => D.Project.findById(p._id).lean().then((x) => x!);
   const state = (s: string) => until(`${title} to be ${s}`, async () => { const x = await project(); return x.status === s && x; });
   return { orch, id: p._id, slug: p.slug, project, state, waiting: (not?: unknown) => until('approval', async () => { const a = await D.Approval.findOne({ project: p._id, status: 'pending' }).lean(); return a && String(a._id) !== String(not) && a; }) };

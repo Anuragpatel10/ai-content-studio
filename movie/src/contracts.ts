@@ -15,7 +15,7 @@ export const STAGES = ['script', 'storyboard', 'characters', 'images', 'models',
 export type Stage = (typeof STAGES)[number];
 
 /** Checkpoints a person signs off, unless the project runs in automatic mode. */
-export const GATES = ['script', 'character-design', 'environment-design', 'character-3d', 'animation-preview', 'final-video'] as const;
+export const GATES = ['creative-brief', 'script', 'character-design', 'environment-design', 'character-3d', 'animation-preview', 'final-video'] as const;
 export type Gate = (typeof GATES)[number];
 
 /** Work lanes. Each has its own concurrency, so heavy work never piles up on one machine. */

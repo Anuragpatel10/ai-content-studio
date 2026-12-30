@@ -177,6 +177,7 @@ export function movieRoutes(o: Orchestrator) {
   r.post('/:id/tasks/:taskId/cancel', async (q, s) => { await o.cancelTask(q.params.id, q.params.taskId); did(s); });
   r.post('/:id/approvals/:approvalId', async (q, s) => {
     if (typeof q.body?.approve !== 'boolean') throw new MovieError(400, 'Say whether to approve');
+    if (q.body.brief !== undefined) { if (!q.body.approve) throw new MovieError(400, 'A changed brief is approved in the same step'); await o.approveBrief(q.params.id, q.params.approvalId, q.body.brief); return did(s); }
     await o.decide(q.params.id, q.params.approvalId, q.body.approve, String(q.body.note ?? '').slice(0, 2000)); did(s);
   });
   return r;

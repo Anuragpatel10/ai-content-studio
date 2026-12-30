@@ -22,7 +22,7 @@ export const MODES = { 'animation-3d': '3D animation', explainer: 'Explainer', a
 export const modeName = (m) => (m ? MODES[m] ?? nice(m) : 'Kind not chosen yet');
 export const AUTONOMY = {
   autonomous: ['Autonomous', 'Never stops for approval. You see the finished film.'],
-  supervised: ['Supervised', 'Stops twice: you approve the script and the final video.'],
+  supervised: ['Supervised', 'Stops three times: you approve the brief, the script and the final video.'],
   manual: ['Manual', 'Stops at every checkpoint and waits for you.'],
 };
 
@@ -39,7 +39,7 @@ const STATE = {
 };
 export const State = ({ s, children }) => { const [label, tone] = STATE[s] ?? [s, 'wait']; return <span className="badge" style={{ '--t': `var(--${tone})` }}>{children ?? label}</span>; };
 export const stateName = (s) => STATE[s]?.[0] ?? s;
-export const GATES = { script: 'Script', 'character-design': 'Character design', 'environment-design': 'Environment design', 'character-3d': '3D character', 'animation-preview': 'Animation', 'final-video': 'Final video' };
+export const GATES = { 'creative-brief': 'Creative brief', script: 'Script', 'character-design': 'Character design', 'environment-design': 'Environment design', 'character-3d': '3D character', 'animation-preview': 'Animation', 'final-video': 'Final video' };
 
 /** "image-to-3d" → "Image to 3d". Used only where the server gives no name. */
 export const nice = (s = '') => { const t = s.replaceAll('-', ' ').replace(/\b3d\b/, '3D'); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -69,7 +69,7 @@ export function latest(artifacts) {
   return [...top.values()];
 }
 
-const FIXED = { script: 'Script', storyboard: 'Storyboard', poster: 'Cover picture', subtitles: 'Subtitles', manifest: 'Production summary', quality: 'Quality checks', mix: 'Full sound', 'mix-music': 'Music', 'mix-without-music': 'Sound without music', edit: 'Your edit' };
+const FIXED = { brief: 'Creative brief', script: 'Script', storyboard: 'Storyboard', poster: 'Cover picture', subtitles: 'Subtitles', manifest: 'Production summary', quality: 'Quality checks', mix: 'Full sound', 'mix-music': 'Music', 'mix-without-music': 'Sound without music', edit: 'Your edit' };
 /** Names people know for the files of a film. Files are named after ids such as "star-falls-line-1"; the tasks know what each id is called. */
 export function namer(d) {
   const names = {};

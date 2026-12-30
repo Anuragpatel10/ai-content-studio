@@ -5,6 +5,7 @@ An agent is code, not a prompt file. Each one (`src/agents/`) has an id, respons
 | Agent | Actions | Lane |
 |---|---|---|
 | `director` | `plan-production`, `assign-production`, `deliver` | cpu |
+| `media-router` | `write-brief` (`choose-mode` only in films from before the brief) | llm |
 | `script-writer` | `write-script` | llm |
 | `storyboard` | `draw-storyboard` | llm |
 | `character-designer` | `design-character` | llm |
@@ -25,7 +26,7 @@ Claude writes the script, storyboard and designs. The other agents are determini
 
 ## Task graph
 
-`plan` → `script` ✋ → `assign`, which adds everything else:
+`brief` ✋ → `plan` → `script` ✋ → `assign`, which adds everything else:
 
 ```
 design.<character> ─► images ✋ ─► model ─► process ✋ ─► rig ─► animate ✋ ─┐
@@ -74,7 +75,7 @@ Every decision is kept in `movie_approvals`. An approval that was lost in a cras
 
 ## Autonomy, limits and repair
 
-- **Levels:** `autonomous` asks nothing, `supervised` stops for the script and the final film, `manual` stops at every checkpoint.
+- **Levels:** `autonomous` asks nothing, `supervised` stops for the brief, the script and the final film, `manual` stops at every checkpoint.
 - **Limits** per film: USD, credits, AI calls, minutes of work, repairs. At a limit the film pauses and says which one.
 - **Repair:** a review can return `problems` that name the task behind them. That task runs again with a note, then everything built on it, then the review. Work a person approved is never replaced this way.
 - **Events:** log entries carry an `event` such as `task.failed` or `production.completed`.

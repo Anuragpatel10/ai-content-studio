@@ -4,7 +4,7 @@
  *   node movie/src/cli.ts make "A bear finds a lantern" --title "Lantern" --seconds 20 --language Hindi --height 720
  *   node movie/src/cli.ts make "Why is the sky blue?" --mode explainer       or advert, animation-2d, realistic; auto chooses
  *   node movie/src/cli.ts resume <slug> | list
- * Approvals are automatic here, unless you add --ask and decide in the dashboard. --supervised stops for the script and the finished film.
+ * Approvals are automatic here, unless you add --ask and decide in the dashboard. --supervised stops for the brief, the script and the finished film.
  * Limits: --max-usd 0 --max-credits 0 --max-calls 60 --max-minutes 240 --repairs 2. Paid services stay off while the first two are 0.
  */
 import fs from 'node:fs';

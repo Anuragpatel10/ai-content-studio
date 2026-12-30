@@ -14,8 +14,8 @@ export const DEPARTMENTS: { name: string; specialists: Specialist[] }[] = [
   { name: 'Direction', specialists: [
     s('Chief Director', 'Assigns the production and delivers the film.', ['director/assign-production', 'director/deliver']),
     s('Production Planner', 'Splits the film into tasks and what waits for what.', ['director/plan-production', 'director/assign-production']),
-    s('Creative Strategist', 'Angle, audience and hook.', ['script-writer/write-script', 'script-writer/write-motion-script'], 'Decided while writing the script; there is no separate step.'),
-    s('Model Router', 'Chooses how a request is made.', ['media-router/choose-mode']),
+    s('Creative Strategist', 'Writes the creative brief: audience, look, scenes, characters and what must be right.', ['media-router/write-brief']),
+    s('Model Router', 'Chooses how a request is made.', ['media-router/write-brief', 'media-router/choose-mode']),
     s('Budget Controller', 'Pauses a film at its limits and refuses paid jobs above them.', [], 'Part of the orchestrator, not a task.', 'implemented'),
     s('Workflow Optimizer', 'Learns from past run times.', [], 'Times and failures of every tool are recorded; nothing is chosen from them yet.', 'partial'),
     s('Production Memory', 'Keeps decisions and repairs, and adds them to later prompts of the same film.', [], 'Part of the orchestrator, not a task.', 'implemented'),

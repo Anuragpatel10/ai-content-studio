@@ -10,7 +10,7 @@ export type Mode = (typeof MODES)[number];
 /** Which engine draws the frames. */
 export const engineOf = (m: Mode) => (m === 'animation-3d' ? 'three' as const : 'motion' as const);
 
-/** autonomous: no approvals. supervised: script and final video. manual: every gate. */
+/** autonomous: no approvals. supervised: brief, script and final video. manual: every gate. */
 export const AUTONOMY = ['autonomous', 'supervised', 'manual'] as const;
 export type Autonomy = (typeof AUTONOMY)[number];
 /** Production stops with a clear reason when a limit is reached. null = no limit. */

@@ -2,6 +2,7 @@ import { Suspense, lazy, useState } from 'react';
 import { BookmarkPlus, Box, ChevronDown, Download } from 'lucide-react';
 import { useAct, when } from '../../api.js';
 import { Btn, Empty, Modal } from '../../ui.jsx';
+import { BriefView } from './Brief.jsx';
 import { Json, Origin, State, is3d, namer, nice, useFile } from './shared.jsx';
 
 const GlbViewer = lazy(() => import('./GlbViewer.jsx'));
@@ -11,7 +12,7 @@ const KEEP = ['character', 'environment'];
 const isVoice = (a) => a.kind === 'audio' && (a.meta?.role === 'voice' || /-line-\d+$/.test(a.name));
 // The first group that fits takes a file. What fits none is a working file. `ids` are the characters and places.
 const GROUPS = [
-  ['Story', (a) => ['script', 'storyboard'].includes(a.kind)], ['Characters and places', (a) => KEEP.includes(a.kind)],
+  ['Story', (a) => ['brief', 'script', 'storyboard'].includes(a.kind)], ['Characters and places', (a) => KEEP.includes(a.kind)],
   ['Things in the scenes', (a, ids) => a.kind === 'model' && a.name.endsWith('-optimized') && !ids.has(a.name.replace(/-optimized$/, ''))],
   ['Pictures', (a) => a.kind === 'image'], ['Voices', isVoice], ['Music, sound and subtitles', (a) => ['audio', 'subtitles'].includes(a.kind)], ['Videos', (a) => a.kind === 'video'],
 ];
@@ -42,18 +43,19 @@ export function DesignView({ v }) {
     </div>
   );
 }
-function Data({ a }) {
+function Data({ a, feeling }) {
   const { data, error } = useFile(/\.json$/i.test(a.file) ? a.url : null);
   if (!/\.json$/i.test(a.file)) return <a className="lnk" href={a.url} target="_blank" rel="noreferrer">Open the file</a>;
   if (error) return <p className="err sm">{error}</p>;
   if (!data) return <p className="muted sm">Loading…</p>;
+  if (a.kind === 'brief' && Array.isArray(data.scenes)) return <BriefView b={data} feeling={feeling} />;
   if (a.kind === 'script' && Array.isArray(data.scenes)) return <ScriptView s={data} />;
   if (['character', 'environment'].includes(a.kind) && data.description) return <DesignView v={data} />;
   return <Json value={data} />;
 }
 
 /** One artifact, shown as what it is. `open` shows models and documents in place, not behind a button. `model` is the 3D model of a character or place. */
-export function ArtifactView({ a, name = a.name, versions = [], open, onKeep, model, poster }) {
+export function ArtifactView({ a, name = a.name, versions = [], open, onKeep, model, poster, feeling }) {
   const [show, setShow] = useState(false);
   const [zoom, setZoom] = useState(null);
   const image = /\.(png|jpe?g|webp|svg)$/i.test(a.file);
@@ -64,7 +66,7 @@ export function ArtifactView({ a, name = a.name, versions = [], open, onKeep, mo
   else if (model && !open) body = <><button type="button" className="shot blank" onClick={() => setZoom(model)}><Box size={26} /><span>View in 3D</span></button><Btn onClick={() => setShow(true)}>Read the design</Btn></>;
   else if (/\.(wav|mp3|m4a|ogg)$/i.test(a.file)) body = <audio controls preload="none" src={a.url} aria-label={name} />;
   else if (/\.(mp4|webm)$/i.test(a.file)) body = <video controls preload="metadata" poster={poster ?? undefined} src={a.url} aria-label={name} />;
-  else body = open ? <Data a={a} /> : <Btn onClick={() => setShow(true)}>Open</Btn>;
+  else body = open ? <Data a={a} feeling={feeling} /> : <Btn onClick={() => setShow(true)}>Open</Btn>;
   return (
     <article className={`asset ${wide ? 'wide' : ''}`}>
       {body}
@@ -73,7 +75,7 @@ export function ArtifactView({ a, name = a.name, versions = [], open, onKeep, mo
       <div className="row between"><span className="muted sm">{when(a.createdAt, true)}</span><span className="row">{a.approved && <State s="approved" />}<a className="lnk" href={a.url} download aria-label={`Download ${name}`}><Download size={15} /></a></span></div>
       {onKeep}
       {versions.length > 0 && <details><summary>{versions.length} earlier {versions.length === 1 ? 'version' : 'versions'}</summary><ul className="sm">{versions.map((v) => <li key={v._id} className="row between"><button type="button" className="lnk" onClick={() => (/\.(png|jpe?g|webp|svg)$/i.test(v.file) ? setZoom(v) : isGlb(v) ? setZoom(v) : window.open(v.url, '_blank', 'noopener'))}>v{v.version}</button><span className="muted">{when(v.createdAt, true)}{v.approved && ' · approved'}</span></li>)}</ul></details>}
-      {show && <Modal wide title={name} onClose={() => setShow(false)}>{isGlb(a) ? <Glb url={a.url} label={name} /> : <Data a={a} />}</Modal>}
+      {show && <Modal wide title={name} onClose={() => setShow(false)}>{isGlb(a) ? <Glb url={a.url} label={name} /> : <Data a={a} feeling={feeling} />}</Modal>}
       {zoom && <Modal wide title={zoom.version > 1 || versions.length > 0 ? `${name}, version ${zoom.version}` : name} onClose={() => setZoom(null)}>{isGlb(zoom) ? <Glb url={zoom.url} label={name} /> : <img className="zoom" src={zoom.url} alt={name} />}</Modal>}
     </article>
   );
@@ -101,7 +103,7 @@ export default function Assets({ d, p }) {
   const place = ([a]) => { const [, scene, line] = a.name.match(/^(.*)-line-(\d+)$/) ?? []; return order.indexOf(scene) * 1000 + Number(line ?? 0); };
   const rest = new Set(items);
   const groups = GROUPS.map(([title, match]) => { const list = items.filter((x) => rest.has(x) && match(x[0], ids)); list.forEach((x) => rest.delete(x)); return [title, title === 'Voices' ? list.sort((x, y) => place(x) - place(y)) : OLDEST_FIRST.includes(title) ? list.toReversed() : list]; }).filter(([, l]) => l.length > 0);
-  const cards = (list, plain) => <div className="art-grid">{list.map(([a, ...old]) => <ArtifactView key={a._id} a={a} name={name(plain ? { ...a, name: a.name.replace(/-optimized$/, '') } : a)} versions={old} model={modelOf(a)} poster={a.kind === 'video' ? p.art : null} onKeep={is3d(p) && KEEP.includes(a.kind) && /\.json$/i.test(a.file) ? <Keep a={a} p={p} name={name(a)} /> : null} />)}</div>;
+  const cards = (list, plain) => <div className="art-grid">{list.map(([a, ...old]) => <ArtifactView key={a._id} a={a} name={name(plain ? { ...a, name: a.name.replace(/-optimized$/, '') } : a)} versions={old} model={modelOf(a)} poster={a.kind === 'video' ? p.art : null} feeling={p.voice === 'ai-voice'} onKeep={is3d(p) && KEEP.includes(a.kind) && /\.json$/i.test(a.file) ? <Keep a={a} p={p} name={name(a)} /> : null} />)}</div>;
   return (
     <div className="stack">
       {items.some(([a]) => a.procedural) && <p className="note">“Procedural” means built by code, not made by an AI generator. Each file says where it came from.</p>}

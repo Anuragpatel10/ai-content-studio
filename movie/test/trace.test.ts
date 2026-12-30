@@ -29,7 +29,7 @@ test('the wait counts from the moment a task could start', async () => {
   assert.ok(Math.max(a.waitMs, b.waitMs) >= 180, `one waited for the other: ${a.waitMs}, ${b.waitMs}`); assert.ok(Math.min(a.waitMs, b.waitMs) < 150); assert.ok(c.waitMs < 150, `waiting for its inputs is not counted: ${c.waitMs}`); await f.orch.stop();
 });
 test('the graphics card: time in line and the peak of its memory, also when the job fails', async () => {
-  await D.Lock.updateOne({ _id: 'gpu' }, { owner: 'x', note: 'other', until: new Date(Date.now() + 250) }, { upsert: true });
+  await D.Lock.updateOne({ _id: 'gpu' }, { owner: 'x', note: 'other', until: new Date(Date.now() + 1000) }, { upsert: true });
   let free = 7; const probe = async () => ({ name: 'Test', totalGb: 8, freeGb: free });
   const f = await film('Card', [spec('ok'), spec('bad', ['ok'])], (key, ctx) => G.withGpu({ vramGb: 1, note: key, signal: ctx.signal }, async () => { free = 1.75; await wait(60); free = key === 'ok' ? 5 : 0.5; if (key === 'bad') throw new (await import('../src/errors.ts')).FatalError('out of memory'); }, { probe, pollMs: 20, sampleMs: 10 }));
   await f.state('failed'); const [ok] = await f.ended('ok', 1); assert.deepEqual(ok.vram, { peakGb: 6.3, totalGb: 8 }); assert.ok(ok.gpuWaitMs >= 100 && ok.gpuWaitMs <= ok.ms, `${ok.gpuWaitMs} of ${ok.ms}`);

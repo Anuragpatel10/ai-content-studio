@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import type { Context, TaskSpec } from '../src/agents/base.ts';
-import { fakeAgents, testDb, until } from './helpers.ts';
+import { fakeAgents, passBrief, testDb, until } from './helpers.ts';
 
 let db: Awaited<ReturnType<typeof testDb>>;
 let O: typeof import('../src/orchestrator.ts'); let D: typeof import('../src/db.ts'); let Q: typeof import('../src/queue.ts');
@@ -17,7 +17,7 @@ async function film(name: string, graph: TaskSpec[], work: (key: string, ctx: Co
   const queue = new Q.LocalQueue(() => ({ llm: 5, cpu: o.limits ?? 5, gpu: 1, blender: 1, render: 1 }));
   const orch = new O.Orchestrator({ queue, agents });
   const p = await orch.create({ title: name, prompt: 'x', auto: o.auto ?? false });
-  await orch.start(); await orch.begin(p._id);
+  await orch.start(); await orch.begin(p._id); if (!o.auto) await passBrief(orch, p._id);
   const project = () => D.Project.findById(p._id).lean().then((x) => x!);
   const task = (key: string) => D.Task.findOne({ project: p._id, key }).lean().then((x) => x!);
   const state = (s: string) => until(`${name} to be ${s}`, async () => (await project()).status === s);

@@ -2,9 +2,10 @@ import { Fragment, useState } from 'react';
 import { ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { left, useAct, when } from '../../api.js';
 import { Area, Banner, Bar, Btn, Field, Modal, Select } from '../../ui.jsx';
-import { AUTONOMY, GATES, Pill, cost, latest, modeName, namer, nice, span, stagesFor, stateName } from './shared.jsx';
+import { AUTONOMY, GATES, Pill, cost, latest, modeName, namer, nice, span, stagesFor, stateName, useFile } from './shared.jsx';
 import LimitFields, { asText, fromText } from './Limits.jsx';
 import { ArtifactView } from './Assets.jsx';
+import { ChangeBrief } from './Brief.jsx';
 import { Actions, Report } from './VideoTab.jsx';
 
 function Pipeline({ d, p }) {
@@ -75,16 +76,20 @@ function Approval({ a, d, p }) {
   const [reject, setReject] = useState(false);
   const [note, setNote] = useState('');
   const task = d.tasks.find((t) => t.taskId === a.taskId);
-  const items = latest(d.artifacts.filter((x) => x.taskId === a.taskId));
+  const brief = a.gate === 'creative-brief';
+  // What this approval is about, and not a newer file that was never sent.
+  const items = latest(d.artifacts.filter((x) => (brief ? a.artifacts?.includes(x._id) : x.taskId === a.taskId)));
+  const { data } = useFile(brief ? items[0]?.url : null);
   const name = namer(d);
   const decide = async (approve) => { if (await act(`/movies/${p._id}/approvals/${a._id}`, { body: { approve, note: approve ? undefined : note.trim() } }, approve ? 'Approved' : 'Sent back with your note')) setReject(false); };
   return (
     <section className="card stack approval">
       <div className="row between wrap">
         <div><p className="eyebrow sec">Needs your approval</p><h2>{GATES[a.gate] ?? a.gate}{task?.title && task.title !== GATES[a.gate] ? `: ${task.title}` : ''}</h2></div>
-        <div className="row"><Btn disabled={busy} onClick={() => setReject(true)}>Ask for changes</Btn><Btn kind="primary" disabled={busy} onClick={() => decide(true)}><Check size={15} />Approve</Btn></div>
+        <div className="row wrap">{brief && <ChangeBrief a={a} b={data} p={p} />}<Btn disabled={busy} onClick={() => setReject(true)}>Ask for changes</Btn><Btn kind="primary" disabled={busy} onClick={() => decide(true)}><Check size={15} />Approve</Btn></div>
       </div>
-      {items.length ? <div className={`art-grid ${items.length === 1 ? 'one' : ''}`}>{items.map((x) => <ArtifactView key={x._id} a={x} name={name(x)} poster={p.art} open />)}</div> : <p className="muted">This task saved no files. See its output under Tasks.</p>}
+      {brief && <p className="muted sm">The whole film follows this brief. Check it now: later changes cost more time.</p>}
+      {items.length ? <div className={`art-grid ${items.length === 1 ? 'one' : ''}`}>{items.map((x) => <ArtifactView key={x._id} a={x} name={name(x)} poster={p.art} feeling={p.voice === 'ai-voice'} open />)}</div> : <p className="muted">This task saved no files. See its output under Tasks.</p>}
       {a.gate === 'final-video' && d.report && <Report r={d.report} />}
       {reject && (
         <Modal title="What should change?" onClose={() => setReject(false)}>

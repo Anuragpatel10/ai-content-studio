@@ -3,7 +3,7 @@
 | Level | Stops for a person at |
 |---|---|
 | `autonomous` (default) | nothing |
-| `supervised` | script, final film |
+| `supervised` | creative brief, script, final film |
 | `manual` | every checkpoint |
 
 **Limits** (`movie/src/media.ts`): usd 0, credits 0, 60 Claude calls, 240 minutes of work, 2 repairs. At a limit running tasks finish, the film pauses and says which limit. Raise it in the dashboard, then resume. `usd: 0` stops paid work, not free work.

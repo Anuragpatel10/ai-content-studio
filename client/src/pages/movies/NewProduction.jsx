@@ -83,7 +83,7 @@ function Form({ films, like }) {
           {kind('auto', 'Let the studio choose', '', Wand2)}
           {list.map((m) => kind(m.id, m.name ?? MODES[m.id], FILM_PICS[m.id], Film, m.ready === false))}
         </div>
-        <p className="muted sm" style={{ fontWeight: 400 }} aria-live="polite">{f.mode === 'auto' ? 'The studio reads your idea and picks the kind that fits.' : [info?.description, info?.note].filter(Boolean).join(' ')}{info?.ready === false && <> <Link to="/movies/providers">See how to set one up</Link></>}</p>
+        <p className="muted sm" style={{ fontWeight: 400 }} aria-live="polite">{f.mode === 'auto' ? 'The studio reads your idea and proposes the kind in its creative brief.' : [info?.description, info?.note].filter(Boolean).join(' ')}{info?.ready === false && <> <Link to="/movies/providers">See how to set one up</Link></>}</p>
         {modes.isError && <p className="muted sm">The list of kinds could not load, so the studio will choose. {modes.error.message}</p>}
         {f.mode === 'auto' && prompt && <Suggest prompt={prompt} pick={set('mode')} />}
       </div>

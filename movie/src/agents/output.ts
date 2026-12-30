@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { briefOf } from '../brief.ts';
+import type { Brief } from '../brief.ts';
 import { frameCount, movieDuration, sceneFrames, CLIPS } from '../contracts.ts';
 import type { CharacterDesign, Movie, Script } from '../contracts.ts';
 import { RenderJob } from '../db.ts';
@@ -20,8 +22,8 @@ import { used } from '../trace.ts';
 
 const Nothing = z.object({}).passthrough();
 const LineOut = z.object({ sceneId: z.string(), index: z.number(), speaker: z.string(), text: z.string(), file: z.string().nullable(), sec: z.number() });
-/** The narrator is Asha; characters get the other voices in turn. */
-export const castVoices = (s: Pick<Script, 'cast'>) => Object.fromEntries([['narrator', 'Asha'], ...s.cast.map((c, i) => [c.id, ['Neel', 'Mohan', 'Asha'][i % 3]])]) as Record<string, string>;
+/** The voices of the brief. Without one the narrator is Asha, and characters get the other voices in turn. */
+export const castVoices = (s: Pick<Script, 'cast'>, b: Brief | null = null) => Object.fromEntries([['narrator', b?.narrator ?? 'Asha'], ...s.cast.map((c, i) => [c.id, b?.characters.find((x) => x.id === c.id)?.voice ?? ['Neel', 'Mohan', 'Asha'][i % 3]])]) as Record<string, string>;
 
 export const audio: Agent = {
   id: 'audio', name: 'Audio', tools: ['Studio voices', 'Sound synthesiser', 'Mixer'],
@@ -33,7 +35,7 @@ export const audio: Agent = {
       async run(_, ctx) {
         const from = ctx.dep<{ script: Script | MotionScript }>('script').script;
         const script: Pick<Script, 'cast'> & { scenes: { id: string; lines: { speaker: string; text: string }[] }[] } = 'cast' in from ? from : { cast: [], scenes: from.scenes.map((x) => ({ id: x.id, lines: [{ speaker: 'narrator', text: x.narration }] })) };
-        const p = voiceProvider(ctx.project.voice); const strangers = new Set<string>(); const who = castVoices(script); const lines: Line[] = [];
+        const p = voiceProvider(ctx.project.voice); const strangers = new Set<string>(); const who = castVoices(script, await briefOf(ctx.project)); const lines: Line[] = [];
         const all = script.scenes.flatMap((s) => s.lines.filter((l) => l.text.trim()).map((l, index) => ({ ...l, sceneId: s.id, index })));
         if (p.id === 'none') ctx.log('Voices are turned off: the film gets subtitles only.', 'warn');
         for (const [i, l] of all.entries()) {
@@ -84,13 +86,16 @@ export const audio: Agent = {
         // The first time something flutters into the story it gets a small chime.
         let t = 0; if (!('engine' in movie)) for (const s of movie.scenes) { const shot = s.shots.find((x) => x.props.some((p) => p.motion === 'flutter')); if (shot) { effects.push({ pcm: EFFECTS.sparkle(r), at: t + shot.start + 0.2, gain: 0.22 }); break; } t += s.duration; }
         ctx.progress(0.5, 'Mixing');
-        const tune = [{ pcm: music(total, script.title.length * 97 + 5, 'engine' in movie ? 'wonder' : 'calm'), at: 0, gain: 'engine' in movie ? 0.4 : 0.5 }];
+        const wish = (await briefOf(ctx.project))?.music; const usual = 'engine' in movie ? 'wonder' as const : 'calm' as const;
+        if (wish === 'none' && !voice.length) ctx.log('The brief asks for no music, but this film has no voices either. It gets quiet music, so that it is not silent.', 'warn');
+        const mood = wish === 'none' ? (voice.length ? null : 'calm' as const) : wish ?? usual;
+        const tune = mood ? [{ pcm: music(total, script.title.length * 97 + 5, mood), at: 0, gain: 'engine' in movie ? 0.4 : 0.5 }] : [];
         const bytes = mixdown(total, { voice, effects, ambience: amb, music: tune });
-        const a = await ctx.save({ kind: 'audio', name: 'mix', folder: 'audio', ext: 'wav', bytes, provider: 'synthesiser', procedural: true, label: 'Voices with ambience, effects and music made from code', meta: { role: 'mix', sec: total, voices: voice.length, effects: effects.length } });
+        const a = await ctx.save({ kind: 'audio', name: 'mix', folder: 'audio', ext: 'wav', bytes, provider: 'synthesiser', procedural: true, label: `Voices with ambience${mood ? ', effects and music' : ' and effects'} made from code`, meta: { role: 'mix', sec: total, voices: voice.length, effects: effects.length } });
         const sub = movie.subtitles.length ? await ctx.save({ kind: 'subtitles', name: 'subtitles', folder: 'audio', ext: 'srt', bytes: srt(movie.subtitles), provider: 'audio', label: 'Subtitles from the script', meta: { cues: movie.subtitles.length } }) : null;
         // Kept apart as well, so that an edit can change the music alone.
         const stem = async (name: string, b: Buffer, label: string) => refOf(await ctx.save({ kind: 'audio', name, folder: 'audio', ext: 'wav', bytes: b, provider: 'synthesiser', procedural: true, label, meta: { role: 'stem', sec: total } }));
-        const stems = { rest: await stem('mix-without-music', mixdown(total, { voice, effects, ambience: amb, music: [] }), 'The mix without music'), music: await stem('mix-music', mixdown(total, { voice: [], effects: [], ambience: [], music: tune }), 'Music made from code') };
+        const stems = { rest: await stem('mix-without-music', mixdown(total, { voice, effects, ambience: amb, music: [] }), 'The mix without music'), music: await stem('mix-music', mixdown(total, { voice: [], effects: [], ambience: [], music: tune }), mood ? 'Music made from code' : 'No music, as the brief says') };
         return { ref: refOf(a), subtitles: sub && refOf(sub), sec: total, effects: effects.length, stems };
       },
     }),
@@ -147,6 +152,8 @@ const Review = z.object({ ok: z.boolean(), checks: z.array(Check), summary: z.st
 const problemsOf = (o: z.output<typeof Review>): Problem[] => o.checks.filter((c) => !c.ok).flatMap((c): Problem[] => (c.fix?.length ? c.fix.map((f) => ({ check: c.name, problem: c.detail, critical: c.severity === 'critical', key: f.key, note: f.note })) : [{ check: c.name, problem: c.detail, critical: c.severity === 'critical', key: null, note: '' }]));
 async function report(ctx: Context, checks: Check[]) {
   const wrong = checks.filter((c) => !c.ok); const ok = !wrong.some((c) => c.severity === 'critical');
+  const asks = (await briefOf(ctx.project))?.checks ?? [];
+  if (asks.length) checks.push({ name: 'What the brief asks for', ok: true, severity: 'info', detail: `Not measured. Watch for these yourself: ${asks.join(' | ')}` });
   const summary = `${checks.filter((c) => c.ok).length} of ${checks.length} checks passed${wrong.length ? `. Look at: ${wrong.map((c) => c.name).join(', ')}` : ''}.`;
   for (const c of wrong) ctx.log(`${c.name}: ${c.detail}`, c.severity === 'critical' ? 'error' : 'warn');
   const a = await ctx.save({ kind: 'report', name: 'quality', folder: 'metadata', ext: 'json', data: { ok, checks }, provider: 'quality-assurance', label: 'Automatic checks; a person should still watch the film' });

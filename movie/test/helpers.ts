@@ -25,11 +25,16 @@ export async function until<T>(what: string, f: () => Promise<T | null | undefin
 }
 type Work = (input: any, ctx: Context) => Promise<any>;
 /** All agents with one action, "do", whose behaviour the test decides. */
-export function fakeAgents(work: Work, o: { attempts?: number; backoffMs?: number; timeoutMs?: number; lane?: (id: AgentId) => Lane; problems?: (output: any) => Problem[] } = {}) {
+export function fakeAgents(work: Work, o: { attempts?: number; backoffMs?: number; timeoutMs?: number; lane?: (id: AgentId) => Lane; problems?: (output: any) => Problem[]; /** The creative brief that every film begins with. Most tests are about what comes after it. */ brief?: Work } = {}) {
   return Object.fromEntries(AGENT_IDS.map((id): [AgentId, Agent] => [id, {
     id, name: id, responsibilities: ['test'], tools: [], retry: { attempts: o.attempts ?? 3, backoffMs: o.backoffMs ?? 5 }, lane: () => o.lane?.(id) ?? 'cpu',
-    actions: { 'choose-mode': action({ input: z.any(), output: z.any(), timeoutMs: 5000, run: work }), do: action({ problems: o.problems, input: z.object({}).passthrough(), output: z.object({ value: z.any() }), timeoutMs: o.timeoutMs ?? 10_000, run: work }), 'plan-production': action({ input: z.any(), output: z.any(), timeoutMs: 5000, run: work }) },
+    actions: { 'write-brief': action({ input: z.any(), output: z.any(), timeoutMs: 5000, run: o.brief ?? (async () => ({})) }), do: action({ problems: o.problems, input: z.object({}).passthrough(), output: z.object({ value: z.any() }), timeoutMs: o.timeoutMs ?? 10_000, run: work }), 'plan-production': action({ input: z.any(), output: z.any(), timeoutMs: 5000, run: work }) },
   }])) as Record<AgentId, Agent>;
+}
+/** Approve the brief of a film that asks for it, as a person would. */
+export async function passBrief(orch: { decide(p: unknown, a: unknown, yes: boolean): Promise<void> }, id: unknown) {
+  const { Approval } = await import('../src/db.ts');
+  const a = await until('the brief', () => Approval.findOne({ project: id as any, gate: 'creative-brief', status: 'pending' }).lean()); await orch.decide(id, a._id, true);
 }
 export async function server(handler: (q: http.IncomingMessage, body: Buffer, s: http.ServerResponse) => void) {
   const seen: { method: string; url: string; body: Buffer; headers: http.IncomingHttpHeaders }[] = [];

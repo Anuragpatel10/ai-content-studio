@@ -25,7 +25,7 @@ const agents = fakeAgents(async (_i, ctx) => {
   if (k === 'split') ctx.spawn([spec('part.1', ['look'], { gate: 'script' }), spec('part.2', ['split']), spec('join', ['part.1', 'part.2'])]); // part.1 does not wait for the task that adds it
   if (k !== 'plan') { const a = await ctx.save({ kind: 'image', name: k, folder: 'images', ext: 'txt', bytes: `picture of ${k}`, provider: 't', label: 't' }); value = a.version; }
   return { value };
-}, { attempts: 1 }); // so an error after a crash stops the film and is seen (a killed run itself counts as an attempt)
+}, { attempts: 1, brief: async (_i, ctx) => { await ctx.save({ kind: 'image', name: 'brief', folder: 'images', ext: 'txt', bytes: 'brief', provider: 't', label: 't' }); return {}; } }); // so an error after a crash stops the film and is seen (a killed run itself counts as an attempt)
 const orch = new Orchestrator({ queue: new LocalQueue(() => ({ llm: 1, cpu: 1, gpu: 1, blender: 1, render: 1 })), agents });
 await D.Task.updateMany({ status: 'running' }, { $set: { beatAt: new Date(0) } }); // as if the lease had run out
 await orch.start();

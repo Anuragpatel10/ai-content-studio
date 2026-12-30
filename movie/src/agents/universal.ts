@@ -2,9 +2,10 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { Brief, briefOf, briefPrompt, checkBrief, ruleBrief } from '../brief.ts';
 import { CharacterDesign, EnvironmentDesign } from '../contracts.ts';
 import type { Cue } from '../contracts.ts';
-import { LibraryItem, Project } from '../db.ts';
+import { ARTIFACTS, LibraryItem, Project } from '../db.ts';
 import type { LibraryDoc } from '../db.ts';
 import { exportEdit } from '../edit.ts';
 import { FatalError } from '../errors.ts';
@@ -12,7 +13,7 @@ import { ffmpeg, probe } from '../ffmpeg.ts';
 import { inspectGlb } from '../glb.ts';
 import { checkSlide, layoutSlide, trimSlide } from '../layout.ts';
 import type { Media } from '../layout.ts';
-import { libraryFile } from '../library.ts';
+import { libraryFile, libraryOf } from '../library.ts';
 import { DEFAULT_LIMITS, Edit, MODES, MotionFilm, MotionScene, Slide } from '../media.ts';
 import type { MotionScript } from '../media.ts';
 import { think } from '../providers/llm.ts';
@@ -24,7 +25,7 @@ import type { Agent, Context, TaskSpec } from './base.ts';
 import { draw, seedOf } from './design.ts';
 import { fitLengths, subtitlesOf } from './staging.ts';
 import type { Line } from './staging.ts';
-import { thinkOr } from './story.ts';
+import { origin, thinkOr, versionBrief } from './story.ts';
 import { used } from '../trace.ts';
 
 const Nothing = z.object({}).passthrough();
@@ -55,9 +56,28 @@ export function motionTasks(s: MotionScript): TaskSpec[] {
 }
 
 export const mediaRouter: Agent = {
-  id: 'media-router', name: 'Media Router', tools: ['Claude or Codex', 'Mode rules'], responsibilities: ['Read the request', 'Choose how the film is made', 'Say why'],
+  id: 'media-router', name: 'Media Router', tools: ['Claude or Codex', 'Mode rules'], responsibilities: ['Read the request', 'Write the creative brief: kind of film, audience, look, scenes, characters, voices and music', 'Say why'],
   retry: { attempts: 2, backoffMs: 3000 }, lane: () => 'llm',
   actions: {
+    'write-brief': action({
+      input: z.object({ mode: z.enum(MODES).nullable().default(null), library: z.array(z.string()).default([]), feedback: z.string().optional() }).passthrough(), output: z.object({ mode: z.enum(MODES), reason: z.string(), ref: Ref }), timeoutMs: 18 * MIN,
+      async run({ mode, library }, ctx) {
+        const p = ctx.project; const chosen = await libraryOf({ library }); const keep = { mode, library: chosen.map((x) => String(x._id)) }; // one that was removed since cannot be kept
+        const items = [...chosen, ...(!mode || mode === 'animation-3d' ? await LibraryItem.find({ _id: { $nin: chosen.map((x) => x._id) } }).sort({ createdAt: -1 }).limit(30).lean<LibraryDoc[]>() : [])];
+        const old: Brief | null = ctx.feedback ? (await ARTIFACTS.brief.findOne({ project: p._id, kind: 'brief' }).sort({ version: -1 }).lean())?.data ?? null : p.previous ? await briefOf({ _id: p.previous }) : null;
+        ctx.progress(0.1, 'Writing the brief');
+        const check = (b: Brief) => checkBrief(b, { sec: p.durationSec, items, keep: ctx.feedback ? undefined : keep });
+        const { value, ai } = await thinkOr(ctx, async () => think({ schema: Brief, signal: ctx.signal, check, ...briefPrompt(p, { ...keep, items, feedback: ctx.feedback, old, extra: await versionBrief(p) }) }), () => {
+          if (ctx.feedback) ctx.log('The built-in rules cannot follow a note. Change the brief yourself, then approve it.', 'warn');
+          return old && !check(old).length ? old : ruleBrief(p, mode, chosen);
+        });
+        const bad = check(value); if (bad.length) throw new FatalError(bad.join('; '));
+        const a = await ctx.save({ kind: 'brief', name: 'brief', folder: 'script', ext: 'json', data: value, ...origin(ai) });
+        ctx.log(`Proposed as ${value.mode}: ${value.reason}`);
+        return { mode: value.mode, reason: value.reason, ref: refOf(a) };
+      },
+    }),
+    /** Films that were started before the brief existed still have this step. */
     'choose-mode': action({
       input: Nothing, output: z.object({ mode: z.enum(MODES), reason: z.string(), by: z.string() }), timeoutMs: 4 * MIN,
       async run(_, ctx) {
@@ -131,7 +151,7 @@ export const videoGeneration: Agent = {
           return { media: { file: images[0].ref.file, frames: null }, provider, fallback: true, ref: images[0].ref };
         }
         const out = path.join(ctx.tmp, 'clip.mp4'); const { width, height } = { width: Math.round((ctx.project.height * 16) / 9 / 2) * 2, height: ctx.project.height };
-        const request = { prompt: `${sc.slide.visual}${ctx.feedback ? ` ${ctx.feedback}` : ''}`, seconds: Math.max(p.capabilities.seconds[0], Math.min(p.capabilities.seconds[1], Math.ceil(sc.duration))), width, height, fps: ctx.project.fps, seed: seedOf(`${id}${ctx.task.history.length}`), to: out };
+        const look = (await briefOf(ctx.project))?.look; const request = { prompt: `${sc.slide.visual}${look ? ` Look: ${look}.` : ''}${ctx.feedback ? ` ${ctx.feedback}` : ''}`, seconds: Math.max(p.capabilities.seconds[0], Math.min(p.capabilities.seconds[1], Math.ceil(sc.duration))), width, height, fps: ctx.project.fps, seed: seedOf(`${id}${ctx.task.history.length}`), to: out };
         const hooks = { signal: ctx.signal, progress: ctx.progress, log: ctx.log, cost: ctx.cost, paid: ctx.paid }; // the provider reports what it really cost
         const made = await (p.local ? (used(p.name), p.generate(request, hooks)) : oneByOne(async () => { ctx.signal.throwIfAborted(); const now = open ?? await videoProvider(await ctx.budget()); if (!now) throw new Error('The video model is no longer available'); used(now.name); return now.generate(request, hooks); }));
         const a = await ctx.save({ kind: 'clip', name: id, folder: 'clips', ext: 'mp4', from: out, provider: p.id, procedural: p.procedural, label: p.label, meta: { ...made.meta, prompt: request.prompt, sec: made.sec, role: 'clip' } });
@@ -145,9 +165,9 @@ export const videoGeneration: Agent = {
 };
 const STYLE: Record<string, string> = { explainer: 'Clean modern educational illustration, flat shapes with soft depth', advert: 'Premium product photography look, studio light, one clear hero object', 'animation-2d': 'Warm storybook illustration, rich layered scenery', realistic: 'Cinematic, natural light, realistic proportions' };
 /** One wide picture for a scene. */
-export function slidePicture(ctx: Context, id: string) {
-  const s = scriptOf(ctx); const sc = sceneOf(ctx, id);
-  return draw(ctx, { id, folder: 'images', role: 'slide', prompt: `${STYLE[ctx.project.mode ?? 'explainer'] ?? ''}. ${sc.slide.visual}${sc.slide.heading ? ' Keep the upper left calm and simple: text goes there.' : ''} No text or letters in the picture`, negative: 'text, letters, watermark, logo, blurry, deformed', colors: Object.values(s.palette), views: [{ name: 'wide', prompt: 'wide 16:9 picture that fills the frame' }], width: 1600, height: 900 });
+export async function slidePicture(ctx: Context, id: string) {
+  const look = (await briefOf(ctx.project))?.look; const s = scriptOf(ctx); const sc = sceneOf(ctx, id);
+  return draw(ctx, { id, folder: 'images', role: 'slide', prompt: `${look ?? STYLE[ctx.project.mode ?? 'explainer'] ?? ''}. ${sc.slide.visual}${sc.slide.heading ? ' Keep the upper left calm and simple: text goes there.' : ''} No text or letters in the picture`, negative: 'text, letters, watermark, logo, blurry, deformed', colors: Object.values(s.palette), views: [{ name: 'wide', prompt: 'wide 16:9 picture that fills the frame' }], width: 1600, height: 900 });
 }
 
 const item = async (id: string): Promise<LibraryDoc> => { const x = await LibraryItem.findById(id).lean<LibraryDoc>(); if (!x) throw new FatalError('This library item was removed'); return x; };

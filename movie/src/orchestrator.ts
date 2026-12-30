@@ -7,19 +7,21 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { AGENTS } from './agents/index.ts';
+import { Brief, checkBrief } from './brief.ts';
 import type { Context, Problem, TaskSpec } from './agents/base.ts';
 import { LANES } from './contracts.ts';
 import type { AgentId, Gate, Lane, TaskMessage } from './contracts.ts';
 import { AgentRecord, Approval, ARTIFACTS, artifactStores, Log, Memory, prepareDb, Project, RenderJob, Repair, Task, TaskRun } from './db.ts';
-import type { ApprovalDoc, ArtifactKind, PaidJob, ProjectDoc, RunDoc, TaskDoc } from './db.ts';
+import type { ApprovalDoc, ArtifactDoc, ArtifactKind, PaidJob, ProjectDoc, RunDoc, TaskDoc } from './db.ts';
 import { FatalError, Lost, MovieError, messageOf } from './errors.ts';
 import { DEFAULT_LIMITS, Limits } from './media.ts';
 import type { Autonomy, Mode } from './media.ts';
 import { newTrace, traced } from './trace.ts';
+import { libraryOf } from './library.ts';
 import { learnTool, recallText, remember } from './memory.ts';
 import { createQueue } from './queue.ts';
 import type { TaskQueue } from './queue.ts';
-import { ensureProject, projectDir, saveArtifact, slugOf } from './storage.ts';
+import { ensureProject, projectDir, refOf, saveArtifact, slugOf } from './storage.ts';
 
 const BEAT = 4000;
 /** A running task whose worker has been silent this long is given to another one. */
@@ -35,7 +37,7 @@ const held = (why: string) => `Waiting: ${why}`;
 export interface NewProject { title: string; prompt: string; language?: string; durationSec?: number; auto?: boolean; fps?: 24 | 30; height?: number; mode?: Mode | null; autonomy?: Autonomy; limits?: Limits; library?: string[]; voice?: 'studio' | 'ai-voice' | null; versionOf?: ProjectDoc['_id']; previous?: ProjectDoc['_id']; version?: number; change?: string }
 
 /** Whether this film signs a checkpoint off by itself. Films made before the levels existed only have `auto`. */
-export const signsItself = (p: Pick<ProjectDoc, 'auto' | 'autonomy'>, gate: Gate) => (p.autonomy === 'supervised' ? !['script', 'final-video'].includes(gate) : p.autonomy === 'manual' ? false : p.autonomy === 'autonomous' || p.auto);
+export const signsItself = (p: Pick<ProjectDoc, 'auto' | 'autonomy'>, gate: Gate) => (p.autonomy === 'supervised' ? !['creative-brief', 'script', 'final-video'].includes(gate) : p.autonomy === 'manual' ? false : p.autonomy === 'autonomous' || p.auto);
 export const usageOf = (p: Pick<ProjectDoc, 'cost' | 'elapsedMs'>) => ({ usd: p.cost.usd, credits: p.cost.credits, calls: p.cost.calls, minutes: Math.round(p.elapsedMs / 6000) / 10 });
 /** The first limit that is used up, in words. A limit of 0 only forbids spending; it does not stop free work. */
 export function limitReached(p: Pick<ProjectDoc, 'cost' | 'elapsedMs' | 'limits'>): string | null {
@@ -119,8 +121,10 @@ export class Orchestrator {
     if (p.status === 'cancelled') {
       await Task.updateMany({ project: p._id, status: 'cancelled', superseded: false }, { status: 'pending', attempts: 0, error: '', notBefore: null });
     } else {
-      const route: TaskSpec[] = p.mode ? [] : [{ key: 'route', agentId: 'media-router', action: 'choose-mode', title: 'Choose how to make it', stage: 'script', priority: 9 }];
-      await this.addTasks(p, [...route, { key: 'plan', agentId: 'director', action: 'plan-production', title: 'Plan the production', stage: 'script', priority: 9, after: route.map((x) => x.key) }], null);
+      await this.addTasks(p, [
+        { key: 'brief', agentId: 'media-router', action: 'write-brief', title: 'Write the creative brief', stage: 'script', gate: 'creative-brief', priority: 9, input: { mode: p.mode, library: (p.library ?? []).map(String) } }, // what was chosen in the form; the plan later puts what the brief says on the film
+        { key: 'plan', agentId: 'director', action: 'plan-production', title: 'Plan the production', stage: 'script', priority: 9, after: ['brief'] },
+      ], null);
     }
     await Project.updateOne({ _id: p._id }, { status: 'running', error: '' }); // last: a film that runs always has its tasks
     this.log(p, 'info', 'director', '', 'Production started', 'production.started');
@@ -433,16 +437,31 @@ export class Orchestrator {
   }
 
   // --- Decisions of a person ------------------------------------------------------------------------------------
-  async decide(projectId: unknown, approvalId: unknown, approve: boolean, note = '', by: 'person' | 'automatic' = 'person') {
+  async decide(projectId: unknown, approvalId: unknown, approve: boolean, note = '', by: 'person' | 'automatic' = 'person', changed?: ArtifactDoc) {
     const p = await this.get(projectId);
-    const a = await Approval.findOneAndUpdate({ _id: approvalId as string, project: p._id, status: 'pending' }, { status: approve ? 'approved' : 'rejected', note, by, at: new Date() }, { returnDocument: 'after' }).lean();
+    const a = await Approval.findOneAndUpdate({ _id: approvalId as string, project: p._id, status: 'pending' }, { status: approve ? 'approved' : 'rejected', note, by, at: new Date(), ...(changed ? { artifacts: [String(changed._id)] } : {}) }, { returnDocument: 'after' }).lean();
     if (!a) throw new MovieError(409, 'This has already been decided');
+    if (changed) await Task.updateOne({ taskId: a.taskId, runId: a.runId, status: 'waiting_for_approval' }, { 'output.ref': refOf(changed) });
     await this.carryOut(p, a as ApprovalDoc);
     if (by === 'person' && note.trim()) await remember({ scope: 'project', project: p._id, kind: 'decision', key: `${a.gate} ${a.taskId} ${a.runId}`, value: { text: `${a.gate.replaceAll('-', ' ')} ${approve ? 'approved' : 'rejected'}: ${note.trim()}` } });
-    this.log(p, 'info', 'director', a.taskId, `${approve ? 'Approved' : 'Rejected'}: ${a.gate.replaceAll('-', ' ')}${by === 'automatic' ? ' (automatic mode)' : note ? ` – ${note}` : ''}`, approve ? 'approval.approved' : 'approval.rejected');
+    this.log(p, 'info', 'director', a.taskId, `${approve ? 'Approved' : 'Rejected'}: ${a.gate.replaceAll('-', ' ')}${changed ? ' with your changes' : ''}${by === 'automatic' ? ' (automatic mode)' : note ? ` – ${note}` : ''}`, approve ? 'approval.approved' : 'approval.rejected');
     // The pump itself approves in automatic mode; waiting for it here would then wait forever.
     const pump = this.pump();
     if (by === 'person') await pump; else pump.catch((e) => console.error('[movie]', messageOf(e)));
+  }
+  /** Approve the creative brief as a person changed it. The changed one is a new version; the first stays. */
+  async approveBrief(projectId: unknown, approvalId: unknown, raw: unknown) {
+    const p = await this.get(projectId); const a = await Approval.findOne({ _id: approvalId as string, project: p._id }).lean<ApprovalDoc>();
+    if (!a) throw new MovieError(404, 'Approval not found');
+    if (a.gate !== 'creative-brief') throw new MovieError(400, 'Only the creative brief can be changed here');
+    const task = await Task.findOne({ taskId: a.taskId, runId: a.runId, status: 'waiting_for_approval' }).lean<TaskDoc>();
+    if (a.status !== 'pending' || !task) throw new MovieError(409, 'This has already been decided');
+    const read = Brief.safeParse(raw); if (!read.success) throw new MovieError(400, `The brief is not valid: ${issues(read.error)}`);
+    const old = await ARTIFACTS.brief.findOne({ _id: { $in: a.artifacts }, kind: 'brief' }).lean<ArtifactDoc>();
+    const brief = { ...read.data, reason: read.data.mode === old?.data?.mode ? old!.data.reason : 'You chose this kind of film' };
+    const bad = checkBrief(brief, { sec: p.durationSec, items: await libraryOf({ library: brief.reuse.filter((x) => /^[0-9a-f]{24}$/.test(x)) }) }); if (bad.length) throw new MovieError(400, bad.join('; '));
+    const saved = await saveArtifact(p, { ...task, authorized: true }, { kind: 'brief', name: 'brief', folder: 'script', ext: 'json', data: brief, provider: 'person', label: 'Changed by you' });
+    await this.decide(p._id, a._id, true, '', 'person', saved);
   }
   private async carryOut(p: ProjectDoc, a: ApprovalDoc) {
     const mine = { taskId: a.taskId, status: 'waiting_for_approval' as const, runId: a.runId };

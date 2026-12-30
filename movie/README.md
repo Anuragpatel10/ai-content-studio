@@ -36,7 +36,7 @@ npm run movie -- resume <slug>
 | `--fps` | 24 | 24 or 30 |
 | `--mode` | `animation-3d` | one of the modes above, or `auto` to let the studio choose |
 | `--ask` | off | stop at every approval and decide in the dashboard |
-| `--supervised` | off | stop for the script and the finished film only |
+| `--supervised` | off | stop for the brief, the script and the finished film only |
 | `--max-usd`, `--max-credits` | 0, 0 | what paid services may cost; at 0 they are not used |
 | `--max-calls`, `--max-minutes` | 60, 240 | AI calls and minutes of work; at the limit the film pauses |
 | `--repairs` | 2 | how often a failed check may redo the work that caused it |

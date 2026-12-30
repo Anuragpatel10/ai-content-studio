@@ -79,7 +79,7 @@ export const AgentRecord = make<AgentDoc>('MovieAgent', 'movie_agents', new Sche
 }, { timestamps: true }));
 
 // --- Versioned results: one collection per kind of asset, all with the same shape. Files stay on disk. ------------------
-export const ARTIFACT_KINDS = ['script', 'storyboard', 'character', 'environment', 'image', 'model', 'animation', 'scene', 'shot', 'movie', 'audio', 'subtitles', 'video', 'report', 'edit', 'clip'] as const;
+export const ARTIFACT_KINDS = ['brief', 'script', 'storyboard', 'character', 'environment', 'image', 'model', 'animation', 'scene', 'shot', 'movie', 'audio', 'subtitles', 'video', 'report', 'edit', 'clip'] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 export interface ArtifactDoc {
   _id: Id; project: Id; kind: ArtifactKind; name: string; version: number; file: string | null; data: any; bytes: number; sha256: string;
@@ -103,7 +103,7 @@ const Shots = store('MovieShot', 'movie_shots');
 const AudioAssets = store('MovieAudioAsset', 'movie_audio_assets');
 const VideoOutputs = store('MovieVideoOutput', 'movie_video_outputs');
 export const ARTIFACTS: Record<ArtifactKind, mongoose.Model<ArtifactDoc>> = {
-  script: Scripts, storyboard: Storyboards, character: Characters, environment: Environments, image: References, model: Assets3D, animation: Animations, clip: Animations,
+  brief: Scripts, script: Scripts, storyboard: Storyboards, character: Characters, environment: Environments, image: References, model: Assets3D, animation: Animations, clip: Animations,
   scene: Scenes, movie: Scenes, edit: Scenes, shot: Shots, audio: AudioAssets, subtitles: AudioAssets, video: VideoOutputs, report: VideoOutputs,
 };
 export const artifactStores = () => [...new Set(Object.values(ARTIFACTS))];

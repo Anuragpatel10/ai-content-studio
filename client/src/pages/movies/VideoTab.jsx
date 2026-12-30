@@ -10,13 +10,17 @@ export const Actions = ({ p }) => (
 
 const Checks = ({ list }) => <ul className="list last checks">{list.map((c) => <li key={c.name} className="row"><span className="icon-box" style={{ color: `var(--${c.ok ? 'ok' : c.severity === 'warning' ? 'warn' : 'bad'})` }}>{c.ok ? <Check size={15} /> : c.severity === 'warning' ? <TriangleAlert size={15} /> : <X size={15} />}</span><div className="grow"><h3>{c.name}<span className="sr">{c.ok ? ': passed' : ': problem'}</span></h3>{c.detail && <p className="muted sm">{c.detail}</p>}</div></li>)}</ul>;
 /** Problems stay in view; what passed is folded away. */
+const ASKED = 'What the brief asks for';
 export function Report({ r }) {
-  const bad = r.checks.filter((c) => !c.ok);
-  const good = r.checks.filter((c) => c.ok);
+  const asked = r.checks.find((c) => c.name === ASKED); // nothing measured this, so it did not pass or fail
+  const all = r.checks.filter((c) => c !== asked);
+  const bad = all.filter((c) => !c.ok);
+  const good = all.filter((c) => c.ok);
   return (
     <section className="card stack tight">
       <h2>Quality checks</h2>
-      <p className="muted sm">{bad.length ? `${bad.length} of ${r.checks.length} checks need a look.` : `All ${good.length} checks passed. They find technical problems, so still watch the film yourself.`}</p>
+      <p className="muted sm">{bad.length ? `${bad.length} of ${all.length} checks need a look.` : `All ${good.length} checks passed. They find technical problems, so still watch the film yourself.`}</p>
+      {asked && <p className="note"><b>{asked.name}.</b> {asked.detail}</p>}
       {bad.length > 0 && <Checks list={bad} />}
       {good.length > 0 && <details className="sm"><summary>Show the {good.length === 1 ? 'check' : `${good.length} checks`} that passed</summary><div className="fm-in"><Checks list={good} /></div></details>}
     </section>

@@ -7,7 +7,7 @@ import { GATES, Json, Pill, Section, nice, span } from './shared.jsx';
 
 /** What each step does, in plain words. The key is the action of an agent. */
 const STEP = {
-  'choose-mode': 'Choose the kind of film', 'plan-production': 'Plan the film', 'assign-production': 'Share out the work', deliver: 'Deliver the film',
+  'write-brief': 'Write the creative brief', 'choose-mode': 'Choose the kind of film', 'plan-production': 'Plan the film', 'assign-production': 'Share out the work', deliver: 'Deliver the film',
   'write-script': 'Write the script of a 3D film', 'write-motion-script': 'Write the script of other films', 'draw-storyboard': 'Plan the shots',
   'design-character': 'Design a character', 'design-environment': 'Design a place', 'build-set': 'Build a place', 'build-prop': 'Build an object',
   'character-references': 'Draw a character', 'environment-reference': 'Draw a place', 'slide-picture': 'Draw a picture for a scene', 'generate-clip': 'Make a moving shot',

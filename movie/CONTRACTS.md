@@ -24,11 +24,11 @@ Run: `blender -b --factory-startup --python-exit-code 1 --python X.py -- request
 - `GET /agents` → `{agents:[{id,name,responsibilities:[str],tools:[str],lane,actions:[str],retry:{attempts,backoffMs}, status:"idle|working|waiting|failed", current:null|{taskId,projectId,projectTitle,action,startedAt}, done, failed, avgMs}], lanes:{[Lane]:{limit,running,queued}}, gpu:null|{name,totalGb,freeGb,reserved}, providers:[{kind:"llm|image|model3d|voice|blender|browser|ffmpeg|queue",name,ready,note}]}`
 - `GET /:id` → `{project, tasks:[Task], approvals:[{_id,gate,taskId,status:"pending|approved|rejected",note,by:"person|automatic",at,createdAt}], artifacts:[Artifact], renders:[{sceneId,done,total,status}], report:null|{ok,checks:[{name,ok,detail,severity}]}}`
   Task `{taskId,agentId,action,title,stage,status,gate|null,dependencies:[taskId],input,output,error,attempts,maxAttempts,progress(0-1),note,startedAt,finishedAt,elapsedMs}`
-  Artifact `{_id,kind:"script|storyboard|character|environment|image|model|animation|scene|movie|audio|subtitles|video|report",name,version,file,url,approved,provider,procedural,label,meta,createdAt,taskId}` (`label` is the honest one-line origin, always show it)
+  Artifact `{_id,kind:"brief|script|storyboard|character|environment|image|model|animation|scene|movie|audio|subtitles|video|report",name,version,file,url,approved,provider,procedural,label,meta,createdAt,taskId}` (`label` is the honest one-line origin, always show it)
 - `GET /:id/tasks/:taskId/runs` → `{runs:[{_id,attempt,status,error,lane,waitMs,startedAt,finishedAt,ms,providers,gpuWaitMs,vram:{peakGb,totalGb}|null,cost}]}`, newest first, at most 50. `status`: running, done, failed, interrupted, cancelled
 - `GET /:id/logs?after=` → `{logs:[{_id,at,level,agentId,taskId,message}]}`
 - `POST /:id/start|pause|resume|cancel`; `POST /:id/tasks/:taskId/retry` body `{force?}` (force = redo a completed or approved result; the server answers 409 with a reason when force is needed); `POST /:id/tasks/:taskId/cancel`
-- `POST /:id/approvals/:approvalId` body `{approve:bool, note?}`; `PATCH /:id` body `{auto?,title?,autonomy?,limits?}`
+- `POST /:id/approvals/:approvalId` body `{approve:bool, note?, brief?}` (`brief`: a changed `Brief` from `src/brief.ts`, only with `approve:true` at the gate `creative-brief`; it is checked, saved as a new version and approved in one step; 400 with the reason when it cannot be made); `PATCH /:id` body `{auto?,title?,autonomy?,limits?}`
 - `GET /:id/movie` → Movie JSON (404 until the timeline exists)
 
 ## Universal studio (branch `reyansh-ai-studio`)

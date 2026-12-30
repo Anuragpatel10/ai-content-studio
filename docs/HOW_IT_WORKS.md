@@ -293,15 +293,24 @@ Code: [movie/](../movie). More detail: [ARCHITECTURE.md](../movie/ARCHITECTURE.m
 | `animation-2d` | Story in illustrated pictures | Motion engine |
 | `realistic` | AI video clips | Motion engine |
 
-If you do not choose, the Media Router picks one with the AI, or with keyword rules when no AI is ready.
+### The creative brief
+
+Every film begins with a brief ([brief.ts](../movie/src/brief.ts)). The Media Router turns your request into the kind of film, audience, look, scenes, characters, voices, music, things to reuse from the library, and what must be right. It uses one AI call, or keyword rules when no AI is ready. What you chose in the form stays.
+
+- In `manual` and `supervised` the film waits. You approve the brief, send it back with a note, or change it yourself. Your change is saved as a new version and approved in the same step.
+- In `autonomous` the brief is only recorded.
+- The plan, script, designs, pictures, voices and music follow the newest approved brief. A script must have the same scenes and characters, unless you sent the script or the film back with a note.
+- The points under "Must be right" go to the writer and come back in the quality report. Nothing measures them.
+- The voices in the brief are the simple ones. With the AI Voice Studio, characters keep their saved voice.
+- Redo the task "Write the creative brief" to begin again. Films from before the brief work as they did.
 
 ### How much it asks you
 
 | Setting | Stops for your approval |
 |---|---|
 | `autonomous` | Never |
-| `supervised` | The script and the finished film |
-| `manual` | Every checkpoint: script, character design, place design, 3D character, animation, finished film |
+| `supervised` | The brief, the script and the finished film |
+| `manual` | Every checkpoint: brief, script, character design, place design, 3D character, animation, finished film |
 
 Rejecting with a note repeats the step that caused the problem and passes your note on. Approved work is not replaced unless you allow it.
 

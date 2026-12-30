@@ -24,9 +24,14 @@ const api = async (p: string, method = 'GET', body?: unknown, headers = {}) => {
 test('a film goes from brief to finished through the API', async () => {
   const made = await api('/', 'POST', { title: 'My film', prompt: 'A bear', height: 144, autonomy: 'manual', mode: 'animation-3d' }); assert.equal(made.status, 201); const id = made.body._id;
   assert.equal((await api(`/${id}`)).body.project.status, 'draft'); assert.equal((await api(`/${id}/start`, 'POST', {})).status, 200); assert.equal((await api(`/${id}/start`, 'POST', {})).status, 409);
-  const waiting = await until('approval', async () => { const d = (await api(`/${id}`)).body; return d.approvals.length ? d : null; });
-  assert.equal(waiting.project.stages.script, 'waiting'); assert.equal(waiting.artifacts[0].label, 'Test'); assert.equal((await fetch(base + waiting.artifacts[0].url)).status, 200);
-  const a = `/${id}/approvals/${waiting.approvals[0]._id}`; assert.equal((await api(a, 'POST', {})).status, 400); assert.equal((await api(a, 'POST', { approve: true })).status, 200); assert.equal((await api(a, 'POST', { approve: true })).status, 409);
+  const asks = (gate: string) => until(gate, async () => { const d = (await api(`/${id}`)).body; return d.approvals.some((x: any) => x.gate === gate && x.status === 'pending') ? d : null; });
+  // The brief: it can be approved as you changed it, in one step.
+  const first = await asks('creative-brief'); const b = `/${id}/approvals/${first.approvals[0]._id}`; const mine = { mode: 'explainer', reason: '', audience: 'Children', look: 'Blue', scenes: [{ title: 'One', what: 'A bear' }], characters: [], narrator: 'Neel', music: 'none', reuse: [], checks: [] };
+  for (const wrong of [{ approve: false, brief: mine }, { approve: true, brief: { ...mine, scenes: [] } }, { approve: true, brief: null }, { approve: true, brief: { ...mine, mode: 'animation-3d' } }]) assert.equal((await api(b, 'POST', wrong)).status, 400);
+  assert.equal((await api(`/${id}/approvals/64b000000000000000000000`, 'POST', { approve: true, brief: mine })).status, 404); assert.equal((await api(b, 'POST', { approve: true, brief: mine })).status, 200); assert.equal((await api(b, 'POST', { approve: true, brief: mine })).status, 409);
+  const waiting = await asks('script'); const said = waiting.artifacts.find((x: any) => x.kind === 'brief'); assert.deepEqual([said.approved, said.label], [true, 'Changed by you']); assert.equal((await (await fetch(base + said.url)).json()).audience, 'Children');
+  assert.equal(waiting.project.stages.script, 'waiting'); assert.equal(waiting.artifacts.find((x: any) => x.kind === 'script').label, 'Test'); assert.equal((await fetch(base + waiting.artifacts.find((x: any) => x.kind === 'script').url)).status, 200);
+  const a = `/${id}/approvals/${waiting.approvals.find((x: any) => x.gate === 'script')._id}`; assert.equal((await api(a, 'POST', {})).status, 400); assert.equal((await api(a, 'POST', { approve: true })).status, 200); assert.equal((await api(a, 'POST', { approve: true })).status, 409);
   const done = await until('end', async () => { const d = (await api(`/${id}`)).body; return d.project.status === 'completed' ? d : null; }); assert.equal(done.project.progress, 100);
   const task = done.tasks.find((t: any) => t.title === 'Write').taskId; assert.equal((await api(`/${id}/tasks/${task}/retry`, 'POST', {})).status, 409);
   const { logs } = (await api(`/${id}/logs`)).body; assert.ok(logs.length > 3); assert.equal((await api(`/${id}/logs?after=${logs.at(-1)._id}`)).body.logs.length, 0);

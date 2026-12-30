@@ -9,7 +9,7 @@ const LANE = { llm: 'Writing and drawing with AI', cpu: 'Light work', gpu: 'Grap
 
 /** The agents in the order a film needs them, each with its work in one plain sentence. */
 const STEPS = [
-  ['Plan', { 'media-router': 'Reads your idea and picks the kind of film.', director: 'Splits the film into tasks, says who does what, and delivers the film.' }],
+  ['Plan', { 'media-router': 'Turns your idea into the creative brief that the film follows.', director: 'Splits the film into tasks, says who does what, and delivers the film.' }],
   ['Story', { 'script-writer': 'Writes the script, scene by scene.', storyboard: 'Turns the script into shots.' }],
   ['Characters, places and pictures', { 'character-designer': 'Decides how each character looks.', 'environment-designer': 'Designs and builds the places and the things in them.', 'image-generation': 'Draws characters, places and pictures for scenes.', 'video-generation': 'Makes moving shots. Without a video model it moves the camera over a still picture.', 'asset-library': 'Brings in characters and places from your library.' }],
   ['3D models', { 'image-to-3d': 'Makes a 3D model from the pictures.', 'technical-artist': 'Cleans and checks every model.', rigging: 'Gives a character a skeleton, so that it can move.', animation: 'Makes characters walk, talk, jump and dance.' }],
