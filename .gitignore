@@ -10,3 +10,10 @@ projects
 movie/engine/dist
 __pycache__
 /library
+# Finished sound and video of films made outside the app
+/videos/khargosh-kachhua/audio/mix.wav
+/videos/khargosh-kachhua/audio/music.wav
+/videos/khargosh-kachhua/video.mp4
+/videos/pyasa-kauwa/audio/mix-music.wav
+/videos/pyasa-kauwa/audio/music.wav
+/videos/pyasa-kauwa/video.mp4
