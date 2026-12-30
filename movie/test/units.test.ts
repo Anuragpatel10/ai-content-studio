@@ -7,8 +7,8 @@ import { fitScenes, checkScript, ruleBoards, ruleScript } from '../src/agents/st
 import { newestSteps } from '../src/steps.ts';
 import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
-import { faceAt, onScreen, planCamera, settle } from '../src/cinematography.ts';
-import { closest } from '../src/clips.ts';
+import { faceAt, onScreen, planCamera, settle, turnedAway } from '../src/cinematography.ts';
+import { closest, RIGHT_ARM, rightIsNear } from '../src/clips.ts';
 import { AGENT_IDS, CLIPS, MOVES, SceneConfig, Script, sceneFrames, frameCount } from '../src/contracts.ts';
 import type { Shot } from '../src/contracts.ts';
 import { inspectGlb } from '../src/glb.ts';
@@ -70,6 +70,17 @@ test('Blender can make every movement, and an older model has a stand-in for eac
   const made = fs.readFileSync(new URL('../workers/blender/animate.py', import.meta.url), 'utf8').match(/^CLIPS = \{[\s\S]*?\}$/m)![0]; assert.deepEqual([...made.matchAll(/'([a-z]+)': \(/g)].map((m) => m[1]).sort(), [...CLIPS].sort());
   const old = ['idle', 'walk', 'run', 'jump', 'talk', 'look', 'sit', 'dance']; for (const c of CLIPS) { const use = closest(c, (n) => old.includes(n))!; assert.ok(old.includes(use)); if (old.includes(c)) assert.equal(use, c); else assert.notEqual(use, 'walk'); }
   assert.equal(closest('sleep', (n) => old.includes(n)), 'sit'); assert.equal(closest('cheer', (n) => n === 'idle'), 'idle'); assert.equal(closest('wave', () => false), null);
+});
+test('whoever looks at someone turns to them, and the report finds who does not', () => {
+  const pair = (type: string, a: object, b: object) => [{ type, movement: 'static', purpose: '', duration: 3, subject: 'rabbit', props: [], transition: { type: 'cut', duration: 0 }, actors: [{ id: 'rabbit', from: [0, 0, 0], to: [0, 0, 0], animation: 'laugh', ...a }, { id: 'fox', from: [-1.5, 0, 1], to: [-1.5, 0, 1], animation: 'laugh', ...b }] }] as any[];
+  const shot = (b: any) => ({ ...b, shotId: 's' }) as Shot; const h = { rabbit: 1, fox: 1 };
+  const test1 = pair('two-shot', { rotationY: 90, lookAt: 'fox' }, { rotationY: -90, lookAt: 'rabbit' }); assert.equal(turnedAway(shot(test1[0])).length, 2, 'as in the first test film'); const [fixed] = settle(test1, 3, h); assert.deepEqual(turnedAway(shot(fixed)), []); assert.deepEqual(fixed.actors.map((a) => a.rotationY), [undefined, undefined]);
+  assert.match(turnedAway(shot(pair('two-shot', { rotationY: 90 }, { rotationY: -90 })[0])).join(), /back to back/); assert.deepEqual(turnedAway(shot(pair('two-shot', { rotationY: 0 }, { rotationY: 0 })[0])), [], 'both to the camera is fine'); assert.deepEqual(turnedAway(shot(pair('wide', { rotationY: 90 }, { rotationY: -90 })[0])), []);
+  assert.equal(settle(pair('wide', { rotationY: 45, lookAt: 'nobody' }, {}), 3, h)[0].actors[0].rotationY, 45, 'a direction counts when there is nobody to look at'); assert.equal(settle(pair('wide', { to: [2, 0, 0], rotationY: -90, animation: 'walk' }, {}), 3, h)[0].actors[0].rotationY, undefined, 'nobody walks backwards');
+});
+test('a wave is made with the arm that the camera sees', () => {
+  const made = fs.readFileSync(new URL('../workers/blender/animate.py', import.meta.url), 'utf8'); for (const x of Object.values(RIGHT_ARM)) assert.match(made, new RegExp(`'${x}': \\(`));
+  const right = Math.PI / 2; assert.equal(rightIsNear(right, 0, 5), true, 'facing screen right, the right arm is near'); assert.equal(rightIsNear(-right, 0, 5), false); assert.equal(rightIsNear(0, 0, 5), false, 'facing the camera it stays the left one'); assert.equal(rightIsNear(right, 0, -5), false, 'seen from behind the stage');
 });
 test('characters move without jumps, and the walk fits the distance', () => {
   for (const s of shots) { const at = new Map<string, any>(); for (const b of s) for (const a of b.actors) { if (at.has(a.id)) assert.deepEqual(a.from, at.get(a.id)); at.set(a.id, a.to); } }

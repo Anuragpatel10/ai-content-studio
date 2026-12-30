@@ -2,6 +2,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { blender } from '../blender.ts';
+import { RIGHT_ARM } from '../clips.ts';
 import { CLIPS } from '../contracts.ts';
 import type { CharacterDesign } from '../contracts.ts';
 import { inspectGlb } from '../glb.ts';
@@ -121,7 +122,7 @@ export const animation: Agent = {
       validate: (o) => CLIPS.filter((c) => !o.clips.some((k) => k.name === c && k.sec > 0)).map((c) => `the clip "${c}" is missing`),
       async run({ id }, ctx) {
         const from = ctx.dep(`rig.${id}`).ref; const out = path.join(ctx.tmp, 'animated.glb');
-        await blender('animate', { input: inside(ctx.project, from.file), out, clips: CLIPS }, { tmp: ctx.tmp, signal: ctx.signal, log: ctx.log });
+        await blender('animate', { input: inside(ctx.project, from.file), out, clips: [...CLIPS, ...Object.values(RIGHT_ARM)] }, { tmp: ctx.tmp, signal: ctx.signal, log: ctx.log });
         const r = await good(out);
         ctx.progress(0.7, 'Taking a picture');
         const preview = await portrait(ctx, id, `${id}-walk`, out, { clip: 'walk', frame: 6 });

@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { looksOf } from './cast.ts';
 import type { CastRecord, Records } from './cast.ts';
-import { SPECIES } from './contracts.ts';
+import { PROP_KINDS, SPECIES } from './contracts.ts';
 import type { Script } from './contracts.ts';
 import { ARTIFACTS } from './db.ts';
 import type { ArtifactDoc, LibraryDoc, ProjectDoc } from './db.ts';
@@ -69,6 +69,10 @@ export function checkBrief(b: Brief, o: { sec: number; items: LibraryDoc[]; reco
   return bad;
 }
 
+/** Figures that no character can look like, although the studio has them as a thing. Said once to the AI, which may still have a reason. */
+export const betterAsThings = (b: Brief): string[] => (b.mode !== 'animation-3d' ? [] : b.characters.filter((c) => !c.record && !['child', 'adult'].includes(c.species ?? '') && /butterfly|तितली/i.test(`${c.id} ${c.name}`)))
+  .map((c) => `${c.name} is a butterfly, and no character can look like one: it would become a walking ${c.species}. The studio has a real butterfly that flies, as a thing. Unless it must speak, leave it out of characters and name it in the scenes`);
+
 /** The newest brief that was approved, or null. */
 export const briefOf = async (p: { _id: unknown }): Promise<Brief | null> => (await ARTIFACTS.brief.findOne({ project: p._id as ProjectDoc['_id'], kind: 'brief', approved: true }).sort({ version: -1 }).lean<ArtifactDoc>())?.data ?? null;
 
@@ -108,7 +112,7 @@ export function briefPrompt(p: ProjectDoc, o: { mode: Mode | null; library: stri
     system: `You are the creative director of a small video studio. From one request you write the creative brief that the whole production follows. The creator reads it and approves it, so use short, plain sentences.
 Kinds of film (mode):\n${MODES.map((m) => `- ${m}: ${MODE_INFO[m].description} ${MODE_INFO[m].note}`).join('\n')}
 "scenes" are in playing order and tell the whole film. If the request is a script or a list, cover all of it in the same order. Write "title" and "what" in the language the request is written in.
-"characters" are the figures that appear, not the narrator; leave it empty when nobody appears. In animation-3d there is at least one and each has a species from: ${SPECIES.join(', ')}; choose the closest and describe the rest in "look".
+"characters" are the figures that appear, not the narrator; leave it empty when nobody appears. In animation-3d there is at least one and each has a species from: ${SPECIES.join(', ')}; choose the closest and describe the rest in "look". Things the studio can show without a character: ${PROP_KINDS.join(', ')}. Name them in the scenes and keep them out of characters, unless one of them must speak.
 The studio has characters of its own. When a figure is one of them, set "record" to the id after the word record, and keep the name and looks. Use one only if the creator chose it, or the request names it or clearly means it. Any other figure has the record null.
 Voices: Asha is a woman, Neel and Mohan are men. "music" is calm (a gentle music box), wonder (the same, livelier) or none.
 "reuse" may only name items of the library list, only in animation-3d, and only where the request clearly means that character or place. A reused character is also in "characters", with its key as id and its species.

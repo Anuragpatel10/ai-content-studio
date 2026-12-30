@@ -8,7 +8,7 @@ import { factText, wrongOnes } from '../facts.ts';
 import { frameCount, movieDuration, sceneFrames, CLIPS, Speech } from '../contracts.ts';
 import type { CharacterDesign, Movie, Script } from '../contracts.ts';
 import { RenderJob } from '../db.ts';
-import { onScreen } from '../cinematography.ts';
+import { onScreen, turnedAway } from '../cinematography.ts';
 import type { MotionFilm, MotionScript } from '../media.ts';
 import { mayCompare } from '../../../server/src/engines/ai.js';
 import { compareLooks, patternsOf } from '../../../server/src/engines/likeness.js';
@@ -251,6 +251,8 @@ export const qualityAssurance: Agent = {
           if (!seen) cam.push(`${shot.shotId}: nobody is in the picture for part of the shot`);
         }
         add('Camera', cam, `${movie.scenes.reduce((a, s) => a + s.shots.length, 0)} shots keep a subject in the picture`, 'warning', [{ key: 'storyboard', note: `The camera lost the subject. Keep every subject inside its shot: ${cam.slice(0, 3).join('; ')}` }]);
+        const away = movie.scenes.flatMap((s) => s.shots.flatMap(turnedAway));
+        add('Facing', away, 'Everyone is turned to what they look at', 'warning', [{ key: 'storyboard', note: `Someone is turned the wrong way. Use lookAt for whoever should see another: ${away.slice(0, 3).join('; ')}` }]);
         add('Scene changes', movie.scenes.flatMap((s) => s.shots.filter((x) => x.transition.duration > (x.end - x.start)).map((x) => `${x.shotId}: the transition is longer than the shot`)), 'Every transition fits its shot', 'warning');
 
         await checkFile(ctx, movie, placed, add, [{ key: 'storyboard', note: 'Part of the film was black or stood still. Keep something moving in every shot.' }]);

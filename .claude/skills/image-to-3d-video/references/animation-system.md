@@ -4,10 +4,10 @@ Clips in every new character GLB: `idle walk run jump talk look sit dance wave p
 
 - **Position:** `from` → `to` over the whole shot. Someone who is not in a shot waits where they were last seen.
 - **Speed:** walking fits about 1 body height per second, running 2.2. The engine adapts the clip to the distance, so feet hold the ground, but an extreme speed still looks wrong. The storyboard step changes `walk` to `run` or shortens the path when needed.
-- **Direction:** the way of movement, then `rotationY`, then `lookAt` an id.
+- **Direction:** when shots are planned, walkers face the way they go, then `lookAt` an id counts, then `rotationY`. In a finished scene file `rotationY` wins if it is there.
 - **Talking:** the animation director changes `idle` and `look` to `talk` while a character speaks. The mouth follows the sounds (`speech` in the scene file, drawn by `engine/Face.ts`) when the model has face marks; the model kit writes them, generated models have none.
 - **Between clips** the engine blends for a moment.
-- **Pointing** goes straight ahead, so set `lookAt` to the thing. **Sleeping** is done sitting.
+- **Pointing** goes straight ahead, so set `lookAt` to the thing. **Sleeping** is done sitting. **Waving** uses the left arm, or `wave_r` when the right one is nearer the camera; the engine chooses.
 - **Faces:** laugh, cheer, surprised, sad and sleep also move the mouth or the eyelids (`feel` in `engine/Face.ts`). A mouth that speaks keeps to its words.
 - **Older models** have only the first eight clips. The scene builder then takes the nearest one (`movie/src/clips.ts`) and says so in the log. Redo `animate.<id>` to add the new ones; a library character keeps its own.
 - **Props:** `motion` is `none`, `flutter`, `bob` or `spin`.

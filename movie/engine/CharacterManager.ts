@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SceneConfig, Shot, Vec3 } from '../src/contracts.ts';
 import type { Asset } from './AssetLoader.ts';
 import { AnimationManager, type Layer } from './AnimationManager.ts';
+import { RIGHT_ARM, rightIsNear } from '../src/clips.ts';
 import { blinkAt, Face, feel, mouthAt } from './Face.ts';
 
 type ActorCue = Shot['actors'][number];
@@ -97,6 +98,14 @@ export class CharacterManager {
     return (before + far * k) / (actor.height * pace);
   }
 
+  /** The clip to play for a cue: with the right arm when the left one would be hidden behind the body. The same for the whole shot. */
+  private clipOf(actor: Actor, name: string, shotIndex: number): string {
+    const right = RIGHT_ARM[name]; if (!right || !actor.anim.has(right)) return name;
+    const shot = this.scene.shots[shotIndex]; const t = (shot.start + shot.end) / 2; const p = this.position(actor.id, shotIndex, t); if (!p) return name;
+    const eye = v(shot.camera.position).lerp(v(shot.camera.toPosition), 0.5); const base = shot.camera.follow && this.position(shot.camera.follow, shotIndex, t); if (base) eye.add(base);
+    return rightIsNear(this.facing(actor.id, shotIndex, t), eye.x - p.x, eye.z - p.z) ? right : name;
+  }
+
   private wobble(c: PropCue, t: number) {
     const s = seed(c.id) * TAU;
     if (c.motion === 'flutter') return new THREE.Vector3(Math.sin(t * 1.9 + s) * 0.09, Math.sin(t * 3.1 + s) * 0.07 + Math.sin(t * 7.3 + s) * 0.025, Math.cos(t * 1.4 + s) * 0.07);
@@ -112,7 +121,7 @@ export class CharacterManager {
       a.holder.visible = !!(found && p);
       if (!found || !p) continue;
       a.holder.position.copy(p);
-      const now = found.index === shotIndex ? found.cue.animation : 'idle';
+      const now = found.index === shotIndex ? this.clipOf(a, found.cue.animation, shotIndex) : 'idle';
       const layers: Layer[] = [{ clip: now, time: this.clipTime(a, shotIndex, t), weight: 1 }];
       let yaw = this.facing(a.id, shotIndex, t);
       // Carry the pose over a cut only when the character really continues from the same spot.
@@ -121,7 +130,8 @@ export class CharacterManager {
         const here = this.position(a.id, shotIndex, shot.start)!;
         const k = smooth((t - shot.start) / BLEND);
         if (here.distanceTo(v(last.to)) < 0.1 && k < 1) {
-          if (last.animation !== now) { layers[0].weight = k; layers.push({ clip: last.animation, time: this.clipTime(a, shotIndex - 1, t), weight: 1 - k }); }
+          const was = this.clipOf(a, last.animation, shotIndex - 1);
+          if (was !== now) { layers[0].weight = k; layers.push({ clip: was, time: this.clipTime(a, shotIndex - 1, t), weight: 1 - k }); }
           yaw = turn(this.facing(a.id, shotIndex - 1, shot.start), yaw, k);
         }
       }

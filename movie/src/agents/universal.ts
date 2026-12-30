@@ -2,7 +2,7 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { BriefDraft, briefOf, briefPrompt, checkBrief, ruleBrief, withLessons } from '../brief.ts';
+import { betterAsThings, BriefDraft, briefOf, briefPrompt, checkBrief, ruleBrief, withLessons } from '../brief.ts';
 import { attachModels, follow, looksIn, named, recordsFor, unlink } from '../cast.ts';
 import type { Brief } from '../brief.ts';
 import { CharacterDesign, EnvironmentDesign } from '../contracts.ts';
@@ -55,7 +55,8 @@ export const mediaRouter: Agent = {
         const models = mode && mode !== 'animation-3d' ? [] : await LibraryItem.find({ kind: 'character', character: { $in: [...records.keys()] } } as any).lean<LibraryDoc[]>(); // of these characters, however old
         for (const x of models) if (!items.some((k) => String(k._id) === String(x._id))) items.push(x);
         const check = (b: Brief) => checkBrief(follow(b, records), { sec: p.durationSec, items, records, keep: ctx.feedback ? undefined : keep });
-        const { value: said, ai } = await thinkOr(ctx, async () => think({ schema: BriefDraft, signal: ctx.signal, check, ...briefPrompt(p, { ...keep, records, items, feedback: ctx.feedback, old, lessons, extra: await versionBrief(p) }) }), () => {
+        let first = true; const checkAi = (b: Brief) => { const more = first ? betterAsThings(b) : []; first = false; return [...check(b), ...more]; };
+        const { value: said, ai } = await thinkOr(ctx, async () => think({ schema: BriefDraft, signal: ctx.signal, check: checkAi, ...briefPrompt(p, { ...keep, records, items, feedback: ctx.feedback, old, lessons, extra: await versionBrief(p) }) }), () => {
           if (lessons.length) ctx.log('The built-in rules cannot use the lessons from your channel. They stay in the brief for the script writer.', 'warn');
           if (ctx.feedback) ctx.log('The built-in rules cannot follow a note. Change the brief yourself, then approve it.', 'warn');
           return old && !check(old).length ? old : ruleBrief(p, mode, chosen, keep.characters.length ? keep.characters.map((x) => records.get(x)!) : [...records.values()].filter((c) => named(c, `${p.title}, ${p.prompt}`)));

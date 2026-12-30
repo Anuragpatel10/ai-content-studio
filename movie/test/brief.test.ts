@@ -94,6 +94,15 @@ test('the AI is asked once, keeps your choice, and is told your note and the bri
     ai.says('brief', [good]); const v = await film('Asked 2', { previous: f.id, version: 2 }); await v.asks('creative-brief'); assert.match(ai.asked().at(-1)!, /earlier version[\s\S]*Blue paper cuts/); await v.orch.stop();
   } finally { ai.off(); }
 });
+test('a butterfly that only flies by is a thing, not a walking bird, and the AI is told once', async () => {
+  const who = (id: string, name: string, species: any) => ({ id, name, species, look: 'Small', voice: 'Asha' as const }); const flying = who('butterfly', 'तितली', 'bird'); const rabbit = who('rabbit', 'Chiku', 'rabbit');
+  const good: Brief = { mode: 'animation-3d', reason: 'A story', audience: 'Children', look: 'Soft', scenes: [{ title: 'Sun', what: 'A rabbit sees a butterfly' }], characters: [rabbit], narrator: 'Neel', music: 'calm', reuse: [], checks: [] }; const both = { ...good, characters: [rabbit, flying] };
+  assert.equal(B.betterAsThings(both).length, 1); for (const x of [good, { ...both, mode: 'explainer' as const }, { ...good, characters: [who('titli', 'Titli', 'child')] }, { ...good, characters: [who('a', 'तितली', 'child')] }]) assert.deepEqual(B.betterAsThings(x), []);
+  ai.on(); const from = ai.asked().length; try {
+    ai.says('brief', [both, good, both, both]); const f = await film('Butterfly', { mode: 'animation-3d' }); const a = await f.asks('creative-brief'); assert.deepEqual((await f.brief(a)).data, good); assert.match(ai.asked()[from + 1], /real butterfly that flies/); await f.orch.stop();
+    const g = await film('Talking butterfly', { mode: 'animation-3d' }); const c = await g.asks('creative-brief'); assert.deepEqual((await g.brief(c)).data, both, 'one that must speak may stay'); await g.orch.stop();
+  } finally { ai.off(); }
+});
 const LEARNED = [{ key: 'word:frog', text: 'Topic: “frog”: 3× the views of the others (9 videos against 20)', sure: 'clear' as const }, { key: 'light', text: 'Thumbnail: Brighter than most of yours: 2× the views of the others (14 videos against 15)', sure: 'hint' as const }];
 test('lessons from the channel reach the brief and the script, and one you remove stays out', async () => {
   const good: Brief = { mode: 'explainer', reason: 'It teaches', audience: 'Children', look: 'Blue paper', scenes: [{ title: 'Sun', what: 'The sun warms the sea' }], characters: [], narrator: 'Neel', music: 'calm', reuse: [], checks: [] };

@@ -33,7 +33,7 @@ The result always has `ok`, `error` and `warnings`. Warnings go to the productio
 | `procedural.py` | `kind` (`character`, `environment`, `prop`), `design` or `prop`, `color`, `seed`, `out` | Builds models from code |
 | `process_model.py` | `input`, `processed`, `optimized`, `targetTriangles`, `textureSize`, `height` | Cleans the mesh and normals, adds missing UVs, reduces triangles and textures. Reports before and after |
 | `rig.py` | `input`, `out`, `landmarks`, `kind` | Keeps a usable skeleton, otherwise builds one and weights the skin, at most four bones per vertex |
-| `animate.py` | `input`, `out`, `clips` | Adds looping clips: idle, walk, run, jump, talk, look, sit, dance, wave, point, clap, cheer, laugh, sad, surprised, sleep, nod |
+| `animate.py` | `input`, `out`, `clips` | Adds looping clips: idle, walk, run, jump, talk, look, sit, dance, wave, point, clap, cheer, laugh, sad, surprised, sleep, nod, and `wave_r` (the same wave with the right arm) |
 | `preview.py` | `input`, `out`, `clip`, `frame`, `size`, `angle`, `samples`, `camera` | Draws one picture on the CPU |
 
 Files are glTF: metres, Y up, facing +Z, standing at the origin. Inside Blender that is Z up, facing −Y.

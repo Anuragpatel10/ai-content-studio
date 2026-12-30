@@ -320,17 +320,21 @@ def dance(r, t):
 
 
 # The movements below are held for a whole shot, so they have no beginning and no end: the engine blends into them.
-def wave(r, t):
-    """Greeting with the left arm, twice to and fro in a second."""
-    s, w = sin(TAU * t), sin(TAU * 4 * t)
-    p = Pose(r)
-    p.shift = Vector((-0.010, 0, -0.004)) * r.H
-    p.spine((0, -1.5, 0), (0, -2.0 + 0.6 * w, 0), (-2, -2.0, 2 * s), (0, 1, 0), (-2 + 1.2 * sin(TAU * 2 * t), 7 + 2 * s, 3 * s))
-    p.ears((3 * sin(TAU * 4 * t - 0.8), 4, 0), (3 * sin(TAU * 4 * t - 1.1), 2, 0))
-    p.rest_arms(0.012 * s)
-    p.arm('L', (0.88, -0.16, 0.40 + 0.04 * w), (0.42 + 0.42 * w, -0.16, 0.90))
-    p.turn('tail', R(0, 0, 12 * sin(TAU * 2 * t)))
-    return p.foot('L').foot('R')
+def wave(side):
+    """Greeting with one arm, twice to and fro in a second. The right one is the mirror image of the left."""
+    k = 1 if side == 'L' else -1
+
+    def f(r, t):
+        s, w = sin(TAU * t), sin(TAU * 4 * t)
+        p = Pose(r)
+        p.shift = Vector((-0.010 * k, 0, -0.004)) * r.H
+        p.spine((0, -1.5 * k, 0), (0, (-2.0 + 0.6 * w) * k, 0), (-2, -2.0 * k, 2 * s * k), (0, 1 * k, 0), (-2 + 1.2 * sin(TAU * 2 * t), (7 + 2 * s) * k, 3 * s * k))
+        p.ears(*((3 * sin(TAU * 4 * t - 0.8), 4, 0), (3 * sin(TAU * 4 * t - 1.1), 2, 0))[::k])
+        p.rest_arms(0.012 * s)
+        p.arm(side, (0.88, -0.16, 0.40 + 0.04 * w), (0.42 + 0.42 * w, -0.16, 0.90))
+        p.turn('tail', R(0, 0, 12 * sin(TAU * 2 * t) * k))
+        return p.foot('L').foot('R')
+    return f
 
 
 def point(r, t):
@@ -467,7 +471,7 @@ def step_time(kind):
 
 
 CLIPS = {'idle': (4.0, idle), 'walk': (step_time('walk'), gait('walk')), 'run': (step_time('run'), gait('run')), 'jump': (1.25, jump), 'talk': (3.0, talk), 'look': (4.0, look), 'sit': (4.0, sit), 'dance': (2.0, dance),
-         'wave': (2.0, wave), 'point': (3.0, point), 'clap': (1.6, clap), 'cheer': (1.4, cheer), 'laugh': (2.4, laugh), 'sad': (4.0, sad), 'surprised': (2.0, surprised), 'sleep': (4.0, sleep), 'nod': (2.0, nod)}
+         'wave': (2.0, wave('L')), 'wave_r': (2.0, wave('R')), 'point': (3.0, point), 'clap': (1.6, clap), 'cheer': (1.4, cheer), 'laugh': (2.4, laugh), 'sad': (4.0, sad), 'surprised': (2.0, surprised), 'sleep': (4.0, sleep), 'nod': (2.0, nod)}
 
 
 def bake(rig, name):

@@ -135,12 +135,24 @@ export function settle(boards: Board[], sceneSec: number, heights: Record<string
     });
     const props = b.props.map((p) => walk(p, true)); const all = [...actors, ...props]; const at = (id: string) => { const c = all.find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; };
     // Someone who stands still with no direction keeps the last one, as the engine does. Said here, so that the camera finds the face.
-    const turned = actors.map((a) => {
+    // Whoever looks at someone turns to them, and whoever walks faces the way they go, whatever direction was also written down.
+    const turned = actors.map((x) => {
+      const goal = x.lookAt && x.lookAt !== x.id ? at(x.lookAt) : null; const goes = flat(x.from, x.to) > 0.05; const { rotationY: _, ...free } = x;
+      const a: ActorCue = goes || (goal && flat(goal, x.to) > 0.05) ? free : x;
       const last = faced.get(a.id); const open = a.rotationY === undefined && flat(a.from, a.to) <= 0.05 && !(a.lookAt && a.lookAt !== a.id && at(a.lookAt));
       const c = open && last !== undefined ? { ...a, rotationY: Math.round(last) } : a; faced.set(a.id, facing(c, at)); return c;
     });
     return { ...b, duration, actors: turned, props };
   });
+}
+/** Who does not see what they look at, and who stands back to back in a shot of two. */
+export function turnedAway(shot: Shot): string[] {
+  const all = [...shot.actors, ...shot.props]; const at = (id: string) => { const c = all.find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; };
+  const off = (a: ActorCue, p: Vec3) => { const d = sub(p, mix(a.from, a.to, 0.5)); const n = Math.hypot(d[0], d[2]); if (n < 0.05) return 0; const f = heading(facing(a, at)); return (Math.acos(Math.max(-1, Math.min(1, (f[0] * d[0] + f[2] * d[2]) / n))) * 180) / Math.PI; };
+  const still = shot.actors.filter((a) => flat(a.from, a.to) <= 0.05); const bad: string[] = [];
+  for (const a of still) { const p = a.lookAt && a.lookAt !== a.id ? at(a.lookAt) : null; if (p && off(a, p) > 60) bad.push(`${shot.shotId}: ${a.id} is turned away from ${a.lookAt}`); }
+  if (shot.type === 'two-shot' && !bad.length && still.length === 2 && shot.actors.length === 2) { const [a, b] = still; if (off(a, at(b.id)!) > 100 && off(b, at(a.id)!) > 100) bad.push(`${shot.shotId}: ${a.id} and ${b.id} stand back to back`); }
+  return bad;
 }
 /** Where the subject's head is in the picture at a moment, as −1…1 across and up; null when it is behind the camera. */
 export function onScreen(shot: Shot, id: string, height: number, u: number, share = 0.7): [number, number] | null {
