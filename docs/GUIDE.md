@@ -215,7 +215,7 @@ With money and credits at 0, no paid service can run.
 
 **Providers** shows which tool makes each part of a film now, whether it works and what it costs. Under **Other choices** you find the steps to set up another tool, such as an AI video model.
 
-**Memory** shows what the studio remembers. You can delete any of it.
+**Memory** keeps the notes you write when you send work back, and notes about problems the studio repaired. The AI reads the newest ones when it writes the script or plans the shots of that film again. Notes never go to another film. Below them you see how long each step takes on average. You can delete all of it.
 
 ## Planning
 

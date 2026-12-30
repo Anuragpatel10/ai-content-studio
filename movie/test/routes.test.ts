@@ -71,3 +71,11 @@ test('an edit is checked against the film, saved as a new version, and never rep
   assert.equal((await change((e) => { e.clips[0].to = 9; })).status, 400); assert.equal((await change((e) => { e.clips[0].sceneId = 'gone'; })).status, 400); assert.equal((await change((e) => { e.clips = []; })).status, 400);
   assert.equal((await change((e) => { e.clips.reverse(); })).body.version, 1); assert.equal((await change((e) => { e.clips[0].to = 1; })).body.version, 2); assert.equal((await api(`/${id}/edit`)).body.version, 2); assert.equal((await api(`/${id}/edit/export`, 'POST', {})).status, 409, 'the film is not finished');
 });
+test('memory lists the notes of every film, or of one, and clearing the times keeps the notes', async () => {
+  const { Memory } = await import('../src/db.ts'); const [a, b] = ['64b0000000000000000000a1', '64b0000000000000000000b2'];
+  await Memory.create([{ scope: 'project', project: a, kind: 'decision', key: 'k', value: { text: 'script rejected: Shorter' } }, { scope: 'project', project: b, kind: 'lesson', key: 'k', value: { text: 'x' } }, { scope: 'library', kind: 'tool', key: 'audio/mix-sound', value: { runs: 1, failed: 0, totalMs: 5 } }] as any);
+  const notes = async (q = '') => (await api(`/memory${q}`)).body.items.filter((x: any) => x.scope === 'project').map((x: any) => x.project).sort();
+  assert.deepEqual(await notes(), [a, b]); assert.deepEqual(await notes(`?projectId=${a}`), [a]); assert.equal((await api('/memory?projectId=x')).status, 400);
+  assert.equal((await api('/memory/times', 'DELETE')).status, 200); assert.equal(await Memory.countDocuments({ scope: 'library' }), 0); assert.deepEqual(await notes(), [a, b]);
+  await Memory.deleteMany({ project: { $in: [a, b] } });
+});

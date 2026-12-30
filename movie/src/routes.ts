@@ -110,7 +110,13 @@ export function movieRoutes(o: Orchestrator) {
   r.post('/library', async (q, s) => { s.status(201).json(itemView(await keepInLibrary(q.body?.projectId, String(q.body?.id ?? '')))); });
   r.get('/library/:item/:name', async (q, s) => { const x = await itemOf(q.params.item); if (![x.model, x.preview].includes(q.params.name)) throw new MovieError(404, 'Not found'); s.sendFile(libraryFile(x, q.params.name)); });
   r.delete('/library/:item', async (q, s) => { const x = await itemOf(q.params.item); await LibraryItem.deleteOne({ _id: x._id }); did(s); }); // films made with it have their own copy; the files stay on disk
-  r.get('/memory', async (q, s) => { const id = q.query.projectId; const own = typeof id === 'string' && /^[0-9a-f]{24}$/.test(id) ? [{ scope: 'project', project: id }] : []; const items = await Memory.find({ $or: [{ scope: 'library' }, ...own] } as any).sort({ updatedAt: -1 }).limit(200).lean<MemoryDoc[]>(); s.json({ items: items.map((x) => ({ _id: x._id, scope: x.scope, kind: x.kind, key: x.key, value: x.value, uses: x.uses, createdAt: x.createdAt })) }); });
+  /** The notes of one film, or of every film, and the numbers about tools. */
+  r.get('/memory', async (q, s) => {
+    const id = q.query.projectId; if (id !== undefined && !(typeof id === 'string' && /^[0-9a-f]{24}$/.test(id))) throw new MovieError(400, 'projectId is not valid');
+    const [notes, tools] = await Promise.all([{ scope: 'project', ...(id ? { project: id } : {}) }, { scope: 'library' }].map((w) => Memory.find(w as any).sort({ updatedAt: -1 }).limit(200).lean<MemoryDoc[]>()));
+    s.json({ items: [...notes!, ...tools!].map((x) => ({ _id: x._id, scope: x.scope, project: x.project, kind: x.kind, key: x.key, value: x.value, uses: x.uses, createdAt: x.createdAt })) });
+  });
+  r.delete('/memory/times', async (_q, s) => { await Memory.deleteMany({ scope: 'library', kind: 'tool' }); did(s); });
   r.delete('/memory/:item', async (q, s) => { const x = await Memory.deleteOne({ _id: q.params.item }); if (!x.deletedCount) throw new MovieError(404, 'Not found'); did(s); });
 
   const editable = async (q: Request) => { const p = await find(q); const film = (await latest(p._id, 'movie'))?.data; if (!film || !(await latest(p._id, 'video', p.slug))) throw new MovieError(404, 'The film is not finished yet'); return { p, film }; };
