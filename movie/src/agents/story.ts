@@ -3,7 +3,7 @@ import { briefOf, briefText, leftBrief, partsOf } from '../brief.ts';
 import type { Brief } from '../brief.ts';
 import { Board, settle } from '../cinematography.ts';
 import { PLACES, PROP_KINDS, SPECIES, Script, ScriptDraft } from '../contracts.ts';
-import type { Shot } from '../contracts.ts';
+import type { Clip, Shot } from '../contracts.ts';
 import { Approval, ARTIFACTS, artifactStores, Project } from '../db.ts';
 import type { ArtifactDoc, LibraryDoc, ProjectDoc } from '../db.ts';
 import { checkSlide } from '../layout.ts';
@@ -271,6 +271,13 @@ const checkBoards = (s: Script) => (b: z.infer<typeof Boards>) => {
   }
   return bad;
 };
+/** Words in the action of a scene, and the movement that shows them. */
+const NAMED: Partial<Record<Clip, RegExp>> = { wave: /\bwav(es?|ing) (a |one |her |his |its |their |the )?(\w+ )?(at|to|paws?|hands?|arms?|hello|goodbye|back)\b|\b(and|then) waves?\b/i, point: /\bpoint(s|ing)?\b(?! of)/i, clap: /\bclap(s|ping)?\b/i, cheer: /\bcheer(s|ing)?\b/i, laugh: /\b(laugh(s|ing)?|giggl(es?|ing))\b/i, sleep: /\b(sleep(s|ing)?|asleep)\b/i, dance: /\bdanc(es?|ing)\b/i, nod: /\bnod(s|ding)?\b/i };
+/** Movements that the script names and no shot of the scene has. */
+export function missingMoves(sc: Script['scenes'][number], shots: { actors: { animation: string }[] }[]): string[] {
+  if (!sc.cast.length) return []; const has = new Set(shots.flatMap((x) => x.actors.map((a) => a.animation)));
+  return Object.entries(NAMED).flatMap(([clip, re]) => { const hit = sc.action.match(re!); return hit && !has.has(clip) ? [`${sc.id}: the script says "${hit[0]}", and nobody has the movement "${clip}"`] : []; });
+}
 export function ruleBoards(s: Script): z.infer<typeof Boards> {
   return {
     scenes: s.scenes.map((sc, n) => {
@@ -296,13 +303,16 @@ export const storyboard: Agent = {
       async run(_, ctx) {
         const { script } = ctx.dep<{ script: Script }>('script'); const heights = heightsOf(ctx, script);
         ctx.progress(0.1, 'Planning shots');
-        const before = await ctx.recall();
+        const before = await ctx.recall(); const right = checkBoards(script); let first = true;
+        // Said once: a word can also mean something else, and then the board stays as it is.
+        const check = (b: z.infer<typeof Boards>) => { const bad = right(b); if (first) bad.push(...script.scenes.flatMap((sc) => missingMoves(sc, b.scenes.find((x) => x.sceneId === sc.id)?.shots ?? []).map((x) => `${x}. Give it to whoever does it, in a shot of its own if need be`))); first = false; return bad; };
         const { value, ai } = await thinkOr(ctx, () => think({
-          schema: Boards, signal: ctx.signal, check: checkBoards(script),
+          schema: Boards, signal: ctx.signal, check,
           system: `You are a storyboard artist for 3D animated films. You place characters on a stage and choose shots; the camera position is worked out for you from the shot type, movement and subject.
 Stage: metres, Y up, the camera is usually on the +Z side. The flat area is x -6 to 6 and z -4 to 4; characters stand on y 0. +X is screen right. In a "river" place the river runs along x behind the stage at z -5.5, so characters look at it by facing -Z (rotationY 180) near z -3.
 A character faces the way it moves; standing still it needs lookAt (the id of a character or prop in the shot) or rotationY (degrees, 0 = toward the camera, 90 = screen right). Give lookAt, and no rotationY, to everyone who talks to, greets, laughs with or watches another; friends in one shot look at each other or at the same thing. A walking child-sized character covers about one body height per second, a running one two.
 Flying props (butterfly, bird, star) use motion "flutter" or "bob" at a height of 0.8 to 2 metres and may move; others stand at y 0 with motion "none".
+Nobody walks through anybody: whoever comes to another stops about one body height before them, on the side they come from. Show every movement that the script names; when two follow each other, such as cheering and then laughing, give each its own shot.
 Each character continues in a shot where the last shot of the scene left it. Vary shot sizes, move the camera only for a reason, and give a new shot at least 1.5 seconds. Start the film with a fade; between scenes use dissolve or cut; inside a scene use cut (duration 0).
 Movements ("animation"): walk and run only while moving; everything else in one place. Pick the one that shows what the character does or feels: talk, look (looks around), sit, dance, jump, wave (hello, goodbye), point (straight ahead, so set lookAt to the thing), clap, cheer (joy, success), laugh, sad, surprised, sleep (sitting, eyes shut), nod (yes). Use idle only when nothing else fits. Someone who speaks may also wave, point, laugh, nod or be sad. A feeling needs at least 1.5 seconds and a medium shot or closer.
 Shot types: "wide" shows the place, "medium" and "close-up" a character, "tracking" goes along. "two-shot" shows two together, for talking and for friends: the subject and the one it looks at. "low-angle" looks up and makes the subject big, brave or frightening. "high-angle" looks down and makes it small, lost or alone. Use an angle at most once or twice in a scene. Use "over-the-shoulder" with the hero as subject to show what the hero sees.

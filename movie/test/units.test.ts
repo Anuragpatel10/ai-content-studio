@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fitScenes, checkScript, ruleBoards, ruleScript } from '../src/agents/story.ts';
+import { fitScenes, checkScript, ruleBoards, ruleScript, missingMoves } from '../src/agents/story.ts';
 import { newestSteps } from '../src/steps.ts';
 import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
-import { faceAt, onScreen, planCamera, settle, turnedAway } from '../src/cinematography.ts';
+import { faceAt, onScreen, planCamera, settle, turnedAway, walksThrough } from '../src/cinematography.ts';
 import { closest, RIGHT_ARM, rightIsNear } from '../src/clips.ts';
 import { AGENT_IDS, CLIPS, MOVES, SceneConfig, Script, sceneFrames, frameCount } from '../src/contracts.ts';
 import type { Shot } from '../src/contracts.ts';
@@ -77,6 +77,26 @@ test('whoever looks at someone turns to them, and the report finds who does not'
   const test1 = pair('two-shot', { rotationY: 90, lookAt: 'fox' }, { rotationY: -90, lookAt: 'rabbit' }); assert.equal(turnedAway(shot(test1[0])).length, 2, 'as in the first test film'); const [fixed] = settle(test1, 3, h); assert.deepEqual(turnedAway(shot(fixed)), []); assert.deepEqual(fixed.actors.map((a) => a.rotationY), [undefined, undefined]);
   assert.match(turnedAway(shot(pair('two-shot', { rotationY: 90 }, { rotationY: -90 })[0])).join(), /back to back/); assert.deepEqual(turnedAway(shot(pair('two-shot', { rotationY: 0 }, { rotationY: 0 })[0])), [], 'both to the camera is fine'); assert.deepEqual(turnedAway(shot(pair('wide', { rotationY: 90 }, { rotationY: -90 })[0])), []);
   assert.equal(settle(pair('wide', { rotationY: 45, lookAt: 'nobody' }, {}), 3, h)[0].actors[0].rotationY, 45, 'a direction counts when there is nobody to look at'); assert.equal(settle(pair('wide', { to: [2, 0, 0], rotationY: -90, animation: 'walk' }, {}), 3, h)[0].actors[0].rotationY, undefined, 'nobody walks backwards');
+});
+test('nobody walks through anybody, and whoever comes to greet stops in front', () => {
+  const h = { rabbit: 0.8, fox: 1.1, tree: 3, butterfly: 0.35 }; const shot = (b: any) => ({ ...b, shotId: 's' }) as Shot; const at = (id: string, from: number[], to: number[], animation = 'walk', more = {}) => ({ id, from, to, animation, ...more });
+  const board = (actors: any[], props: any[] = []) => ({ type: 'wide', movement: 'static', purpose: '', duration: 3, subject: 'fox', props, transition: { type: 'cut', duration: 0 }, actors }) as any; const rabbit = at('rabbit', [0, 0, 0], [0, 0, 0], 'sleep');
+  // As in the second test film: past the sleeping rabbit, then a wave from there.
+  const film = [board([rabbit, at('fox', [-3, 0, 0], [0.9, 0, 0])]), board([rabbit, at('fox', [0.9, 0, 0], [0.9, 0, 0], 'wave', { lookAt: 'rabbit' })])]; assert.equal(walksThrough(shot(film[0]), h).length, 1);
+  const [one, two] = settle(film, 6, h); const fox = one.actors[1].to; assert.ok(fox[0] < -0.6 && fox[0] > -1.4, `${fox}`); assert.deepEqual([two.actors[1].from, two.actors[1].to, two.actors[1].animation], [fox, fox, 'wave'], 'and stays there'); assert.deepEqual(walksThrough(shot(one), h), []);
+  const [by] = settle([board([rabbit, at('fox', [-4, 0, 0], [4, 0, 0])])], 9, h); assert.equal(by.actors[1].to[0], 4, 'who only passes by goes all the way'); assert.ok(Math.abs(by.actors[1].to[2]) >= 0.35); assert.deepEqual(walksThrough(shot(by), h), []);
+  const tree = { id: 'tree', from: [0, 0, 0], to: [0, 0, 0], motion: 'none' }; assert.deepEqual(walksThrough(shot(settle([board([at('fox', [-4, 0, 0], [4, 0, 0])], [tree])], 9, h)[0]), h), []);
+  const free = board([at('fox', [-2, 0, 0], [0, 0, 0])], [{ id: 'butterfly', from: [0, 1.2, 0], to: [0, 1.2, 0], motion: 'flutter' }]); assert.deepEqual(settle([free], 3, h)[0].actors[0].to, [0, 0, 0], 'a butterfly is no obstacle'); const side = board([at('rabbit', [-2, 0, 0], [1, 0, 0]), at('fox', [-3, 0, 0.7], [0, 0, 0.7])]); assert.deepEqual(settle([side], 4, h)[0].actors.map((a) => a.to), [[1, 0, 0], [0, 0, 0.7]], 'walking side by side stays as it is');
+  let seed = 7; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; const p = () => [r() * 8 - 4, 0, r() * 5 - 2.5];
+  let before = 0; for (let k = 0; k < 400; k++) { const a = [p(), p(), p(), p()]; const c = [p(), p()]; const l = [board([at('rabbit', a[0], a[0], 'idle'), at('fox', a[1], a[2])], [{ ...tree, from: a[3], to: a[3] }]), board([at('rabbit', a[0], c[0]), at('fox', a[2], c[1])], [{ ...tree, from: a[3], to: a[3] }])];
+    if (Math.hypot(a[0][0] - a[1][0], a[0][2] - a[1][2]) < 0.6 || Math.hypot(a[3][0] - a[1][0], a[3][2] - a[1][2]) < 0.8 || Math.hypot(a[3][0] - a[0][0], a[3][2] - a[0][2]) < 0.8) continue;
+    before += l.flatMap((x) => walksThrough(shot(x), h)).length; const s = settle(l, 8, h); assert.deepEqual(s.flatMap((x) => walksThrough(shot(x), h)), [], `case ${k}`); for (const x of s) for (const y of x.actors) assert.ok(Math.abs(y.to[0]) <= 6 && Math.abs(y.to[2]) <= 4); assert.deepEqual(s[1].actors.map((y) => y.from), s[0].actors.map((y) => y.to)); }
+  assert.ok(before > 50, `${before}`);
+});
+test('a movement that the script names must be in the shots', () => {
+  const sc = (action: string) => ({ ...script.scenes[0], cast: ['rabbit'], action }); const has = (...l: string[]) => [{ actors: l.map((animation) => ({ animation })) }];
+  const cheer = sc('Rabbit points toward it, and both friends look at it, cheer happily together, then laugh together.'); assert.match(missingMoves(cheer, has('point', 'laugh')).join(), /"cheer"/); assert.deepEqual(missingMoves(cheer, has('point', 'cheer', 'laugh')), []);
+  assert.equal(missingMoves(sc('Fox stops near Rabbit, and waves one paw.'), has('idle')).length, 1); for (const t of ['The waves of the river sparkle', 'From this point of view the forest is calm', 'A cheerful morning', 'Rabbit walks home']) assert.deepEqual(missingMoves(sc(t), has('walk')), [], t); assert.deepEqual(missingMoves({ ...cheer, cast: [] }, []), []);
 });
 test('a wave is made with the arm that the camera sees', () => {
   const made = fs.readFileSync(new URL('../workers/blender/animate.py', import.meta.url), 'utf8'); for (const x of Object.values(RIGHT_ARM)) assert.match(made, new RegExp(`'${x}': \\(`));

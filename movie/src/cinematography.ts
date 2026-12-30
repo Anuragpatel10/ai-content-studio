@@ -117,23 +117,62 @@ export function planCamera(shot: Board, heights: Record<string, number>, index: 
   return c;
 }
 
+type Path = { id: string; from: Vec3; to: Vec3; motion?: string };
+/** How near two may come, by their sizes. Things that fly or are small are no obstacle. */
+const room = (a: Path, b: Path, heights: Record<string, number>) => {
+  const wide = (c: Path) => (c.motion === undefined ? 0.25 * (heights[c.id] ?? 1) : c.motion !== 'none' || c.from[1] > 0.2 || (heights[c.id] ?? 0) < 0.5 ? 0 : 0.12 * heights[c.id]);
+  const [x, y] = [wide(a), wide(b)]; return x && y ? x + y : 0;
+};
+const STEPS = 24;
+/** The nearest that two come to each other while both go their way, and when (0 to 1). */
+const nearest = (a: Path, b: Path) => Array.from({ length: STEPS + 1 }, (_, i) => ({ u: i / STEPS, d: flat(mix(a.from, a.to, i / STEPS), mix(b.from, b.to, i / STEPS)) })).reduce((x, y) => (y.d < x.d ? y : x));
+/** Whether one walks through the other. Two that begin close together may part. */
+const collide = (a: Path, b: Path, heights: Record<string, number>) => { const r = room(a, b, heights); return r > 0 && nearest(a, b).d < Math.min(r, flat(a.from, b.from) + 0.01) - 0.02; };
+/**
+ * The way for `a` that goes through nobody. Whoever comes to somebody stops in front of them; whoever only passes by takes a lane
+ * behind or before them. `free`: it is seen for the first time, so the beginning can move too. A figure on a straight way is all the engine knows.
+ */
+function around<T extends Path>(a: T, others: Path[], heights: Record<string, number>, free: boolean): T {
+  const hits = others.filter((o) => collide(a, o, heights)); if (!hits.length || flat(a.from, a.to) <= 0.05) return a;
+  const clear = (c: T) => flat(c.from, c.to) > 0.05 && !others.some((o) => collide(c, o, heights) || (room(c, o, heights) && flat(c.to, o.to) < room(c, o, heights)));
+  const n = flat(a.from, a.to); const go: Vec3 = [(a.to[0] - a.from[0]) / n, 0, (a.to[2] - a.from[2]) / n]; const back: Vec3 = go[0] >= 0 ? [go[2], 0, -go[0]] : [-go[2], 0, go[0]]; // away from the camera
+  const inside = (p: Vec3) => Math.abs(p[0]) <= 6 && Math.abs(p[2]) <= 4;
+  const lanes = [1, -1, 2, -2, 3, -3, 4, -4, 5, -5].map((k) => { const by = back.map((x) => x * k * 0.35) as Vec3; return { ...a, from: free ? add(a.from, by) : a.from, to: add(a.to, by) }; }).filter((c) => inside(c.from) && inside(c.to));
+  const stops = Array.from({ length: STEPS }, (_, i) => ({ ...a, to: mix(a.from, a.to, 1 - (i + 1) / STEPS) })).filter((c) => hits.every((o) => flat(c.to, o.to) >= 2 * room(a, o, heights)));
+  const meets = hits.some((o) => flat(a.to, o.to) < room(a, o, heights) + 1.2);
+  return (meets ? [...stops, ...lanes] : [...lanes, ...stops]).find(clear) ?? { ...a, to: a.from };
+}
+/** Who walks through whom in a shot. */
+export function walksThrough(shot: Shot, heights: Record<string, number>): string[] {
+  const all: Path[] = [...shot.actors, ...shot.props];
+  return shot.actors.flatMap((a, i) => all.filter((b, k) => (k > i) && collide(a, b, heights)).map((b) => `${shot.shotId}: ${a.id} and ${b.id} walk through each other`));
+}
+
 /** Make a storyboard playable: one unbroken path per actor, positions on the set, gaits that fit the distance, and the exact length. */
 export function settle(boards: Board[], sceneSec: number, heights: Record<string, number>): Board[] {
   const total = boards.reduce((a, b) => a + b.duration, 0); const where = new Map<string, Vec3>(); const faced = new Map<string, number>();
+  const led = new Map<string, { asked: Vec3; got: Vec3 }>(); // who ended elsewhere than the board says
   const keep = (v: Vec3, prop: boolean): Vec3 => [Math.max(-6, Math.min(6, v[0])), prop ? Math.max(0, Math.min(4, v[1])) : 0, Math.max(-4, Math.min(4, v[2]))];
   return boards.map((b) => {
     const duration = (b.duration / total) * sceneSec;
     const walk = <T extends { id: string; from: Vec3; to: Vec3 }>(c: T, prop: boolean): T => {
-      const from = where.get(c.id) ?? keep(c.from, prop); const to = keep(c.to, prop); where.set(c.id, to);
-      return { ...c, from, to };
+      const from = where.get(c.id) ?? keep(c.from, prop); const to = keep(c.to, prop); const l = led.get(c.id);
+      return { ...c, from, to: l && flat(l.asked, to) < 0.15 ? l.got : to };
     };
-    const actors = b.actors.map((x) => {
-      const a = walk(x, false); const speed = flat(a.from, a.to) / duration / (heights[a.id] ?? 1);
-      if (speed < 0.05) return { ...a, to: a.from, animation: ['walk', 'run'].includes(a.animation) ? 'idle' as const : a.animation };
-      if (speed > 3) { const to = mix(a.from, a.to, 3 / speed); where.set(a.id, to); return { ...a, to, animation: 'run' as const }; } // too far for the time
+    const props = b.props.map((p) => walk(p, true)); const ways = b.actors.map((x) => walk(x, false));
+    for (const [i, a] of ways.entries()) {
+      const way = around(a, [...ways.filter((_, k) => k !== i), ...props], heights, !where.has(a.id)); if (way === a) continue;
+      led.set(a.id, { asked: keep(b.actors[i].to, false), got: way.to }); ways[i] = way;
+    }
+    for (const c of [...ways, ...props]) where.set(c.id, c.to);
+    const ends = (id: string, p: Vec3) => { where.set(id, p); const l = led.get(id); if (l) l.got = p; return p; };
+    const actors = ways.map((a) => {
+      const speed = flat(a.from, a.to) / duration / (heights[a.id] ?? 1);
+      if (speed < 0.05) return { ...a, to: ends(a.id, a.from), animation: ['walk', 'run'].includes(a.animation) ? 'idle' as const : a.animation };
+      if (speed > 3) { const to = ends(a.id, mix(a.from, a.to, 3 / speed)); return { ...a, to, animation: 'run' as const }; } // too far for the time
       return { ...a, animation: a.animation === 'jump' ? 'jump' as const : speed > 1.7 ? 'run' as const : 'walk' as const };
     });
-    const props = b.props.map((p) => walk(p, true)); const all = [...actors, ...props]; const at = (id: string) => { const c = all.find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; };
+    const all = [...actors, ...props]; const at = (id: string) => { const c = all.find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; };
     // Someone who stands still with no direction keeps the last one, as the engine does. Said here, so that the camera finds the face.
     // Whoever looks at someone turns to them, and whoever walks faces the way they go, whatever direction was also written down.
     const turned = actors.map((x) => {
