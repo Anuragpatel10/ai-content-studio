@@ -47,7 +47,7 @@ To use another MongoDB, copy `server/.env.example` to `server/.env` and set `MON
 Scripts, video ideas, scene pictures and the **Rewrite** button use [Claude Code](https://claude.com/claude-code) or Codex on this computer, with your own sign-in and usage limits.
 Choose under **System > AI**. Claude is used until you change it. Sign in once: run `claude` and type `/login`, or run `codex login`.
 
-- The topic, note, channel brief, script and studio characters are sent to the AI you chose. Claude gets no tools, except a web search for the facts of a film if you turn that on. Codex runs with its tools switched off, in an empty read-only folder.
+- The topic, note, channel brief, script and studio characters are sent to the AI you chose. Pictures are sent only when you ask it to compare the characters in them, or turn that on for films. Claude gets no tools, except a web search for the facts of a film if you turn that on. Codex runs with its tools switched off, in an empty read-only folder.
 - If `ANTHROPIC_API_KEY` is set where the server runs, Claude Code may bill that API account instead of your subscription.
 - `CLAUDE_MODEL` in `server/.env` sets Claude's default model. **System > AI** can choose another.
 - Check facts before publishing. The AI can be wrong.

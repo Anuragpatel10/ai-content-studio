@@ -63,6 +63,10 @@ function Form({ d, refetch }) {
         <label className="row tick"><input type="checkbox" checked={!!v.research} onChange={(e) => set('research')(e.target.checked)} /><Text title="Look up the claims of a film on the web" sub="Claude searches for a source for each claim in explainers, adverts, 2D stories and realistic videos. This sends search words about your topic to the internet, takes longer, and uses more of your limits." /></label>
         {v.research && claude?.state !== 'ready' && <p className="err sm">Only Claude can search. {claude && help(claude)}</p>}
       </section>
+      <section className="card stack tight">
+        <h2>Same looks</h2>
+        <label className="row tick"><input type="checkbox" checked={!!v.compare} onChange={(e) => set('compare')(e.target.checked)} /><Text title="Compare the characters in the pictures and clips of a film" sub="The AI that draws gets small copies of the film’s pictures and of your characters’ own pictures, also those you uploaded. A picture in which a character looks wrong is made again, within the film’s limits. This takes longer and uses more of your limits. For films of the kinds explainer, advert, 2D story and realistic. 3D films do not need it." /></label>
+      </section>
       <div className="row wrap"><Btn kind="primary" type="submit" disabled={busy || !dirty}>Save</Btn>{dirty && <Btn disabled={busy} onClick={reset}>Discard changes</Btn>}<span className="muted sm">Applies from the next script or picture, also in a video that is being made.</span></div>
       <section className="card stack tight">
         <div className="row between"><h2>On this computer</h2><Btn kind="link" disabled={checking} onClick={check}>{checking ? 'Checking…' : 'Check again'}</Btn></div>

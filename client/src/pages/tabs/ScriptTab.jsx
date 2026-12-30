@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Hash, Link2, ListChecks, Play, UserRound, Volume2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Hash, Images, Link2, ListChecks, Play, UserRound, Volume2 } from 'lucide-react';
 import { api, mmss, say, two, useAct, useGet } from '../../api.js';
 import { NARRATORS } from '../../looks.js';
 import { Area, Art, Btn, Field, Input, Select, Text, toast } from '../../ui.jsx';
@@ -93,11 +93,15 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
   ];
   // A scene that was removed since is left out. Without any scene of it, the finding is gone too.
   const left = (v.continuity?.found ?? []).map((x) => [x.scenes.map((id) => d.scenes.findIndex((y) => y._id === id)).filter((i) => i >= 0), x]).filter(([at]) => at.length).map(([at, x]) => [at.at(-1), `${at.length > 1 ? `With scene ${at.slice(0, -1).map((i) => two(i + 1)).join(', ')}: ` : ''}${x.earlier ? 'Earlier episode: ' : ''}${x.problem}`]);
+  const looks = v.likeness; const at = (id) => d.scenes.findIndex((y) => y._id === id);
+  const odd = (looks?.people ?? []).flatMap((p) => p.scenes.filter((x) => x.off || x.seen !== 'yes').map((x) => [at(x.scene), x.off ? `${p.name} looks different (${x.score} of 100). ${x.note ?? ''}` : x.seen === 'no' ? `${p.name} was not found in this picture.` : `${p.name} could not be judged in this picture.`])).filter(([i]) => i >= 0);
+  const lowest = Math.min(...(looks?.people ?? []).flatMap((p) => p.score ?? []));
   const checks = [
     ['Before you produce', ListChecks, issues.length ? `${n(issues.length, 'thing')} to look at` : 'Nothing is missing', issues],
     ['Numbers to check', Hash, claims.length ? `In ${n(claims.length, 'scene')}` : 'No numbers in the script', claims.map(([i, m]) => [i, `Check ${m.map((x) => x.replace(/[.,]+$/, '')).join(', ')} against a source. AI can be wrong.`])],
     ['Characters and places', UserRound, `${n(cast.length, 'character')}, ${n(places.length, 'place')}`, [...(cast.length ? [] : [[null, 'No character is named.']]), [null, `Places: ${places.join(', ') || 'none named'}`]]],
     ['Story', Link2, !v.continuity ? 'Not checked' : v.continuity.old ? 'Changed since the check' : left.length ? n(left.length, 'contradiction') : 'No contradictions', left],
+    ['Same looks', Images, !looks ? 'Not compared' : looks.old ? 'Changed since the check' : Number.isFinite(lowest) ? `Lowest score ${lowest} of 100` : 'Could not be judged', odd],
   ];
   const addScene = () => {
     const at = scene + 1;
@@ -111,13 +115,15 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
   return (
     <>
       <div className="stack tight">
-        <div className="grid close collapse" style={{ '--n': 4 }}>
+        <div className="grid close collapse" style={{ '--n': 5 }}>
           {checks.map(([t, I, sub], i) => <button type="button" key={t} className="card check" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}><I size={16} /><Text title={t} sub={sub} /></button>)}
         </div>
         {open !== null && (
           <section className="card stack tight" aria-label={checks[open][0]}>
-            {checks[open][3].length ? checks[open][3].map(([i, t]) => <div className="row between" key={`${i}${t}`}><p>{i !== null && <b>Scene {two(i + 1)} · </b>}{t}</p>{i !== null && <Btn kind="link" onClick={() => show(i)}>Open scene</Btn>}</div>) : <p className="muted">{open === 3 && !v.continuity ? 'This script was not checked for contradictions.' : 'Nothing to fix.'}</p>}
+            {checks[open][3].length ? checks[open][3].map(([i, t]) => <div className="row between" key={`${i}${t}`}><p>{i !== null && <b>Scene {two(i + 1)} · </b>}{t}</p>{i !== null && <Btn kind="link" onClick={() => show(i)}>Open scene</Btn>}</div>) : <p className="muted">{open === 3 && !v.continuity ? 'This script was not checked for contradictions.' : open === 4 && !looks ? 'The characters in the pictures were not compared.' : open === 4 ? 'No picture stands out.' : 'Nothing to fix.'}</p>}
             {open === 3 && <div className="row wrap"><Btn disabled={checking || locked || dirty} title={dirty ? 'Save your changes first' : undefined} onClick={() => act(`/videos/${v._id}/continuity`, {}, 'Story checked')}>{checking ? 'Reading the story…' : v.continuity ? 'Check again' : 'Check the story'}</Btn><span className="muted sm">The AI compares the scenes{v.series ? ' and the earlier episodes' : ''}. It changes nothing.</span></div>}
+            {open === 4 && looks && <p>{looks.people.map((p) => `${p.name}: ${p.score == null ? 'could not be judged' : `${p.score} of 100`}`).join(', ')}. <span className="muted">Judged by {looks.by}. Scores from different AIs cannot be compared.{looks.skipped ? ` ${n(looks.skipped, 'scene')} left out, because the video is long.` : ''}</span></p>}
+            {open === 4 && <div className="row wrap"><Btn disabled={checking || locked || dirty || !d.scenes.some((x) => x.art?.startsWith('/uploads/'))} title={dirty ? 'Save your changes first' : undefined} onClick={() => act(`/videos/${v._id}/likeness`, {}, 'Pictures compared')}>{checking ? 'Comparing the pictures…' : looks ? 'Compare again' : 'Compare the pictures'}</Btn><span className="muted sm">Sends small copies of the scene pictures and of your characters’ own pictures to {v.illustrator}, also those you uploaded. It changes nothing.</span></div>}
             {open === 2 && cast.map((name) => <div className="row between" key={name}><p>{name}</p>{known.has(name.toLowerCase()) ? <span className="muted sm">Saved</span> : saved && <Btn kind="link" aria-label={`Save ${name} as a character`} to={asCharacter(name, d, v.design)}>Save as character</Btn>}</div>)}
           </section>
         )}

@@ -78,6 +78,8 @@ const videoSchema = new Schema({
   scenes: { type: [sceneSchema], validate: [(v) => v.length <= 60, 'A video can have up to 60 scenes'] },
   /** Contradictions the story check left in the script. Missing: it was not checked. `old`: the script was changed since. */
   continuity: { type: new Schema({ at: Date, old: Boolean, found: [{ _id: false, scenes: [Schema.Types.ObjectId], earlier: Boolean, problem: { type: String, maxlength: 400 } }] }, { _id: false }), default: undefined },
+  /** Whether the characters look the same in the pictures, 0 to 100 for each. Missing: not compared. `print` tells whether the pictures or looks were changed since. */
+  likeness: { type: new Schema({ at: Date, by: String, skipped: Number, print: String, people: [{ _id: false, name: { type: String, maxlength: 100 }, score: Number, scenes: [{ _id: false, scene: Schema.Types.ObjectId, seen: { type: String, enum: ['yes', 'no', 'unclear'] }, score: Number, off: Boolean, note: { type: String, maxlength: 400 } }] }] }, { _id: false }), default: undefined },
   /** How many of the seven stages (Script…Publish) are done. */
   stage: { type: Number, default: 0, min: 0, max: 7 },
   changed: { type: Boolean, default: false },
@@ -297,6 +299,8 @@ export const Settings = model('Settings', new Schema({
     fallback: { type: Boolean, default: false },
     /** Look up the claims of AI studio scripts on the web. Off until the user turns it on, because it sends search words to the internet. */
     research: { type: Boolean, default: false },
+    /** Compare the characters in the pictures and clips of AI studio films. Off until the user turns it on, because it sends the pictures to the AI. */
+    compare: { type: Boolean, default: false },
   },
   brand: {
     name: { type: String, default: 'Content Studio', maxlength: 60 },

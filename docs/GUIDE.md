@@ -140,6 +140,8 @@ Good to know:
 
 The AI reads each script it wrote once more and corrects contradictions between scenes, such as clothes that change or a thing that is used before it is found. In a series it also compares the earlier episodes. What it could not correct is in the **Script** tab under **Story**. After you change or paste a script, choose **Check the story** or **Check again** there. It takes a little of your AI limits and changes nothing in the script. It can miss things, so read the script too.
 
+**Same looks.** When a video has pictures, open **Same looks** in the **Script** tab and choose **Compare the pictures**. The AI that draws compares every character named under **Characters** in the scenes with its saved look, its own pictures and the other scenes. Each character gets a score from 0 to 100, and every picture that stands out is listed with the reason. Nothing is changed: draw a new picture for that scene if you agree. This sends small copies of the pictures to that AI, so it only happens when you press the button. In AI studio films made of pictures or clips it is part of the last check, if you turn it on under **System > AI**. There, a picture in which a character looks wrong is made again, within the film's limits, except clips from a paid service. The score is a judgement by an AI: another AI can be stricter, so do not compare scores between them.
+
 ### Characters and pronunciation
 
 A character has a name, a look and a voice, so that they look and sound alike in every video.
@@ -551,7 +553,7 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 ## Privacy and security
 
 - **There is no login.** The server listens only on your own computer and refuses changes sent from other websites. Do not change `HOST` without adding a login.
-- **The AI you chose** (Claude from Anthropic, or Codex from OpenAI) receives your topics, notes, briefs, scripts and character descriptions. A new episode of a series also sends the earlier episodes. For ideas it also gets your video titles and public view counts. This counts towards your usage there. If you turn on the fact check, Claude also searches the web with words about your topic. With Claude, if `ANTHROPIC_API_KEY` is set, it may be billed to that account instead.
+- **The AI you chose** (Claude from Anthropic, or Codex from OpenAI) receives your topics, notes, briefs, scripts and character descriptions. It gets pictures only when you choose **Compare the pictures** in a video, or turn on **Same looks** for films under System > AI. Then it receives small copies of the scene pictures, two pictures from each clip, and your characters' reference pictures or portrait, also those you uploaded. A new episode of a series also sends the earlier episodes. For ideas it also gets your video titles and public view counts. This counts towards your usage there. If you turn on the fact check, Claude also searches the web with words about your topic. With Claude, if `ANTHROPIC_API_KEY` is set, it may be billed to that account instead.
 - **Google receives** the words you type under **Searches**, and YouTube sees requests for the channels and videos you link.
 - **Voices and video files** are made on your computer.
 - **Cloud services in AI studio**, such as Runway or Gemini, receive what they need to make a clip. They need a key, and a limit above 0 in the film.

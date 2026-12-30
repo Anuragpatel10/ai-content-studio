@@ -1,10 +1,11 @@
 /** What the parts of the videos feature have in common. */
-import { Job, Video } from '../../core/models.js';
+import { Character, Job, Video } from '../../core/models.js';
 import { must, pick } from '../../core/lib.js';
 import { choice } from '../../engines/ai.js';
 import { placeOf } from '../series/story.js';
 import { describe } from '../../worker.js';
 import { plannedFor } from '../plans/service.js';
+import { printOf } from './looks.js';
 
 export const CH = 'name handle art connected youtube madeForKids look';
 /** The AI or the renderer is working on it, so its content must not change. */
@@ -20,5 +21,6 @@ export async function view(video) {
   let behind = null;
   if (job?.status === 'waiting') behind = (await Job.findOne({ kind: 'produce', status: 'running' }).populate('video', 'title'))?.video?.title ?? null;
   const place = await placeOf(video._id);
-  return { ...video.toObject(), series: place && pick(place, ['_id', 'name', 'number', 'total']), planned: await plannedFor(video._id), job: job && { ...describe(job), behind }, writer: (await choice('writing')).name };
+  const likeness = video.likeness && { ...video.toObject().likeness, old: video.likeness.print !== printOf(video, await Character.find().lean()) };
+  return { ...video.toObject(), ...(likeness && { likeness }), series: place && pick(place, ['_id', 'name', 'number', 'total']), planned: await plannedFor(video._id), job: job && { ...describe(job), behind }, writer: (await choice('writing')).name, illustrator: (await choice('pictures')).name };
 }

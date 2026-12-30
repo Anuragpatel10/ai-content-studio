@@ -31,6 +31,7 @@ r.post('/:id/scenes/suggest', (req, res) => whileOpen(res, (o) => scenes.suggest
 r.post('/:id/scenes/:scene/picture', (req, res) => whileOpen(res, (o) => scenes.drawPicture(req.params.id, req.params.scene, o)));
 
 r.post('/:id/continuity', (req, res) => whileOpen(res, (o) => scenes.checkStory(req.params.id, o)));
+r.post('/:id/likeness', (req, res) => whileOpen(res, (o) => scenes.checkLooks(req.params.id, o)));
 
 r.post('/:id/publish', async (req, res) => res.json(await publishing.publish(req.params.id, req.body)));
 r.get('/:id/voice.wav', async (req, res) => {

@@ -3,16 +3,20 @@ import path from 'node:path';
 import { z } from 'zod';
 import { briefOf } from '../brief.ts';
 import type { Brief } from '../brief.ts';
-import { castBrief } from '../cast.ts';
+import { castBrief, named, recordsOf } from '../cast.ts';
 import { factText, wrongOnes } from '../facts.ts';
 import { frameCount, movieDuration, sceneFrames, CLIPS, Speech } from '../contracts.ts';
 import type { CharacterDesign, Movie, Script } from '../contracts.ts';
 import { RenderJob } from '../db.ts';
 import { onScreen } from '../cinematography.ts';
 import type { MotionFilm, MotionScript } from '../media.ts';
+import { mayCompare } from '../../../server/src/engines/ai.js';
+import { compareLooks, patternsOf } from '../../../server/src/engines/likeness.js';
 import { timing } from '../../../server/src/engines/speech/timing.js';
 import { ffmpeg, probe } from '../ffmpeg.ts';
 import { inspectGlb } from '../glb.ts';
+import { llmReady } from '../providers/llm.ts';
+import { VIDEO_PROVIDERS } from '../providers/video.ts';
 import { voiceProvider } from '../providers/voice.ts';
 import { checkMotionScene, encode, frameName, isMotion, missingFrames, onStage, renderScene, srt } from '../render.ts';
 import { ambience, EFFECTS, mixdown, music, RATE, readWav, rng, whoosh } from '../sound.ts';
@@ -161,6 +165,34 @@ function story(checks: Check[], s: Script | MotionScript) {
   const c = s.continuity; if (!c) return; const at = (ids: string[]) => ids.map((id) => s.scenes.findIndex((x) => x.id === id) + 1).filter(Boolean).join(', ');
   checks.push({ name: 'Story', ok: !c.left.length, severity: c.left.length ? 'warning' : 'info', detail: !c.checked ? 'The scenes were not compared with each other, because the AI did not answer.' : c.left.length ? c.left.map((x) => `Scenes ${at(x.scenes)}: ${x.problem}`).join(' | ').slice(0, 900) : `The scenes do not contradict each other${c.corrected ? `. ${c.corrected} corrected in the script` : ''}` });
 }
+interface Art { provider: string; fallback?: boolean; media: { file: string | null; frames: { dir: string; count: number } | null }; ref: { name: string; procedural: boolean } }
+interface Compared { by: string | null; skipped: number; calls: number; people: { person: number; name: string; score: number | null; scenes: { scene: number; seen: 'yes' | 'no' | 'unclear'; score: number | null; off: boolean; note: string }[] }[] }
+/** Whether the characters of the brief look the same in all pictures and clips. A comparison that does not work never stops a film. */
+export async function likeness(ctx: Context, checks: Check[], script: MotionScript, all: Art[]) {
+  const b = await castBrief(ctx.project); const art = all.filter((x) => !x.ref.procedural); if (!b?.characters.length || !art.length) return;
+  const records = await recordsOf(b.characters.map((c) => c.record)); const known = b.characters.map((c) => ({ c, r: c.record ? records.get(c.record) : undefined }));
+  const artOf = (id: string) => art.find((x) => x.ref.name === id || x.ref.name === `${id}-wide`);
+  // A clip can change on its way, so two of its pictures are compared.
+  const picturesIn = (x?: Art) => (!x ? [] : x.media.frames ? [...new Set([0.2, 0.8].map((k) => Math.floor(x.media.frames!.count * k)))].map((n) => `${x.media.frames!.dir}/f${String(n).padStart(6, '0')}.png`) : x.media.file ? [x.media.file] : []);
+  const scenes = script.scenes.map((s) => ({ shows: s.slide.visual, pictures: picturesIn(artOf(s.id)).map((f) => inside(ctx.project, f)), who: known.flatMap(({ c, r }, i) => (named({ name: c.name, aka: r?.aka }, s.slide.visual) ? [i] : [])) }));
+  if (!scenes.some((s) => s.pictures.length && s.who.length)) return; // nobody is named in a picture
+  const say = (detail: string) => { checks.push({ name: 'Character consistency', ok: true, severity: 'info', detail }); };
+  if (!await mayCompare()) return say('The characters in the pictures were not compared. You can turn this on under System > AI.');
+  const ai = await llmReady('pictures'); if (!ai.ready) return say(`The characters in the pictures were not compared: ${ai.note}.`);
+  ctx.progress(0.95, 'Comparing the characters'); let out: Compared;
+  try { out = await compareLooks({ title: script.title, design: b.look ?? '', scenes, signal: ctx.signal, people: await Promise.all(known.map(async ({ c, r }) => ({ name: c.name, look: c.look, patterns: await patternsOf(r) }))) }) as Compared; } catch (e) {
+    ctx.signal.throwIfAborted(); return say(`The characters in the pictures could not be compared: ${(e as Error).message}`);
+  }
+  if (!out.people.length) return say('The characters in the pictures were not compared: each one is in only one picture and has no description.');
+  used(out.by ?? ai.note); await ctx.cost({ calls: out.calls });
+  const wrong = out.people.flatMap((p) => p.scenes.filter((s) => s.off).map((s) => ({ ...s, who: known[p.person].c, id: script.scenes[s.scene].id }))).sort((x, y) => (x.score ?? 0) - (y.score ?? 0));
+  const missing = out.people.flatMap((p) => p.scenes.filter((s) => s.seen === 'no').map((s) => `${p.name} was not found in scene ${s.scene + 1}`));
+  // A clip from a paid service is only made again by a person.
+  const again = wrong.filter((x) => { const a = artOf(x.id)!; return !a.media.frames || !!VIDEO_PROVIDERS[a.provider]?.local; });
+  checks.push({ name: 'Character consistency', ok: !wrong.length, severity: wrong.length ? 'warning' : 'info',
+    detail: [`${out.people.map((p) => `${p.name} ${p.score === null ? 'could not be judged' : `${p.score} of 100`}`).join(', ')}, compared by ${out.by}`, ...wrong.map((x) => `Scene ${x.scene + 1}, ${x.who.name}: ${x.note || 'looks different'}`), ...missing, ...(out.skipped ? [`${out.skipped} scenes were not compared`] : [])].join('. ').replace(/\.\./g, '.').slice(0, 900),
+    ...(again.length ? { fix: again.map((x) => ({ key: `art.${x.id}`, note: `${x.who.name} looked wrong: ${x.note || 'different from the other pictures'}${/[.!?]$/.test(x.note) ? '' : '.'} ${x.who.name} must look exactly like this: ${x.who.look}` })) } : {}) });
+}
 async function report(ctx: Context, checks: Check[]) {
   const wrong = checks.filter((c) => !c.ok); const ok = !wrong.some((c) => c.severity === 'critical');
   const asks = (await briefOf(ctx.project))?.checks ?? [];
@@ -239,8 +271,9 @@ export const qualityAssurance: Agent = {
         }
         add('Layout and text', bad.flatMap((x) => x.problems.map((p) => `${x.id}: ${p}`)), `${movie.scenes.length} scenes: all text fits, is readable and stays in the picture`, 'warning', bad.map((x) => ({ key: `scene.${x.id}`, note: `${x.problems.slice(0, 3).join('; ')}. Use fewer and shorter words.` })));
         await checkFile(ctx, movie, placed, add, undefined);
-        const art = ctx.deps<{ provider: string; fallback?: boolean; ref: { procedural: boolean } }>('art.'); const stills = art.filter((x) => x.fallback).length; const cards = art.filter((x) => x.ref.procedural).length;
+        const art = ctx.deps<Art>('art.'); const stills = art.filter((x) => x.fallback).length; const cards = art.filter((x) => x.ref.procedural).length;
         checks.push({ name: 'Origin of the pictures', ok: true, severity: 'info', detail: art.length ? `${art.length} pictures and clips from ${[...new Set(art.map((x) => x.provider))].join(', ')}. ${stills ? `${stills} clips are still pictures with a camera move, not AI video. ` : ''}${cards ? `${cards} are placeholder cards.` : ''}`.trim() : 'All scenes are drawn by the motion engine.' });
+        await likeness(ctx, checks, script, art);
         const looked = script.facts.filter((f) => f.check); const wrong = wrongOnes(script.facts); const open = script.facts.filter((f) => f.check?.state === 'unproven');
         if (looked.length) checks.push({ name: 'Facts', ok: !wrong.length, severity: wrong.length ? 'warning' : 'info', detail: `${factText(looked)}.${wrong.length ? ` Wrong according to a source: ${wrong.map((f) => f.claim).join(' | ').slice(0, 500)}.` : ''}${open.length ? ` Check before you publish: ${open.map((f) => f.claim).join(' | ').slice(0, 700)}` : ''}` });
         else if (script.facts.length) checks.push({ name: 'Facts to check', ok: true, severity: 'info', detail: `${script.facts.length} claims were not looked up. Check them before you publish: ${script.facts.map((f) => f.claim).join(' | ').slice(0, 900)}` });

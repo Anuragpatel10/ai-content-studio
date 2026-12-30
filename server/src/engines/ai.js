@@ -2,6 +2,7 @@
  * The AI that writes and draws: Claude Code or Codex, run headless with the user's own sign-in. The choice is in Settings (System > AI).
  * Neither gets project files, user settings or tools, so text typed into the studio can only produce text.
  * The one exception is `research`: Claude may search the web, and nothing else, when the user turned that on.
+ * Pictures are only sent when a request brings them (`images`): the consistency check (likeness.js).
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -86,6 +87,14 @@ export function dropNulls(data, schema) {
   return data;
 }
 
+/** What Claude Code wrote with `--output-format stream-json`, one event on each line. */
+const eventsOf = (out) => out.split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+/** The pictures of a request are numbered, so that an answer can be about one of them. */
+const listed = (images) => `\n\nThe pictures, in this order:\n${images.map((x, i) => `Picture ${i + 1}: ${x.label}`).join('\n')}`;
+/** A question with pictures, as the one message that Claude Code reads. The pictures are JPEG files. */
+const withPictures = async (prompt, images) => `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: prompt + listed(images) },
+  ...(await Promise.all(images.map(async (x, i) => [{ type: 'text', text: `Picture ${i + 1}: ${x.label}` }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: (await fsp.readFile(x.file)).toString('base64') } }]))).flat()] } })}\n`;
+
 // Codex is an agent: take away its shell and everything else it could act with. It runs in an empty folder it cannot write to.
 const NO_TOOLS = ['shell_tool', 'unified_exec', 'apps', 'plugins', 'hooks', 'goals', 'browser_use', 'computer_use', 'in_app_browser', 'image_generation', 'view_image', 'code_mode_host', 'sleep_tool', 'tool_suggest', 'daemon_auto_start', 'multi_agent'];
 
@@ -95,13 +104,14 @@ export const ENGINES = {
     get model() { return process.env.CLAUDE_MODEL || 'claude-opus-5-6'; },
     models: () => [['claude-opus-5-6', 'Opus 5.6'], ['claude-sonnet-5-6', 'Sonnet 5.6'], ['claude-haiku-5-5', 'Haiku 5.5'], ['claude-fable-5-2', 'Fable 5.2']],
     async signedIn() { return !!JSON.parse((await run(this, ['auth', 'status'], { timeoutMs: 10_000 })).out).loggedIn; },
-    async ask({ system, prompt, schema, effort, model, timeoutMs, signal }) {
+    async ask({ system, prompt, schema, effort, model, timeoutMs, signal, images }) {
       const done = await run(this, [
-        '-p', '--output-format', 'json', '--json-schema', JSON.stringify(schema), '--model', model, '--effort', effort,
+        '-p', ...(images?.length ? ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'] : ['--output-format', 'json']), '--json-schema', JSON.stringify(schema), '--model', model, '--effort', effort,
         '--system-prompt', system, '--tools', '', '--safe-mode', '--strict-mcp-config', '--no-session-persistence',
-      ], { input: prompt, signal, timeoutMs });
+      ], { input: images?.length ? await withPictures(prompt, images) : prompt, signal, timeoutMs });
       let reply;
-      try { reply = JSON.parse(done.out); } catch { /* handled below */ }
+      if (images?.length) reply = eventsOf(done.out).findLast((x) => x.type === 'result');
+      else try { reply = JSON.parse(done.out); } catch { /* handled below */ }
       if (!reply) throw silent(this, done);
       if (reply.is_error) throw refused(this, reply);
       return reply.structured_output;
@@ -112,7 +122,7 @@ export const ENGINES = {
         '-p', '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(schema), '--model', model, '--effort', effort,
         '--system-prompt', system, '--tools', 'WebSearch', '--allowedTools', 'WebSearch', '--safe-mode', '--strict-mcp-config', '--no-session-persistence',
       ], { input: prompt, signal, timeoutMs });
-      const events = done.out.split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+      const events = eventsOf(done.out);
       const reply = events.findLast((x) => x.type === 'result');
       if (!reply) throw silent(this, done);
       if (reply.is_error) throw refused(this, reply);
@@ -132,16 +142,16 @@ export const ENGINES = {
       } catch { return []; }
     },
     async signedIn() { const { code, out, err } = await run(this, ['login', 'status'], { timeoutMs: 10_000 }); return code === 0 && !/not logged in/i.test(out + err); },
-    async ask({ system, prompt, schema, effort, model, timeoutMs, signal }) {
+    async ask({ system, prompt, schema, effort, model, timeoutMs, signal, images = [] }) {
       const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'studio-codex-'));
       try {
         await fsp.writeFile(path.join(dir, 'schema.json'), JSON.stringify(strictSchema(schema)));
         const done = await run(this, [
           'exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'read-only', '--web-search', 'disabled', '--no-subagents', '--no-read-memories',
           ...NO_TOOLS.flatMap((f) => ['--disable', f]), '--color', 'never', '--json', '--effort', effort, ...(model ? ['--model', model] : []),
-          '--cd', dir, '--output-schema', path.join(dir, 'schema.json'), '--output-last-message', path.join(dir, 'answer.json'), '-',
-        ], { input: `${system}\n\nAnswer directly, without using tools.\n\n---\n\n${prompt}`, signal, timeoutMs, cwd: dir });
-        const events = done.out.split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+          ...images.flatMap((x) => ['--image', x.file]), '--cd', dir, '--output-schema', path.join(dir, 'schema.json'), '--output-last-message', path.join(dir, 'answer.json'), '-',
+        ], { input: `${system}\n\nAnswer directly, without using tools.\n\n---\n\n${prompt}${images.length ? listed(images) : ''}`, signal, timeoutMs, cwd: dir });
+        const events = eventsOf(done.out);
         const failed = events.findLast((e) => e.type === 'turn.failed') ?? (done.code ? events.findLast((e) => e.type === 'error') : null);
         if (failed) {
           let why = String(failed.error?.message ?? failed.message ?? '');
@@ -190,7 +200,7 @@ const makers = new WeakMap();
 export const madeBy = (answer) => makers.get(answer) ?? null;
 export const signAs = (answer, by) => { if (by && answer && typeof answer === 'object') makers.set(answer, by); return answer; };
 
-/** Ask the chosen AI for JSON that matches `schema`. `use` tries one engine, whatever the settings say. */
+/** Ask the chosen AI for JSON that matches `schema`. `use` tries one engine, whatever the settings say. `images`: [{ file, label }], JPEG files that the AI looks at. */
 export async function ask(/** @type {any} */ { task = 'writing', use, effort = 'medium', timeoutMs, ...rest }) {
   const c = use ? { order: [use], effort: 'auto' } : await choice(task);
   const level = EFFORTS.includes(c.effort) && c.effort !== 'auto' ? c.effort : effort;
@@ -206,6 +216,9 @@ export async function ask(/** @type {any} */ { task = 'writing', use, effort = '
   }
   return undefined;
 }
+
+/** Whether the pictures of films may be sent to the AI to compare them. Off until the user turns it on. */
+export async function mayCompare() { return mongoose.connection.readyState === 1 && !!(await settings()).ai?.compare; }
 
 /** Whether claims may be looked up now. `off`: the user has not turned it on. Only Claude can search here, also when Codex writes. */
 export async function canSearch() {

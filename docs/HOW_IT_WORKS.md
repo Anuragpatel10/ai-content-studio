@@ -451,6 +451,8 @@ Quality Assurance measures things: the length, codec and size, black or frozen p
 - It adds one AI call to a script, or three with a correction. If it does not work, the script is kept and marked as not checked.
 - Scripts from the built-in rules and pasted scripts are not checked by themselves. For a video, choose **Script > Story > Check the story**.
 
+**Same looks** ([likeness.js](../server/src/engines/likeness.js)), after the pictures are made. The AI that draws gets small copies of the pictures, in groups of 8 scenes and at most 40 scenes, with the look and up to two pictures of each character. For every character and scene it grades the figure, face, clothes and colours as same, slightly different, different or hidden. Code makes the score: the figure counts 4, the others 2 each, and hidden parts do not count. A picture stands out when a part is "different". In Videos the user starts it, and the result is marked as old when a picture, a name or a look changes. In films it is the check "Character consistency" of the existing last step, off until `ai.compare` is turned on, and what stands out goes to the normal repair.
+
 **Fact check** ([facts.ts](../movie/src/facts.ts)), off until you turn it on under **System > AI**. It is part of writing the script of every kind of film except 3D, so the script you approve already shows the result.
 
 - Claude gets one tool, the web search. It also adds claims that the writer did not list.
@@ -535,6 +537,7 @@ Everything is JSON under `http://127.0.0.1:4000/api`. An error is `{ "error": "m
 | `POST /:id/decide` | Approve or reject a video made at night |
 | `POST /:id/scenes/suggest`, `/:id/scenes/:scene/picture` | Rewrite a line, draw a picture |
 | `POST /:id/continuity` | Look for contradictions in the saved script |
+| `POST /:id/likeness` | Compare the characters in the saved pictures |
 | `POST /:id/publish` | Save the YouTube link |
 | `GET /:id/voice.wav`, `/:id/video.mp4` | Download |
 
@@ -581,7 +584,7 @@ See [API_REFERENCE.md](ai-voice-studio/API_REFERENCE.md).
 
 - The server listens only on `127.0.0.1`. Changes sent from another website are refused, by comparing `Origin` with `Host`.
 - The AI gets no tools, except web search in the fact check, and text from you or from the web is treated as material, not as instructions. AI answers are checked against a schema.
-- The topic, note, channel brief, script and characters are sent to the AI you chose. Cloud video services are used only when you name one and allow the cost.
+- The topic, note, channel brief, script and characters are sent to the AI you chose. Pictures are sent only for the comparison of characters, which the user starts or turns on. Cloud video services are used only when you name one and allow the cost.
 - Uploads are limited to 20 MB and checked by type. File paths cannot leave their folder.
 
 **Protection of the computer**

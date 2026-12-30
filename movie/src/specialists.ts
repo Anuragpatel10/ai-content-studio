@@ -38,7 +38,7 @@ export const DEPARTMENTS: { name: string; specialists: Specialist[] }[] = [
     s('Video-to-3D Specialist', 'Rebuilds a moving subject in 3D.', []),
     s('Texture Artist', 'Reduces textures and makes missing UVs.', ['technical-artist/process-model'], 'It does not paint new textures.'),
     s('Asset Curator', 'Keeps characters and places for other films.', ['asset-library/reuse-design', 'asset-library/reuse-model']),
-    s('Visual Consistency Supervisor', 'Checks that a character is one and the same model everywhere.', ['quality-assurance/review-film'], '3D films only. Pictures and AI clips are not compared.'),
+    s('Visual Consistency Supervisor', 'Checks that a character looks the same everywhere.', ['quality-assurance/review-film', 'quality-assurance/review-motion'], 'In 3D films by comparing the models. Pictures and clips are compared by the AI, if you turn that on under System > AI.'),
   ] },
   { name: '3D', specialists: [
     s('3D Modeler', 'Builds sets, props and kit characters.', ['environment-designer/build-set', 'environment-designer/build-prop', 'image-to-3d/generate-character']),

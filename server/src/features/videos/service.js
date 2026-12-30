@@ -46,7 +46,7 @@ export async function listVideos(filters = {}) {
   // Aggregation does not turn text into an id by itself.
   const match = Video.find(others).cast(Video);
   const [items, counts, total, jobs] = await Promise.all([
-    Video.find(where).select('-scenes -activity').sort((Object.hasOwn(SORT, sort ?? '') && SORT[sort]) || { touchedAt: -1 }).collation({ locale: 'hi', numericOrdering: true }).populate('channel', CH).lean(),
+    Video.find(where).select('-scenes -activity -likeness').sort((Object.hasOwn(SORT, sort ?? '') && SORT[sort]) || { touchedAt: -1 }).collation({ locale: 'hi', numericOrdering: true }).populate('channel', CH).lean(),
     Video.aggregate([{ $match: match }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
     Video.estimatedDocumentCount(), Job.find({ status: { $in: ['running', 'waiting'] } }),
   ]);
