@@ -106,3 +106,14 @@ node .claude/skills/dashboard-test/scripts/dashboard.mjs run .claude/skills/dash
 ```
 
 The first command opens every page on a large and a small screen and reports what is broken. The second one clicks. Both start a studio of their own with an empty temporary database and temporary folders, so your videos and films are never touched.
+
+# The hindi-story-script skill
+
+`.claude/skills/hindi-story-script/` lets Claude Code write and check Hindi stories for children. Type `/hindi-story-script` and what the story is about, or ask for one. Its rules for language and story are in `references/`: change them where your taste differs.
+
+```bash
+node .claude/skills/hindi-story-script/scripts/check.mjs story.txt --seconds 45
+node .claude/skills/hindi-story-script/scripts/check.mjs story.txt --voice Asha --out some-folder
+```
+
+The first command counts words and points to long sentences, bookish words, mixed तुम and आप, and a spoken moral. The second one also records the story with a studio voice, so that you can listen before you make a video.
