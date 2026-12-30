@@ -43,7 +43,7 @@ Types are in `src/media.ts`.
 - `VideoProvider { id, name, label, procedural, local, capabilities: { textToVideo, imageToVideo, seconds: [min, max], sizes }, needs: string, usesGpu(), status(), estimate(r): { usd, credits }, generate(r, hooks): Promise<{ file, sec, meta }> }`
 - `VideoRequest { prompt, image?: path, seconds, width, height, fps, seed, to: path }`; `hooks` as in `image.ts`.
 - `videoProvider(limits): Promise<VideoProvider | null>` returns the one to use now, never a paid one unless it is named in the settings and its limit allows it. Null means the agent makes a labelled still instead. A named provider that cannot be used throws; it is never replaced silently. Providers report their own cost through `hooks.cost`.
-- `src/providers/registry.ts`: `providerList(): Promise<ProviderInfo[]>` for every category; `ProviderInfo { category, id, name, capabilities: string[], ready, note, needs, cost, paid, local, verified: 'run' | 'fake-server' | 'never' }`.
+- `src/providers/registry.ts`: `providerList(): Promise<ProviderInfo[]>` for every category; `ProviderInfo { category, id, name, capabilities: string[], ready, note, needs, cost, paid, local, verified: 'run' | 'fake-server' | 'never', active }`; `active` marks the one a new film uses now.
 
 ### HTTP additions (all under `/api/movies`)
 - `POST /` also takes `mode` (a `Mode` or `"auto"`, default auto), `autonomy`, `limits` (partial `Limits`).

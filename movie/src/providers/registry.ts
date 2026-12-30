@@ -19,11 +19,19 @@ export const CATEGORIES = ['llm', 'image', 'image-edit', 'video', 'image-to-3d',
 export type Category = (typeof CATEGORIES)[number];
 /** run: has worked for real on this computer. fake-server: only tested against a copy of its protocol. never: not tested at all. */
 export type Verified = 'run' | 'fake-server' | 'never';
-export interface ProviderInfo { category: Category; id: string; name: string; capabilities: string[]; ready: boolean; note: string; needs: string; cost: string; paid: boolean; local: boolean; verified: Verified }
+export interface ProviderInfo { category: Category; id: string; name: string; capabilities: string[]; ready: boolean; note: string; needs: string; cost: string; paid: boolean; local: boolean; verified: Verified; /** the one a new film uses now */ active: boolean }
+/** What `auto` tries, best first. A paid one is never in here. The same order as in image.ts, model3d.ts and video.ts. */
+const AUTO: Partial<Record<Category, string[]>> = { image: ['comfyui', 'claude', 'card'], video: ['comfyui'], 'image-to-3d': ['hunyuan3d', 'trellis', 'procedural'] };
+/** Marks the provider that a film would use now. One that is chosen by name stays the choice when it is not ready. */
+export function markActive(list: Omit<ProviderInfo, 'active'>[], want: Partial<Record<Category, string>>): ProviderInfo[] {
+  const pick = (c: Category) => { const w = want[c]; return w && w !== 'auto' ? w : AUTO[c]?.find((id) => list.some((p) => p.category === c && p.id === id && p.ready)); };
+  return list.map((p) => ({ ...p, active: AUTO[p.category] || want[p.category] ? pick(p.category) === p.id : true }));
+}
 
-type Facts = Omit<ProviderInfo, 'ready' | 'note'>;
+type Row = Omit<ProviderInfo, 'active'>;
+type Facts = Omit<Row, 'ready' | 'note'>;
 type Status = { ready: boolean; note: string };
-async function row(f: Facts, status: () => Promise<Status> | Status): Promise<ProviderInfo> {
+async function row(f: Facts, status: () => Promise<Status> | Status): Promise<Row> {
   let s: Status;
   try { s = await status(); } catch (e) { s = { ready: false, note: messageOf(e) }; }
   const { category, id, name, capabilities, ...rest } = f;
@@ -68,7 +76,7 @@ async function ffmpegStatus(): Promise<Status> {
 export async function providerList(): Promise<ProviderInfo[]> {
   const writing = llmReady('writing'); const drawing = llmReady('pictures'); // asked once: two questions at the same time can make one of them time out
   const named = (category: Category, facts: typeof IMAGE, all: Record<string, { id: string; name: string; status(): Promise<Status> }>) => Object.values(all).map((p) => row({ category, id: p.id, name: p.name, ...(facts[p.id] ?? UNKNOWN) }, () => (p.id === 'claude' ? drawing : p.status())));
-  return Promise.all([
+  const list = await Promise.all([
     row({ category: 'llm', id: 'claude', name: 'Writing AI', capabilities: ['planning', 'writing', 'answers in a fixed format'], needs: 'Claude Code or Codex, signed in', cost: 'Counts towards your Claude or ChatGPT usage limits', paid: false, local: false, verified: 'run' }, () => writing),
     ...named('image', IMAGE, IMAGE_PROVIDERS),
     ...Object.values(VIDEO_PROVIDERS).map((p) => row({
@@ -83,4 +91,5 @@ export async function providerList(): Promise<ProviderInfo[]> {
     row({ category: 'render', id: 'blender', name: 'Blender', capabilities: ['building, cleaning, rigging and animating 3D models'], needs: 'Blender', ...free, verified: 'run' }, blender),
     row({ category: 'render', id: 'ffmpeg', name: 'ffmpeg', capabilities: ['MP4 export', 'checking media files'], needs: '', ...free, verified: 'run' }, ffmpegStatus),
   ]);
+  return markActive(list, { image: config.imageProvider, video: config.videoProvider, 'image-to-3d': config.modelProvider, voice: config.voiceProvider });
 }

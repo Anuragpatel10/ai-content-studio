@@ -476,6 +476,8 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .tm-row > summary { display: flex; align-items: center; gap: 12px; padding: 10px 12px; color: var(--text); list-style: none; } .tm-row > summary::-webkit-details-marker { display: none; } .tm-row > summary:hover { background: var(--hover); }
 .tm-row small { display: block; color: var(--muted); font-size: 12px; } .tm-row[open] > summary > svg { rotate: 180deg; } .tm-row svg { color: var(--muted); flex: none; } .tm-in { padding: 2px 12px 14px; }
 .tm-lane { width: 190px; flex: none; }
+.pv-job { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; } .pv-job > .icon-box { width: 40px; height: 40px; color: var(--sec); } .pv-job > div { min-width: 0; display: grid; gap: 8px; }
+.pv-more > summary { font-size: 13px; } .pv-more > ul { margin-top: 10px; } .pv-steps { list-style: decimal; padding-left: 20px; display: grid; gap: 6px; font-size: 13px; } .pv-steps .json { max-height: none; }
 /* editor */
 .edit-stage { max-height: none; }
 .tl { display: grid; grid-template-columns: 66px minmax(0, 1fr); }

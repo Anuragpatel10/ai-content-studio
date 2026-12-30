@@ -1,6 +1,6 @@
 # Providers and settings
 
-Settings go in `server/.env`; the server, the CLI and extra workers all read it. Restart after a change. **3D movies > Agents** shows what is ready.
+Settings go in `server/.env`; the server, the CLI and extra workers all read it. Restart after a change. **AI studio > Providers** shows what is in use, what is ready and how to set up the others.
 
 **Tested only against fake servers that follow the real protocols: ComfyUI (pictures and video), Hunyuan3D, TRELLIS, Tripo, Runway and Gemini.** None of them has been run for real with this studio yet.
 

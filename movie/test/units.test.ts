@@ -81,3 +81,11 @@ test('close shots of a long-eared character show the whole face above the subtit
     for (const u of [0, 0.5, 1]) { const mouth = onScreen(shot, 'rabbit', 1, u, 0.45)!; const brow = onScreen(shot, 'rabbit', 1, u, 0.6)!; assert.ok(mouth[1] > -0.62 && brow[1] < 0.8, `${type} ${movement} ${u}: ${mouth[1]} ${brow[1]}`); }
   }
 });
+test('the providers page marks what a film would use now, and never a paid one by itself', async () => {
+  const { markActive } = await import('../src/providers/registry.ts');
+  const p = (category: any, id: string, ready: boolean) => ({ category, id, ready } as any);
+  const list = (comfy: boolean) => [p('llm', 'claude', true), p('image', 'comfyui', comfy), p('image', 'claude', true), p('image', 'card', true), p('video', 'comfyui', comfy), p('video', 'runway', true), p('voice', 'studio', true), p('voice', 'command', false)];
+  const on = (comfy: boolean, want: any) => markActive(list(comfy), { image: 'auto', video: 'auto', voice: 'studio', ...want }).filter((x) => x.active).map((x) => `${x.category}/${x.id}`);
+  assert.deepEqual(on(false, {}), ['llm/claude', 'image/claude', 'voice/studio']); assert.deepEqual(on(true, {}), ['llm/claude', 'image/comfyui', 'video/comfyui', 'voice/studio']);
+  assert.deepEqual(on(false, { image: 'comfyui', video: 'runway', voice: 'none' }), ['llm/claude', 'image/comfyui', 'video/runway'], 'a named one stays, ready or not');
+});
