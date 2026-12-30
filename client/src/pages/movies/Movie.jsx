@@ -4,7 +4,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { Pause, Play, RotateCcw, Square } from 'lucide-react';
 import { api, useAct, useGet } from '../../api.js';
 import { Banner, Btn, Confirm, Load, Page, Tabs, toast } from '../../ui.jsx';
-import { AUTONOMY, State, cost, live, modeName, span } from './shared.jsx';
+import { State, cost, is3d, live, modeName, span } from './shared.jsx';
 import Overview from './Overview.jsx';
 import Tasks from './Tasks.jsx';
 import Assets from './Assets.jsx';
@@ -13,7 +13,7 @@ import VideoTab from './VideoTab.jsx';
 import Edit from './Edit.jsx';
 import Log from './Log.jsx';
 
-const TABS = { overview: ['Overview', Overview], tasks: ['Tasks', Tasks], assets: ['Assets', Assets], preview: ['Scene preview', Preview], video: ['Video', VideoTab], edit: ['Editor', Edit], log: ['Log', Log] };
+const TABS = { overview: ['Overview', Overview], video: ['Video', VideoTab], edit: ['Editor', Edit], assets: ['Assets', Assets], preview: ['Scene preview', Preview], tasks: ['Tasks', Tasks], log: ['Log', Log] };
 
 function Controls({ d, p }) {
   const [act, working] = useAct();
@@ -61,9 +61,9 @@ export default function Movie() {
       const waiting = (d.approvals ?? []).filter((a) => a.status === 'pending').length;
       return (
         <Page art={p.art} crumb={`AI studio / ${label}`} eyebrow="Make / AI studio" title={p.title || 'Untitled'} action={<div className="row wrap"><Controls d={d} p={p} /></div>}>
-          <p className="row wrap movie-meta"><State s={p.status} />{p.mode !== undefined && <span className="sm">{modeName(p.mode)}</span>}{AUTONOMY[p.autonomy] && <span className="sm muted">{AUTONOMY[p.autonomy][0]}</span>}<span className="muted sm mono">{Math.round(p.progress)}% · {span(p.elapsedMs)} · {cost(p.cost)}</span></p>
+          <p className="row wrap movie-meta"><State s={p.status} /><span className="sm">{modeName(p.mode === undefined ? 'animation-3d' : p.mode)}</span>{p.status !== 'draft' && <span className="muted sm">{p.status === 'completed' ? `Made in ${span(p.elapsedMs)}` : `${Math.round(p.progress)}% done · ${span(p.elapsedMs)} so far`} · {cost(p.cost)}</span>}</p>
           {p.error && <div style={{ marginBottom: 17 }}><Banner tone={p.status === 'paused' ? 'warn' : 'bad'} title={p.status === 'paused' ? 'Production paused' : 'Production stopped'} sub={p.error}>{p.status === 'paused' ? tab !== 'overview' && <Btn to={`/movies/${id}/overview`}>See limits</Btn> : tab !== 'tasks' && <Btn to={`/movies/${id}/tasks`}>See failed tasks</Btn>}</Banner></div>}
-          <Tabs items={Object.entries(TABS).map(([k, [l]]) => [`/movies/${id}/${k}`, k === 'overview' && waiting ? `${l} (${waiting})` : l, k === tab])} />
+          <Tabs items={Object.entries(TABS).filter(([k]) => k !== 'preview' || k === tab || is3d(p)).map(([k, [l]]) => [`/movies/${id}/${k}`, k === 'overview' && waiting ? `${l} (${waiting})` : l, k === tab])} />
           <Tab key={id} d={d} p={p} />
         </Page>
       );

@@ -196,13 +196,13 @@ With money and credits at 0, no paid service can run.
 
 | Tab | What it shows |
 |---|---|
-| **Overview** | Progress, costs, limits and anything waiting for your approval |
-| **Tasks** | Every step. Retry a failed one, or redo a finished one |
-| **Assets** | Pictures, 3D models and sound. Save a character or place to the library here |
-| **Scene preview** | Scenes in the browser before they are rendered |
-| **Video** | The finished film |
+| **Overview** | While it is made: what is happening now, progress, limits and anything waiting for your approval. When it is done: the film, and buttons to download it, edit it or make a similar one |
+| **Video** | The finished film, its quality checks, your exports and earlier versions |
 | **Editor** | Cut, reorder and fade scenes, change subtitles and volume, and export 16:9, 9:16 or 1:1 |
-| **Log** | Details, useful when something fails |
+| **Assets** | The script, characters, pictures, voices and sound. Save a character or place to the library here. Technical files are under **Working files** |
+| **Scene preview** | The scenes in the browser before they are rendered. Only for 3D films |
+| **Tasks** | Every task, grouped by step. Finished steps are folded. Retry a failed task, or redo a finished one |
+| **Log** | The main events. Choose **Everything** for all details, and **Copy** to share them when something fails |
 
 - If you **reject** something, the step that caused it runs again with your note, and so does everything built on it.
 - **Redo** also repeats the later steps. Older versions of files are kept.

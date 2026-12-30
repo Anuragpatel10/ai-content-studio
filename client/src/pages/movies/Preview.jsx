@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, Rotate3d } from 'lucide-react';
 import { mmss, useGet } from '../../api.js';
-import { Banner, Btn, Empty, Select } from '../../ui.jsx';
-import { is3d, latest, modeName, nice } from './shared.jsx';
+import { Banner, Btn, Empty, Field, Select } from '../../ui.jsx';
+import { is3d, latest, modeName, namer, nice } from './shared.jsx';
 import { Glb } from './Assets.jsx';
 
 // The same engine that renders the film, so the preview matches the video. Loaded only when this tab opens.
@@ -11,13 +11,16 @@ const load = Object.values(import.meta.glob('../../../../movie/engine/index.{js,
 function Stage({ movie, base }) {
   const canvas = useRef(null);
   const engine = useRef(null);
-  const at = useRef(0);
-  const [t, setT] = useState(0);
+  // Films fade in from black, so the first picture shown is a little later. Play still starts at the beginning.
+  const first = movie.scenes[0].duration / 2;
+  const at = useRef(first);
+  const fresh = useRef(true);
+  const [t, setT] = useState(first);
   const [state, setState] = useState('loading');
   const [playing, setPlaying] = useState(false);
   const [orbit, setOrbit] = useState(false);
   const total = movie.scenes.reduce((a, s) => a + s.duration, 0);
-  const seek = (v) => { at.current = Math.max(0, Math.min(total - 1e-3, v)); setT(at.current); engine.current?.seek(at.current); };
+  const seek = (v) => { fresh.current = false; at.current = Math.max(0, Math.min(total - 1e-3, v)); setT(at.current); engine.current?.seek(at.current); };
 
   useEffect(() => {
     let gone = false; let mine;
@@ -63,15 +66,16 @@ function Stage({ movie, base }) {
         {ready && sub && <p><span>{sub.text}</span></p>}
       </div>
       <div className="row wrap">
-        <Btn kind="primary" disabled={!ready} aria-label={playing ? 'Pause preview' : 'Play preview'} onClick={() => setPlaying(!playing)}>{playing ? <Pause size={15} /> : <Play size={15} />}{playing ? 'Pause' : 'Play'}</Btn>
+        <Btn kind="primary" disabled={!ready} aria-label={playing ? 'Pause preview' : 'Play preview'} onClick={() => { if (fresh.current) seek(0); setPlaying(!playing); }}>{playing ? <Pause size={15} /> : <Play size={15} />}{playing ? 'Pause' : 'Play'}</Btn>
         <Btn className={orbit ? 'on' : ''} aria-pressed={orbit} disabled={!ready} onClick={() => setOrbit(!orbit)}><Rotate3d size={15} />Free camera</Btn>
         <span className="mono sm muted">{mmss(t)} / {mmss(total)}</span>
       </div>
       <div>
         <input type="range" min={0} max={total} step={1 / movie.fps} value={t} disabled={!ready} aria-label="Time" onChange={(e) => { setPlaying(false); seek(+e.target.value); }} />
-        <div className="shots">{shots.map((s) => <button type="button" key={s.key} className={`${s.key === now.key ? 'on' : ''} ${s.i % 2 ? 'alt' : ''}`} style={{ flexGrow: s.b - s.a }} title={`${s.scene}: ${nice(s.type)}, ${nice(s.movement)}`} disabled={!ready} onClick={() => { setPlaying(false); seek(s.a + 1e-3); }}>{nice(s.type)}</button>)}</div>
+        <div className="shots">{shots.map((s) => <button type="button" key={s.key} className={`${s.key === now.key ? 'on' : ''} ${s.i % 2 ? 'alt' : ''}`} style={{ flexGrow: s.b - s.a }} title={`${s.scene}: ${nice(s.type)}, ${nice(s.movement)}`} disabled={!ready} aria-label={`${s.scene}: ${nice(s.type)}`} onClick={() => { setPlaying(false); seek(s.a + 1e-3); }} />)}</div>
       </div>
-      <dl className="facts sm"><dt>Scene</dt><dd>{now.scene}</dd><dt>Shot</dt><dd>{nice(now.type)}, {nice(now.movement).toLowerCase()} · {now.camera.focalLength} mm</dd><dt>Purpose</dt><dd>{now.purpose}</dd></dl>
+      <Field label="Scene"><Select options={movie.scenes.map((s, i) => [i, `${i + 1}. ${s.title}`])} value={now.i} disabled={!ready} onChange={(i) => { setPlaying(false); seek(shots.find((s) => s.i === +i).a + 1e-3); }} /></Field>
+      <dl className="facts sm"><dt>Shot</dt><dd>{nice(now.type)}, {nice(now.movement).toLowerCase()} · {now.camera.focalLength} mm</dd><dt>Purpose</dt><dd>{now.purpose}</dd></dl>
       <p className="muted sm">Silent and at lower quality. The rendered video has sound.</p>
     </section>
   );
@@ -90,12 +94,13 @@ function Preview3d({ d, p }) {
   const q = useGet(made && `/movies/${p._id}/movie?v=${made.version}`, { staleTime: Infinity });
   const actors = latest(d.artifacts).filter((a) => ['animation', 'model'].includes(a.kind) && /\.glb$/i.test(a.file)).sort((a, b) => a.kind.localeCompare(b.kind));
   const [pick, setPick] = useState('');
+  const name = namer(d);
   const actor = actors.find((a) => a._id === pick) ?? actors[0];
   if (!made && !actor) return <Empty title="Nothing to preview yet" sub="The preview opens when the first 3D model is ready." />;
   return (
     <div className="stack">
       {q.data ? <Stage key={made.version} movie={q.data} base={`/movie-files/${p.slug}/`} /> : made && q.isError ? <Banner tone="bad" title="The timeline could not load" sub={q.error.message} /> : <Banner tone="work" title={made ? 'Loading the timeline' : 'The scenes are not built yet'} sub={made ? undefined : 'You can already look at single models below.'} />}
-      {actor && <section className="card stack tight"><div className="row between wrap"><h2>Single model</h2><Select className="btn" aria-label="Model" options={actors.map((a) => [a._id, `${a.name} (${a.kind === 'animation' ? 'animated' : 'model'})`])} value={actor._id} onChange={setPick} /></div><Glb key={actor._id} url={actor.url} label={actor.name} /></section>}
+      {actor && <section className="card stack tight"><div className="row between wrap"><h2>Single model</h2><Select className="btn" aria-label="Model" options={actors.map((a) => [a._id, `${name(a)} (${a.kind === 'animation' ? 'animated' : 'model'})`])} value={actor._id} onChange={setPick} /></div><Glb key={actor._id} url={actor.url} label={name(actor)} /></section>}
     </div>
   );
 }

@@ -12,8 +12,8 @@ const ONLY_3D = ['characters', 'models', 'animation'];
 const PLAIN = { scene: 'Scenes', images: 'Pictures and clips' };
 /** The stages this film really has. A stage that belongs to 3D, or that the production went past without using, is not "waiting". */
 export function stagesFor(p) {
-  if (is3d(p)) return STAGES;
   const at = (k) => p.stages?.[k] ?? 'pending';
+  if (is3d(p)) return p.status === 'completed' ? STAGES.filter(([k]) => at(k) !== 'pending') : STAGES;
   const last = STAGES.findLastIndex(([k]) => at(k) !== 'pending');
   return STAGES.filter(([k], i) => at(k) !== 'pending' || (i > last && !ONLY_3D.includes(k))).map(([k, l, I]) => [k, PLAIN[k] ?? l, I]);
 }
@@ -67,6 +67,28 @@ export function latest(artifacts) {
   const top = new Map();
   for (const a of artifacts) { const k = `${a.kind}/${a.name}`; if (!top.has(k) || top.get(k).version < a.version) top.set(k, a); }
   return [...top.values()];
+}
+
+const FIXED = { script: 'Script', storyboard: 'Storyboard', poster: 'Cover picture', subtitles: 'Subtitles', manifest: 'Production summary', quality: 'Quality checks', mix: 'Full sound', 'mix-music': 'Music', 'mix-without-music': 'Sound without music', edit: 'Your edit' };
+/** Names people know for the files of a film. Files are named after ids such as "star-falls-line-1"; the tasks know what each id is called. */
+export function namer(d) {
+  const names = {};
+  for (const t of d.tasks) {
+    const id = t.taskId.match(/\.(scene|render|art|design|set)\.(.+)$/);
+    if (!id) continue;
+    const name = ['design', 'set'].includes(id[1]) ? t.title.match(/^(?:Take|Design|Build) (.+?)(?: from the library| in 3D)?$/)?.[1] : t.title.match(/"(.+)"/)?.[1];
+    if (name) names[id[2]] ??= name;
+  }
+  const ids = Object.keys(names).sort((a, b) => b.length - a.length);
+  return (a) => {
+    if (a.kind === 'video') return a.name === d.project.slug ? 'The film' : 'Exported film';
+    if (a.kind === 'movie') return 'Timeline';
+    if (FIXED[a.name]) return FIXED[a.name];
+    const id = ids.find((x) => a.name === x || a.name.startsWith(`${x}-`));
+    if (!id) return nice(a.name);
+    const rest = a.name.slice(id.length + 1).replace('optimized', 'ready for the film');
+    return rest ? `${names[id]}: ${nice(rest).toLowerCase()}` : names[id];
+  };
 }
 
 /** A JSON file from the project folder. */

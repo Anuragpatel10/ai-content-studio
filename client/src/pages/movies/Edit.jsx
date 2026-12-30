@@ -118,6 +118,7 @@ function Editor({ data, d, p }) {
   const setCues = (f, key) => set((e) => ({ ...e, subtitles: { ...e.subtitles, cues: f(e.subtitles.cues ?? film.subtitles ?? []) } }), key);
 
   const save = async (say = 'Saved as a new version') => { const body = plain(edit); done(); if (!(await act(`/movies/${p._id}/edit`, { method: 'PUT', body }, say))) return false; setSaved(JSON.stringify(body)); return true; };
+  const box = useRef(null);
   const run = async () => { if ((dirty || never) && !(await save('Saved'))) return; await act(`/movies/${p._id}/edit/export`, undefined, 'Export started'); };
 
   // Trimming can make the film shorter than where the playhead was.
@@ -156,7 +157,7 @@ function Editor({ data, d, p }) {
       <div className="row wrap between edit-bar">
         <div className="row"><Btn aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!h.past.length} onClick={() => step('undo')}><Undo2 size={15} /></Btn><Btn aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!h.next.length} onClick={() => step('redo')}><Redo2 size={15} /></Btn>
           <span className="sm muted" role="status">{dirty ? 'Changes not saved' : never ? 'No saved version yet' : `Version ${data.version} saved`}</span></div>
-        <Btn kind={dirty ? 'primary' : ''} disabled={busy || (!dirty && !never)} onClick={() => save()}>Save as new version</Btn>
+        <div className="row wrap"><Btn onClick={() => box.current?.scrollIntoView({ behavior: 'smooth' })}><Download size={15} />Go to exports</Btn><Btn kind={dirty ? 'primary' : ''} disabled={busy || (!dirty && !never)} onClick={() => save()}>Save as new version</Btn></div>
       </div>
       <EditStage film={film} lay={lay} edit={edit} t={t} setT={setT} playing={playing} setPlaying={setPlaying} frames={frames} sound={sound} video={whole?.url} cue={line} />
       <section className="card stack tight">
@@ -174,7 +175,7 @@ function Editor({ data, d, p }) {
         </section>
       </div>
       <Subtitles film={film} lay={lay} edit={edit} cues={cues} cue={cue} setCue={setCue} setCues={setCues} set={set} seek={seek} t={t} done={done} />
-      <Exports d={d} list={data.exports ?? []} busy={busy} run={run} dirty={dirty || never} />
+      <div ref={box}><Exports d={d} list={data.exports ?? []} busy={busy} run={run} dirty={dirty || never} /></div>
       {blocker.state === 'blocked' && <Confirm title="Leave without saving?" text="Your changes to this edit are not saved. The original film is not affected." yes="Leave" onYes={() => blocker.proceed()} onClose={() => blocker.reset()} />}
     </div>
   );
