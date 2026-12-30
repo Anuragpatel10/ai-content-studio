@@ -85,3 +85,13 @@ Checks the models used by the newest scene and film files, every GLB, gaps in ve
 The scripts do single steps on files. They do not create tasks, ask for approval or record versions in the database. Use the app or its API for a whole film with script, pictures, voices, approvals and quality checks; see [FILMS.md](FILMS.md).
 
 `studio.py` and `render-glue.mjs` are helpers for the other scripts, not commands.
+
+# The film-review skill
+
+`.claude/skills/film-review/` lets Claude Code watch a finished film and report what the automatic checks cannot judge, such as someone with their back to the viewer or a ball that jumps. Type `/film-review` and the name of the film, or ask for a review in your own words.
+
+```bash
+node .claude/skills/film-review/scripts/review.mjs projects/SLUG
+```
+
+This prepares the pictures: three for each shot, on one or more sheets per scene, with a text beside them in `renders/review/`. It changes nothing else in the film. It works on 3D films, explainers and adverts, with or without a finished video. Claude cannot hear the film, so listen to voices and music yourself.

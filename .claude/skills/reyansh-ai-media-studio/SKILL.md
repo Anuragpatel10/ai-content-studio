@@ -30,7 +30,7 @@ request → mode → script → plan (task graph) → pictures, clips, models �
    node movie/src/cli.ts resume <slug>
    ```
    `--supervised` stops for the brief, the script and the final film, `--ask` at every checkpoint. Limits: `--max-usd --max-credits --max-calls --max-minutes --repairs`.
-4. **Look at it.** Read `projects/<slug>/metadata/quality.v*.json`, then open frames from several scenes. The checks measure; they do not judge.
+4. **Look at it.** Read `projects/<slug>/metadata/quality.v*.json`, then use the skill `film-review` to look at every shot. The checks measure; they do not judge.
 5. **Report honestly**: path, length, failed checks, repairs, fallbacks, and the script's `facts` that a person should check.
 
 ## Work on one part
