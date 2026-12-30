@@ -111,12 +111,24 @@ export function fitLengths(scenes: { sceneId: string; duration: number }[], line
   }
   return { lengths, placed, longer: r3(lengths.reduce((a, b) => a + b, 0) - total) };
 }
+/** When the thing begins that a line is about: the shot the storyboard gave it to, and in it the moment somebody wakes. */
+const eventOf = (s: SceneConfig, l: Line) => { const k = s.shots.findIndex((x) => x.says?.includes(l.index)); if (k < 0) return null; const x = s.shots[k]; const w = l.speaker === 'narrator' ? x.actors.find((a) => a.wakesAt !== undefined) : undefined; return { k, at: x.start + (w ? w.wakesAt! * (x.end - x.start) : 0), wakes: !!w }; };
+/** When the words cannot wait for the picture, the picture comes earlier: the shot begins with its words, as far as the shot before can be shorter. */
+function showEarlier(s: SceneConfig, lines: Placed[], film: number) {
+  for (const [i, l] of lines.entries()) {
+    const e = eventOf(s, l); const at = l.at - film; if (!e || e.k === 0 || e.at <= at + 0.25) continue;
+    const shot = s.shots[e.k]; const before = s.shots[e.k - 1]; const goes = [...before.actors, ...shot.actors].some((a) => Math.hypot(a.to[0] - a.from[0], a.to[2] - a.from[2]) > 0.05);
+    const spoken = lines.slice(0, i).reduce((a, x) => Math.max(a, x.at + x.sec - film), 0); const start = r3(Math.min(shot.start, Math.max(before.start + 1.2, spoken, at - (e.wakes ? 0.4 : 0))));
+    if (!goes) { before.end = start; shot.start = start; }
+    if (e.wakes) { const k = Math.min(0.9, Math.max(0.05, (at + 0.2 - shot.start) / (shot.end - shot.start))); for (const a of shot.actors) if (a.wakesAt !== undefined) a.wakesAt = Math.min(a.wakesAt, r3(k)); }
+  }
+}
 /** Whoever comes to somebody speaks when they are there, not on the way, and nobody speaks in their sleep. Later lines of the scene wait too, as far as the scene has time. */
 function arriveFirst(s: SceneConfig, lines: Placed[], film: number) {
   const walks = (a?: { from: number[]; to: number[] }) => !!a && Math.hypot(a.to[0] - a.from[0], a.to[2] - a.from[2]) > 0.05;
   let free = film;
   for (const [i, l] of lines.entries()) {
-    let from = l.at; const me = (k: number) => s.shots[k]?.actors.find((a) => a.id === l.speaker);
+    const e = eventOf(s, l); let from = Math.max(l.at, e ? film + e.at + (e.k && !e.wakes ? 0.1 : 0) : 0); const me = (k: number) => s.shots[k]?.actors.find((a) => a.id === l.speaker);
     for (const [k, x] of s.shots.entries()) {
       if (film + x.end <= from || film + x.start > from) continue; const now = me(k);
       if (now?.animation === 'sleep') { from = film + x.end + 0.15; continue; }
@@ -130,8 +142,8 @@ function arriveFirst(s: SceneConfig, lines: Placed[], film: number) {
 }
 export function fitVoices(scenes: SceneConfig[], lines: Line[]): { scenes: SceneConfig[]; placed: Placed[]; longer: number } {
   const { lengths, placed } = fitLengths(scenes, lines); const total = scenes.reduce((a, s) => a + s.duration, 0);
-  const out = scenes.map((s, i) => { const k = lengths[i] / s.duration; const shots = s.shots.map((x) => ({ ...x, start: r3(x.start * k), end: r3(x.end * k) })); return { ...s, shots, duration: shots.at(-1)!.end }; });
-  let film = 0; for (const s of out) { arriveFirst(s, placed.filter((l) => l.sceneId === s.sceneId), film); film += s.duration; }
+  const out = scenes.map((s, i) => { const k = lengths[i] / s.duration; const shots = s.shots.map((x) => ({ ...x, actors: x.actors.map((a) => ({ ...a })), start: r3(x.start * k), end: r3(x.end * k) })); return { ...s, shots, duration: shots.at(-1)!.end }; });
+  let film = 0; for (const s of out) { const mine = placed.filter((l) => l.sceneId === s.sceneId); arriveFirst(s, mine, film); showEarlier(s, mine, film); film += s.duration; }
   return { scenes: out, placed, longer: r3(out.reduce((a, s) => a + s.duration, 0) - total) };
 }
 /** Cut a sentence into pieces of similar length, at a comma when there is one near, so that no single word is left over. */

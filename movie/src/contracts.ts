@@ -118,6 +118,8 @@ export type Camera = z.infer<typeof Camera>;
 export const Shot = z.object({
   shotId: id, start: z.number().min(0), end: z.number(), type: z.enum(SHOT_TYPES), movement: z.enum(MOVES), purpose: z.string(),
   actors: z.array(ActorCue), props: z.array(PropCue), camera: Camera, lighting: z.enum(LIGHTS).optional(),
+  /** Numbers of the lines of the scene (the first is 0) that are spoken in this shot, because it shows what they say. */
+  says: z.array(z.number().int().min(0)).max(20).optional(),
   /** How this shot begins. The first shot of a scene can fade or dissolve from the previous scene. */
   transition: z.object({ type: z.enum(TRANSITIONS), duration: z.number().min(0).max(3) }),
 });

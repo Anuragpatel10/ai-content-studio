@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fitScenes, checkScript, ruleBoards, ruleScript, keepStanding, missingMoves } from '../src/agents/story.ts';
+import { fitScenes, checkScript, ruleBoards, ruleScript, keepStanding, missingMoves, missingThings } from '../src/agents/story.ts';
 import { newestSteps } from '../src/steps.ts';
 import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
@@ -153,6 +153,24 @@ test('no plant grows where somebody stands, and plants keep their shape', () => 
   const l = lanes({ shots: [{ ...film3(plan('medium', 'rabbit', [cue('rabbit', [0, 0, 0])])), camera: { position: [0, 1, 4], target: [0, 0.5, 0], toPosition: [0, 1, 4], toTarget: [0, 0.5, 0], focalLength: 45 } }] } as any);
   assert.equal(grown(l, 0, 0), 0); assert.equal(grown(l, 0, 1.3), 0, 'towards the camera'); assert.equal(grown(l, 0, -1), 1); assert.equal(grown(l, 2, 0), 1); const edge = grown(l, 0.6, 0); assert.ok(edge > 0 && edge < 1);
   const at = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [5, 0, 0], [6, 0, 0], [5, 1, 0]]; const pos = { count: at.length, getX: (i: number) => at[i][0], getY: (i: number) => at[i][1], getZ: (i: number) => at[i][2] }; const p = pieces(pos, null); assert.equal(new Set(p.slice(0, 6)).size, 1); assert.equal(new Set(p).size, 2);
+});
+// As in the sixth test film.
+test('a single thing that the script names must be in the props', () => {
+  const one = (action: string, props: string[] = [], cast = script.cast) => missingThings({ ...script, cast, props: [{ ...script.props[0], id: 'big-tree', kind: 'tree' }], scenes: [{ ...script.scenes[0], action, props }] });
+  assert.match(one('Rabbit is curled up asleep beside the big tree, facing the viewer.').join(), /"the big tree" is in the action/); assert.deepEqual(one('Rabbit is asleep beside the big tree.', ['big-tree']), []); assert.equal(one('A butterfly lands on his nose.').length, 1);
+  for (const t of ['Rabbit walks between the tall trees', 'They sit near the flowers', 'He leans on a tree trunk', 'The forest is quiet', 'A star-shaped leaf falls']) assert.deepEqual(one(t), [], t); assert.deepEqual(one('The bird hops along.', [], [{ ...script.cast[0], species: 'bird' }]), [], 'a bird that is a character');
+});
+test('a sentence begins with the shot that shows it, and the picture comes earlier when the words cannot wait', () => {
+  const s = structuredClone(film[0]); s.characters = [{ id: 'rabbit', model: 'a.glb', scale: 1 }, { id: 'fox', model: 'a.glb', scale: 1 }]; s.props = []; const fox = cue('fox', [0.6, 0, 0], { animation: 'wave' }); const lies = cue('rabbit', [-0.6, 0, 0], { animation: 'sleep' });
+  const film6 = (sec: number, l: any[]) => { const x = { ...structuredClone(s), duration: sec, shots: l.map(([start, end, says, a], i) => ({ ...film[0].shots[0], shotId: `s${i}`, start, end, says, actors: [a, fox], props: [], transition: { type: 'cut', duration: 0 } })) as any }; return SceneConfig.parse(x); };
+  const line = (index: number, speaker: string, sec: number) => ({ sceneId: s.sceneId, index, speaker, text: 'एक', file: null, sec }); const up = { ...lies, animation: 'idle', wakesAt: 0.45 };
+  const late = film6(9, [[0, 5, [], lies], [5, 9, [0], cue('rabbit', [-0.6, 0, 0], { animation: 'cheer' })]]); const a = fitVoices([late], [line(0, 'narrator', 2)]); assert.deepEqual(a.placed.map((l) => l.at), [5.1]); assert.equal(a.scenes[0].shots[1].start, 5, 'there was time');
+  const tight = film6(6, [[0, 3.5, [0], lies], [3.5, 6, [1], up]]); const b = fitVoices([tight], [line(0, 'fox', 1.2), line(1, 'narrator', 2.4)]); const [x, y] = b.scenes[0].shots; SceneConfig.parse(b.scenes[0]); const eyes = y.start + y.actors[0].wakesAt! * (y.end - y.start); const said = b.placed[1].at;
+  assert.ok(x.end === y.start && y.start < 3.5 && x.end - x.start >= 1.2, `${y.start}`); assert.ok(Math.abs(eyes - said) < 0.35, `eyes ${eyes}, words ${said}`); assert.ok(said + 2.4 <= 5.81 && said >= b.placed[0].at + 1.2); assert.equal(tight.shots[1].actors[0].wakesAt, 0.45, 'the scene that came in is not changed');
+  const plain = film6(6, [[0, 3, undefined, lies], [3, 6, undefined, lies]]); assert.deepEqual(fitVoices([plain], [line(0, 'narrator', 1)]).scenes[0].shots.map((q) => q.start), [0, 3], 'older films stay as they are');
+});
+test('whoever looks at someone keeps their face on them', () => {
+  const [b] = settle([plan('two-shot', 'rabbit', [cue('rabbit', [-0.6, 0, 0], { animation: 'look', lookAt: 'fox' }), cue('fox', [0.6, 0, 0], { animation: 'look', rotationY: 0 })])], 3, sizes); assert.deepEqual(b.actors.map((a) => a.animation), ['idle', 'look'], 'who looks at nobody may look around');
 });
 test('a tree stays where it is while the story stays at the same spot', () => {
   const one = structuredClone(script); one.places = [one.places[0], { ...one.places[0], id: 'other' }]; one.props = [{ ...one.props[0], id: 'tree', kind: 'tree' }, one.props[0]]; const at = one.places[0].id;

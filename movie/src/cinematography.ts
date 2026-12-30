@@ -8,6 +8,7 @@ import { z } from 'zod';
 export const Board = z.object({
   type: z.enum(SHOT_TYPES), movement: z.enum(MOVES), purpose: z.string().describe('Why this shot is here, in one short sentence'), duration: z.number().min(0.5).max(60),
   subject: z.string().describe('Id of the character or prop the camera is about'),
+  says: z.array(z.number().int().min(0)).max(20).optional().describe('Numbers of the lines of the scene (the first is 0) that are spoken in this shot, because it shows what they say'),
   actors: z.array(ActorCue), props: z.array(PropCue), lighting: z.enum(LIGHTS).optional(),
   transition: z.object({ type: z.enum(TRANSITIONS), duration: z.number().min(0).max(3) }),
 });
@@ -205,7 +206,9 @@ export function settle(boards: Board[], sceneSec: number, heights: Record<string
     // Whoever looks at someone turns to them, and whoever walks faces the way they go, whatever direction was also written down.
     const turned = actors.map((x) => {
       const goal = x.lookAt && x.lookAt !== x.id ? at(x.lookAt) : null; const goes = flat(x.from, x.to) > 0.05; const { rotationY: _, ...free } = x;
-      const a: ActorCue = goes || (goal && flat(goal, x.to) > 0.05) ? free : x;
+      const a: ActorCue = { ...(goes || (goal && flat(goal, x.to) > 0.05) ? free : x) };
+      // "look" turns the head to all sides. Whoever looks at someone keeps their face on them.
+      if (a.animation === 'look' && goal && !goes) a.animation = 'idle';
       const last = faced.get(a.id); const open = a.rotationY === undefined && flat(a.from, a.to) <= 0.05 && !(a.lookAt && a.lookAt !== a.id && at(a.lookAt));
       let c: ActorCue = open && last !== undefined ? { ...a, rotationY: Math.round(last) } : a;
       if (c.animation === 'sleep') { // sees nothing, so what it looks at does not matter, but the viewer must see its face
