@@ -175,7 +175,7 @@ On the **AI studio** page every film shows where it stands and one button for it
 | Kind | Best for | Note |
 |---|---|---|
 | 3D animation | Stories with characters | Needs Blender |
-| Explainer | Teaching, with diagrams and charts | Claude lists the facts for you to check. Nothing is looked up on the web |
+| Explainer | Teaching, with diagrams and charts | The claims are listed for you to check. They can be [looked up on the web](#check-the-facts) |
 | Advertisement | Products | Without a video model, clips are pictures with a camera move |
 | 2D illustrated story | Drawn stories | Pictures move as a whole; characters have no moving joints |
 | Realistic video | Shots from an AI video model | Needs a video model, such as ComfyUI, Runway or Gemini |
@@ -199,6 +199,16 @@ A film pauses and tells you why when it reaches a limit.
 | Repairs after a failed check | 2 |
 
 With money and credits at 0, no paid service can run.
+
+### Check the facts
+
+An explainer, advert, 2D story or realistic video lists its claims under its script. Turn on **System > AI > Look up the claims of a film on the web**, and Claude searches for a source for each one. It is off at first, because it sends search words about your topic to the internet.
+
+- **Source found**: a page from the search says the same. Its link is shown.
+- **A source says otherwise**: the script is corrected once and checked again. If this still appears, change the claim or leave it out.
+- **Unproven**: no page proves it, or only you can know it.
+
+Claude judges the pages, so open the source of anything that matters. Stories in 3D and the scripts under **Videos** are not looked up.
 
 ### Follow and change a film
 
@@ -534,7 +544,7 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 ## Privacy and security
 
 - **There is no login.** The server listens only on your own computer and refuses changes sent from other websites. Do not change `HOST` without adding a login.
-- **The AI you chose** (Claude from Anthropic, or Codex from OpenAI) receives your topics, notes, briefs, scripts and character descriptions. A new episode of a series also sends the earlier episodes. For ideas it also gets your video titles and public view counts. This counts towards your usage there. With Claude, if `ANTHROPIC_API_KEY` is set, it may be billed to that account instead.
+- **The AI you chose** (Claude from Anthropic, or Codex from OpenAI) receives your topics, notes, briefs, scripts and character descriptions. A new episode of a series also sends the earlier episodes. For ideas it also gets your video titles and public view counts. This counts towards your usage there. If you turn on the fact check, Claude also searches the web with words about your topic. With Claude, if `ANTHROPIC_API_KEY` is set, it may be billed to that account instead.
 - **Google receives** the words you type under **Searches**, and YouTube sees requests for the channels and videos you link.
 - **Voices and video files** are made on your computer.
 - **Cloud services in AI studio**, such as Runway or Gemini, receive what they need to make a clip. They need a key, and a limit above 0 in the film.

@@ -1,6 +1,7 @@
 /**
  * The AI that writes and draws: Claude Code or Codex, run headless with the user's own sign-in. The choice is in Settings (System > AI).
- * Neither gets tools, project files or user settings, so text typed into the studio can only produce text.
+ * Neither gets project files, user settings or tools, so text typed into the studio can only produce text.
+ * The one exception is `research`: Claude may search the web, and nothing else, when the user turned that on.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -45,11 +46,20 @@ function run(e, args, { input = '', signal, timeoutMs, cwd = os.tmpdir() }) {
     child.stdin.end(input);
   });
 }
+/** What Claude Code reported instead of an answer. */
+function refused(e, reply) {
+  if (reply.api_error_status === 401 || /log ?in/i.test(reply.result ?? '')) return signIn(e);
+  const why = String(reply.result || 'Claude Code reported an error.').slice(0, 300);
+  return new WriterError(why, { unavailable: reply.api_error_status === 429 || LIMIT.test(why) });
+}
 const signIn = (e) => unavailable(`${e.tool} is not signed in. ${e.login}, then try again.`);
 const silent = (e, { code, out, err }) => {
   console.error(`[ai] ${e.bin} exited with ${code}: ${err.trim() || out.slice(0, 500)}`);
   return new WriterError(`${e.tool} stopped without an answer. Run "${e.bin}" in a terminal to check that it works.`);
 };
+
+/** The title and address of each page in a search result. */
+export const pagesIn = (text) => [...text.matchAll(/\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*\}/g)].flatMap(([x]) => { try { const { title, url } = JSON.parse(x); return /^https?:\/\//i.test(url) ? [{ title: String(title ?? ''), url }] : []; } catch { return []; } });
 
 /** OpenAI wants every key required and no `oneOf` or `default`. A key that may be left out becomes one that may be null. */
 export function strictSchema(x) {
@@ -93,12 +103,22 @@ export const ENGINES = {
       let reply;
       try { reply = JSON.parse(done.out); } catch { /* handled below */ }
       if (!reply) throw silent(this, done);
-      if (reply.is_error) {
-        if (reply.api_error_status === 401 || /log ?in/i.test(reply.result ?? '')) throw signIn(this);
-        const why = String(reply.result || 'Claude Code reported an error.').slice(0, 300);
-        throw new WriterError(why, { unavailable: reply.api_error_status === 429 || LIMIT.test(why) });
-      }
+      if (reply.is_error) throw refused(this, reply);
       return reply.structured_output;
+    },
+    /** The same with web search as the only tool. `found` are the pages that the searches returned, taken from the tool and not from the answer. */
+    async search({ system, prompt, schema, effort, model, timeoutMs, signal }) {
+      const done = await run(this, [
+        '-p', '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(schema), '--model', model, '--effort', effort,
+        '--system-prompt', system, '--tools', 'WebSearch', '--allowedTools', 'WebSearch', '--safe-mode', '--strict-mcp-config', '--no-session-persistence',
+      ], { input: prompt, signal, timeoutMs });
+      const events = done.out.split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+      const reply = events.findLast((x) => x.type === 'result');
+      if (!reply) throw silent(this, done);
+      if (reply.is_error) throw refused(this, reply);
+      const parts = events.flatMap((x) => (Array.isArray(x.message?.content) ? x.message.content : []));
+      const calls = new Set(parts.filter((x) => x.type === 'tool_use' && x.name === 'WebSearch').map((x) => x.id));
+      return { answer: reply.structured_output, searches: calls.size, found: parts.filter((x) => x.type === 'tool_result' && calls.has(x.tool_use_id)).flatMap((x) => pagesIn(typeof x.content === 'string' ? x.content : (x.content ?? []).map((k) => k.text ?? '').join('\n'))) };
     },
   },
   codex: {
@@ -185,4 +205,19 @@ export async function ask(/** @type {any} */ { task = 'writing', use, effort = '
     }
   }
   return undefined;
+}
+
+/** Whether claims may be looked up now. `off`: the user has not turned it on. Only Claude can search here, also when Codex writes. */
+export async function canSearch() {
+  const ai = mongoose.connection.readyState === 1 ? (await settings()).ai : null;
+  if (!ai?.research) return { off: true, ready: false, note: 'Turned off under System > AI' };
+  const state = await engineState('claude');
+  return { off: false, ready: state === 'ready', note: state === 'ready' ? 'Claude, with web search' : state === 'signin' ? `Claude Code is not signed in. ${ENGINES.claude.login}` : 'Claude Code did not answer' };
+}
+/** Ask Claude with web search: { answer, found: [{ url, title }], searches }. Check `canSearch` first. */
+export async function research(/** @type {any} */ r) {
+  const { writing } = (await settings()).ai; const e = ENGINES.claude;
+  const out = await e.search({ ...r, model: (writing.engine === 'claude' && writing.model) || e.model });
+  if (!out.answer || typeof out.answer !== 'object') throw new WriterError('Claude did not return a usable answer.');
+  return out;
 }

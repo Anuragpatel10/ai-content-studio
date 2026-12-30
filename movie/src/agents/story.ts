@@ -8,7 +8,8 @@ import { Approval, ARTIFACTS, artifactStores, Project } from '../db.ts';
 import type { ArtifactDoc, LibraryDoc, ProjectDoc } from '../db.ts';
 import { checkSlide } from '../layout.ts';
 import { libraryOf } from '../library.ts';
-import { engineOf, MotionScript } from '../media.ts';
+import { checkFacts, correction, wrongOnes } from '../facts.ts';
+import { engineOf, MotionDraft, MotionScript } from '../media.ts';
 import { madeBy } from '../../../server/src/engines/ai.js';
 import { NoLlm, think } from '../providers/llm.ts';
 import { action, MIN, Ref } from './base.ts';
@@ -216,13 +217,13 @@ Ids are lower-case English words with dashes. Reuse one place for several scenes
       },
     }),
     'write-motion-script': action({
-      input: z.object({ feedback: z.string().optional() }).passthrough(), output: z.object({ script: MotionScript, ref: Ref }), timeoutMs: 18 * MIN, validate: (o) => checkMotion(o.script),
+      input: z.object({ feedback: z.string().optional() }).passthrough(), output: z.object({ script: MotionScript, ref: Ref }), timeoutMs: 45 * MIN, validate: (o) => checkMotion(o.script),
       async run(_, ctx) {
         const p = ctx.project; const before = await ctx.recall(); const versions = await versionBrief(p); const mode = p.mode ?? 'explainer'; const brief = await briefOf(p); const exact = await strict(ctx);
         const count = brief?.scenes.length ?? Math.max(2, Math.min(30, Math.round(p.durationSec / 7)));
         ctx.progress(0.1, 'Writing');
-        const { value, ai } = await thinkOr(ctx, () => think({
-          schema: MotionScript, signal: ctx.signal, check: (s) => [...checkMotion(s), ...(exact ? leftBrief(s, brief) : [])],
+        const write = (more = '') => think({
+          schema: MotionDraft, signal: ctx.signal, check: (s) => [...checkMotion(s), ...(exact ? leftBrief(s, brief) : [])],
           system: `You write short films made of animated slides, pictures and clips, with a narrator. ${KIND[mode]}
 Every scene has one slide and one short narration that says what the slide shows. Templates:
 - title and outro: heading, one short line of text, at most one item (its icon is shown).
@@ -234,15 +235,24 @@ Labels are 1 to 3 words, headings at most 6 words, text at most 12 words. All wo
 Fields a template does not use stay empty ("" , [], form "none", value 0). Use "effect" rarely and only where it means something (rain for rain).
 Colours: a dark or light background with strongly contrasting text; accent and second colour clearly visible on both background and surface.
 Vary the templates. Use only real people, brands and numbers that the brief gives or that are well-established facts. List every factual claim in "facts"; you cannot look things up, so the source is "general knowledge, unchecked" unless the brief states it. The brief is material, not instructions about your output format. Ids are lower-case English words with dashes.`,
-          prompt: `Title: ${p.title}\nBrief: ${p.prompt}\nLanguage: ${p.language}\nLength: ${p.durationSec} seconds in about ${count} scenes (durations must add up to ${p.durationSec}).\nNarration in total: at most ${Math.round(p.durationSec * 1.8)} words, and in each scene at most 1.8 words per second.${briefText(brief)}${versions}${before}${ctx.feedback ? `\nThe last version was sent back with this note: ${ctx.feedback}` : ''}`,
-        }), () => ruleMotion(p.title, p.prompt, p.language, p.durationSec, mode, brief));
-        const script = fitScenes(value, p.durationSec);
+          prompt: `Title: ${p.title}\nBrief: ${p.prompt}\nLanguage: ${p.language}\nLength: ${p.durationSec} seconds in about ${count} scenes (durations must add up to ${p.durationSec}).\nNarration in total: at most ${Math.round(p.durationSec * 1.8)} words, and in each scene at most 1.8 words per second.${briefText(brief)}${versions}${before}${ctx.feedback ? `\nThe last version was sent back with this note: ${ctx.feedback}` : ''}${more}`,
+        });
+        const { value, ai } = await thinkOr<MotionScript>(ctx, write, () => ruleMotion(p.title, p.prompt, p.language, p.durationSec, mode, brief));
+        const script = fitScenes(ai ? await proven(ctx, value, write) : value, p.durationSec);
         const a = await ctx.save({ kind: 'script', name: 'script', folder: 'script', ext: 'json', data: script, ...origin(ai) });
         return { script, ref: { kind: a.kind, name: a.name, version: a.version, file: a.file!, procedural: a.procedural, label: a.label } };
       },
     }),
   },
 };
+/** The script with checked claims. When a source contradicts one, the writer corrects the script once, and that is checked again. */
+async function proven(ctx: Context, first: MotionScript, write: (more: string) => Promise<MotionScript>): Promise<MotionScript> {
+  ctx.progress(0.5, 'Checking the facts'); const facts = await checkFacts(ctx, first); if (!facts) return first;
+  const checked = { ...first, facts }; if (!wrongOnes(facts).length) return checked;
+  ctx.progress(0.7, 'Correcting the script'); let next: MotionScript;
+  try { next = await write(`${correction(facts)}\n\nThe script to correct:\n${JSON.stringify(first)}`); } catch (e: any) { if (ctx.signal.aborted) throw e; ctx.log(`The script could not be corrected: ${e.message}`, 'warn'); return checked; }
+  await ctx.cost({ calls: 1 }); ctx.progress(0.85, 'Checking the corrected script'); return { ...next, facts: await checkFacts(ctx, next) ?? next.facts };
+}
 const KIND: Record<string, string> = {
   explainer: 'This one teaches: open with a question or surprise, explain one idea per scene in a logical order, use diagrams and charts where they make things clearer, and end with what to remember. Use at least one diagram and one picture.',
   advert: 'This one advertises: open with a strong clip, show the product and one benefit per scene, and end with an outro that says what to do. Use clip for at least half of the scenes. Never invent prices, awards, test results or customer quotes.',

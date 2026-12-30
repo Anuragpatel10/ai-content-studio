@@ -22,7 +22,7 @@ export const DEPARTMENTS: { name: string; specialists: Specialist[] }[] = [
   ] },
   { name: 'Story', specialists: [
     s('Script Writer', 'Writes scripts for stories, explainers and adverts.', ['script-writer/write-script', 'script-writer/write-motion-script']),
-    s('Researcher', 'Lists the claims in a script so that a person can check them.', ['script-writer/write-motion-script'], 'Uses general knowledge only. It does not search the web.'),
+    s('Researcher', 'Lists the claims in a script and looks for a source for each one.', ['script-writer/write-motion-script'], 'Searches the web only when you turn it on under System > AI. Stories in 3D are not checked.'),
     s('Storyboard Designer', 'Plans the shots of 3D films.', ['storyboard/draw-storyboard']),
     s('Character Designer', 'Designs the characters.', ['character-designer/design-character']),
     s('Environment Designer', 'Designs and builds the places.', ['environment-designer/design-environment', 'environment-designer/build-set', 'environment-designer/build-prop']),

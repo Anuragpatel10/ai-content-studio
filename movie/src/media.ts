@@ -40,14 +40,22 @@ export const Slide = z.object({
   visual: z.string().max(600), effect: z.enum(['none', ...EFFECTS]),
 });
 export type Slide = z.infer<typeof Slide>;
+export const FACT_STATES = ['sourced', 'disputed', 'unproven'] as const;
+/** A claim as the writer lists it. */
+const Claim = z.object({ claim: z.string(), source: z.string().describe('where it comes from, or "general knowledge, unchecked"') });
+/** `check`: what the web search found (`facts.ts`). Without it nothing was looked up. */
+export const Fact = Claim.extend({ check: z.object({ state: z.enum(FACT_STATES), note: z.string(), sources: z.array(z.object({ url: z.string(), title: z.string() })) }).optional() });
+export type Fact = z.infer<typeof Fact>;
 export const MotionScript = z.object({
   title: z.string(), language: z.string(), logline: z.string(),
   palette: z.object({ background: hex, surface: hex, text: hex, accent: hex, second: hex }),
-  /** Claims a person should check before publishing. Nothing here was looked up on the web unless `source` says where. */
-  facts: z.array(z.object({ claim: z.string(), source: z.string().describe('where it comes from, or "general knowledge, unchecked"') })).max(20),
+  /** Claims a person should check before publishing. Nothing here was looked up on the web unless it has a `check`. */
+  facts: z.array(Fact).max(20),
   scenes: z.array(z.object({ id, title: z.string(), duration: z.number().min(2).max(60), narration: z.string(), slide: Slide })).min(1).max(30),
 });
 export type MotionScript = z.infer<typeof MotionScript>;
+/** What a writer is asked for. It cannot say that something was checked. */
+export const MotionDraft = MotionScript.extend({ facts: z.array(Claim).max(20) });
 
 // --- What the motion engine draws -----------------------------------------------------------------------------------
 /** x, y = centre and w, h = size, in percent of the frame. Times are seconds from the start of the scene. */

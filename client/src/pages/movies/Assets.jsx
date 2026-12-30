@@ -3,7 +3,7 @@ import { BookmarkPlus, Box, ChevronDown, Download } from 'lucide-react';
 import { useAct, when } from '../../api.js';
 import { Btn, Empty, Modal } from '../../ui.jsx';
 import { BriefView } from './Brief.jsx';
-import { Json, Origin, State, is3d, namer, nice, useFile } from './shared.jsx';
+import { Json, Origin, Pill, State, is3d, namer, nice, useFile } from './shared.jsx';
 
 const GlbViewer = lazy(() => import('./GlbViewer.jsx'));
 export const Glb = (props) => <Suspense fallback={<p className="loading">Loading the 3D viewer…</p>}><GlbViewer {...props} /></Suspense>;
@@ -19,6 +19,22 @@ const GROUPS = [
 const OLDEST_FIRST = ['Story', 'Characters and places', 'Things in the scenes'];
 const isGlb = (a) => /\.(glb|gltf)$/i.test(a.file ?? '');
 
+const PROOF = { sourced: ['ok', 'Source found'], disputed: ['bad', 'A source says otherwise'], unproven: ['warn', 'Unproven'] };
+/** The claims of a script. What was looked up shows its sources, and what needs a person comes first. */
+function Facts({ list }) {
+  if (!list.length) return null;
+  const order = ['disputed', 'unproven', 'sourced'];
+  const sorted = list.toSorted((a, b) => order.indexOf(a.check?.state) - order.indexOf(b.check?.state));
+  return (
+    <div><h3>{list.every((f) => f.check?.state === 'sourced') ? 'Claims and their sources' : 'Check these claims before you publish'}</h3>
+      <ul className="list last">{sorted.map((f, i) => (
+        <li key={i}><p className="row wrap">{f.check && <Pill tone={PROOF[f.check.state][0]}>{PROOF[f.check.state][1]}</Pill>}<span className="grow">{f.claim}</span></p>
+          {f.check ? <><p className="muted sm">{f.check.note}</p>{f.check.sources.map((x) => /^https?:\/\//i.test(x.url) && <p className="sm" key={x.url} style={{ overflowWrap: 'anywhere' }}><a className="lnk" href={x.url} target="_blank" rel="noreferrer">{x.title || x.url}</a> <span className="muted">{new URL(x.url).hostname}</span></p>)}</> : <p className="muted sm">Source: {f.source}</p>}</li>
+      ))}</ul>
+    </div>
+  );
+}
+
 function ScriptView({ s }) {
   const names = Object.fromEntries((s.cast ?? []).map((c) => [c.id, c.name]));
   return (
@@ -30,7 +46,7 @@ function ScriptView({ s }) {
           {x.narration && <p className="line"><b>Narrator</b> {x.narration}</p>}{x.slide && <p className="muted sm">{[nice(x.slide.template), x.slide.heading, x.slide.text].filter(Boolean).join(' · ')}</p>}
           {(x.lines ?? []).map((l, j) => <p key={j} className="line"><b>{l.speaker === 'narrator' ? 'Narrator' : names[l.speaker] ?? l.speaker}</b> {l.text}</p>)}</li>
       ))}</ol>
-      {s.facts?.length > 0 && <div><h3>Check these claims before you publish</h3><ul className="dots sm">{s.facts.map((f) => <li key={f.claim}>{f.claim} <b>Source: {f.source}</b></li>)}</ul></div>}
+      <Facts list={s.facts ?? []} />
     </div>
   );
 }

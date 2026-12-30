@@ -293,6 +293,8 @@ export const Settings = model('Settings', new Schema({
     pictures: { engine: { type: String, enum: ['same', 'claude', 'codex'], default: 'same' }, model: { type: String, default: '', match: MODEL_NAME } },
     effort: { type: String, enum: ['auto', 'low', 'medium', 'high'], default: 'auto' },
     fallback: { type: Boolean, default: false },
+    /** Look up the claims of AI studio scripts on the web. Off until the user turns it on, because it sends search words to the internet. */
+    research: { type: Boolean, default: false },
   },
   brand: {
     name: { type: String, default: 'Content Studio', maxlength: 60 },

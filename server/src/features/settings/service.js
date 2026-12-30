@@ -10,7 +10,7 @@ export async function changeSettings(input = {}) {
   const s = await settings();
   const b = input;
   for (const t of [b.ideaRun?.time, b.backup?.time]) if (t && !TIME.test(t)) throw new HttpError(400, 'Use a time such as 07:30');
-  const ALLOW = { ideaRun: ['on', 'time'], brand: ['name', 'mark', 'colors'], ai: ['effort', 'fallback'], protection: ['gpuLimit', 'minDiskGb', 'pauseOnBattery', 'requireReview'], backup: ['time'], appearance: ['theme', 'accent'] };
+  const ALLOW = { ideaRun: ['on', 'time'], brand: ['name', 'mark', 'colors'], ai: ['effort', 'fallback', 'research'], protection: ['gpuLimit', 'minDiskGb', 'pauseOnBattery', 'requireReview'], backup: ['time'], appearance: ['theme', 'accent'] };
   for (const [group, keys] of Object.entries(ALLOW)) for (const [k, v] of Object.entries(pick(b[group], keys))) s.set(`${group}.${k}`, v);
   for (const task of ['writing', 'pictures']) for (const [k, v] of Object.entries(pick(b.ai?.[task], ['engine', 'model']))) s.set(`ai.${task}.${k}`, v);
   if (Array.isArray(b.pronunciation)) s.pronunciation = b.pronunciation.filter((p) => p?.word?.trim()).slice(0, 200).map((p) => pick(p, ['word', 'say']));

@@ -411,7 +411,15 @@ Music, effects and ambience are made by code ([sound.ts](../movie/src/sound.ts))
 
 ### Checks
 
-Quality Assurance measures things: the length, codec and size, black or frozen pictures, sound level, voice timing, subtitles, models, whether characters stay in the picture, and where each part came from. Claims in an explainer are listed for you to check. The AI cannot look facts up.
+Quality Assurance measures things: the length, codec and size, black or frozen pictures, sound level, voice timing, subtitles, models, whether characters stay in the picture, and where each part came from. Claims in the film's script are listed for you to check.
+
+**Fact check** ([facts.ts](../movie/src/facts.ts)), off until you turn it on under **System > AI**. It is part of writing the script of every kind of film except 3D, so the script you approve already shows the result.
+
+- Claude gets one tool, the web search. It also adds claims that the writer did not list.
+- A source counts only if its address is in the results that the search tool returned. Otherwise the claim is unproven, whatever the AI says.
+- If a source contradicts a claim, the script is corrected once and checked again. What is still wrong becomes a warning in the quality report.
+- If the search does not work, the claims are marked as unproven and the film goes on.
+- It adds one AI call, or three with a correction.
 
 ### After the film
 
@@ -533,7 +541,7 @@ See [API_REFERENCE.md](ai-voice-studio/API_REFERENCE.md).
 **Privacy and access**
 
 - The server listens only on `127.0.0.1`. Changes sent from another website are refused, by comparing `Origin` with `Host`.
-- The AI gets no tools, and text from you or from the web is treated as material, not as instructions. AI answers are checked against a schema.
+- The AI gets no tools, except web search in the fact check, and text from you or from the web is treated as material, not as instructions. AI answers are checked against a schema.
 - The topic, note, channel brief, script and characters are sent to the AI you chose. Cloud video services are used only when you name one and allow the cost.
 - Uploads are limited to 20 MB and checked by type. File paths cannot leave their folder.
 

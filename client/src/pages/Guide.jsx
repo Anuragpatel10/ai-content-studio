@@ -45,7 +45,7 @@ const TOPICS = [
   ] },
   { tab: 'studio', title: 'Kinds of film', sub: 'Describe the film in one sentence. You can choose the kind, or let the studio choose.', rows: [
     ['3D animation', 'Stories with characters. Needs Blender.'],
-    ['Explainer', 'Teaching with diagrams, charts and narration. Check the listed facts, because nothing is looked up on the web.'],
+    ['Explainer', 'Teaching with diagrams, charts and narration. Check the listed facts. They are looked up on the web only if you turn that on under System > AI.'],
     ['Advertisement', 'Short product films. Without a video model, clips are pictures with a camera move.'],
     ['2D illustrated story', 'Drawn pictures that move gently as a whole.'],
     ['Realistic video', 'Shots from an AI video model. You have to set one up first.', '/movies/providers', 'Open Providers'],

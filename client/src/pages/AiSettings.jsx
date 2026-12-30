@@ -47,6 +47,7 @@ function Form({ d, refetch }) {
   const [act, busy] = useAct();
   const [checking, setChecking] = useState(false);
   const check = async () => { setChecking(true); try { await api('/ai?fresh=1'); await refetch(); } catch (e) { toast(e.message, true); } setChecking(false); };
+  const claude = d.engines.find((e) => e.id === 'claude');
   const modelOf = (id) => (v.pictures.engine === id && v.writing.engine !== id ? v.pictures : v.writing.engine === id ? v.writing : { model: '' }).model;
   return (
     <form className="stack" onSubmit={async (e) => { e.preventDefault(); if (await act('/settings', { method: 'PATCH', body: { ai: edits } }, 'AI settings saved')) reset(); }}>
@@ -56,6 +57,11 @@ function Form({ d, refetch }) {
         <h2>How it works</h2>
         <div style={{ maxWidth: 360 }}><Field label="Thinking" hint="More thinking takes longer and uses more of your limits."><Select value={v.effort} onChange={set('effort')} options={EFFORT} /></Field></div>
         <label className="row tick"><input type="checkbox" checked={v.fallback} onChange={(e) => set('fallback')(e.target.checked)} /><Text title="Use the other AI when the chosen one cannot work" sub="For example, when its usage limit is reached. The other one uses its default model." /></label>
+      </section>
+      <section className="card stack tight">
+        <h2>Facts</h2>
+        <label className="row tick"><input type="checkbox" checked={!!v.research} onChange={(e) => set('research')(e.target.checked)} /><Text title="Look up the claims of a film on the web" sub="Claude searches for a source for each claim in explainers, adverts, 2D stories and realistic videos. This sends search words about your topic to the internet, takes longer, and uses more of your limits." /></label>
+        {v.research && claude?.state !== 'ready' && <p className="err sm">Only Claude can search. {claude && help(claude)}</p>}
       </section>
       <div className="row wrap"><Btn kind="primary" type="submit" disabled={busy || !dirty}>Save</Btn>{dirty && <Btn disabled={busy} onClick={reset}>Discard changes</Btn>}<span className="muted sm">Applies from the next script or picture, also in a video that is being made.</span></div>
       <section className="card stack tight">

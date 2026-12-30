@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { briefOf } from '../brief.ts';
 import type { Brief } from '../brief.ts';
 import { castBrief } from '../cast.ts';
+import { factText, wrongOnes } from '../facts.ts';
 import { frameCount, movieDuration, sceneFrames, CLIPS } from '../contracts.ts';
 import type { CharacterDesign, Movie, Script } from '../contracts.ts';
 import { RenderJob } from '../db.ts';
@@ -231,7 +232,9 @@ export const qualityAssurance: Agent = {
         await checkFile(ctx, movie, placed, add, undefined);
         const art = ctx.deps<{ provider: string; fallback?: boolean; ref: { procedural: boolean } }>('art.'); const stills = art.filter((x) => x.fallback).length; const cards = art.filter((x) => x.ref.procedural).length;
         checks.push({ name: 'Origin of the pictures', ok: true, severity: 'info', detail: art.length ? `${art.length} pictures and clips from ${[...new Set(art.map((x) => x.provider))].join(', ')}. ${stills ? `${stills} clips are still pictures with a camera move, not AI video. ` : ''}${cards ? `${cards} are placeholder cards.` : ''}`.trim() : 'All scenes are drawn by the motion engine.' });
-        if (script.facts.length) checks.push({ name: 'Facts to check', ok: true, severity: 'info', detail: `${script.facts.length} claims were not looked up. Check them before you publish: ${script.facts.map((f) => f.claim).join(' | ').slice(0, 900)}` });
+        const looked = script.facts.filter((f) => f.check); const wrong = wrongOnes(script.facts); const open = script.facts.filter((f) => f.check?.state === 'unproven');
+        if (looked.length) checks.push({ name: 'Facts', ok: !wrong.length, severity: wrong.length ? 'warning' : 'info', detail: `${factText(looked)}.${wrong.length ? ` Wrong according to a source: ${wrong.map((f) => f.claim).join(' | ').slice(0, 500)}.` : ''}${open.length ? ` Check before you publish: ${open.map((f) => f.claim).join(' | ').slice(0, 700)}` : ''}` });
+        else if (script.facts.length) checks.push({ name: 'Facts to check', ok: true, severity: 'info', detail: `${script.facts.length} claims were not looked up. Check them before you publish: ${script.facts.map((f) => f.claim).join(' | ').slice(0, 900)}` });
         return report(ctx, checks);
       },
     }),
