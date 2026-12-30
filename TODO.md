@@ -48,7 +48,18 @@ The roadmap asks for these, and the code has them: a task graph in MongoDB with 
 | P2-4 | Consistency score for characters in pictures and clips. *In Videos with a button; in films opt-in, with repair. The chosen AI judges, code makes the score. Left: a run with real AI video clips (needs a video model)* | ✅ | P1-2 |
 | P2-5 | Colour grading: one colour mood for a whole film (Edit tab, on export) or video (Setup tab). *Left: evening out scenes that differ from each other, own colour tables* | ✅ | – |
 | P2-6 | Asset search, tags, duplicates and "used in": the page **Files**. *Left: choosing a file from there for a scene, finding pictures that only look alike* | ✅ | P1-2 |
-| P2-7 | More movements and camera choices: nine movements (wave, point, clap, cheer, laugh, sad, surprised, sleep, nod), three shots (two-shot, low and high angle), zoom. *Left: characters in the library keep their eight old movements; the dog's arms do not move (skeleton fault); no picking up of things* | ✅ | – |
+| P2-7 | More movements and camera choices: nine movements (wave, point, clap, cheer, laugh, sad, surprised, sleep, nod), three shots (two-shot, low and high angle), zoom. *Left: characters in the library keep their eight old movements; the dog's arms do not move (skeleton fault); no picking up of things (P2-11)* | ✅ | – |
+
+### Faults seen in the test film "Test: bear and mouse" (30 December 2026)
+
+Each is a small task of its own. Smallest first; P2-11 is the largest. The code is in `movie/src`.
+
+| Id | Task | Status | Needs | Done when |
+|---|---|---|---|---|
+| P2-8 | The report misses a movement when the script words it in another way, such as "waves in a friendly way" (`NAMED` in `agents/story.ts`) | ⬜ | – | The missing wave of this film is found, and "the waves of the river" still is not |
+| P2-9 | Someone sad or surprised can have their back to the viewer. At a river the storyboard rules make characters face the water (`agents/story.ts`, `settle` in `cinematography.ts`) | ⬜ | – | Whoever shows a feeling is turned at least partly to the viewer, and the report finds who is not |
+| P2-10 | A small thing on the ground, such as a ball, jumps to another place between two scenes. Only trees and rocks stay (`STANDS`, `keepStanding` and `stay`) | ⬜ | – | It lies in the same place until somebody takes it |
+| P2-11 | Characters cannot hold things: a ball that is picked up sits on the mouse's head | ⬜ | P2-10 | A small thing is held before the body and moves along, for a small and a big character. Until then the script asks nobody to pick things up |
 
 ## Phase 4: learning
 
