@@ -8,7 +8,7 @@ import { factText, wrongOnes } from '../facts.ts';
 import { frameCount, movieDuration, sceneFrames, CLIPS, Speech } from '../contracts.ts';
 import type { CharacterDesign, Movie, Script } from '../contracts.ts';
 import { RenderJob } from '../db.ts';
-import { onScreen, turnedAway, walksThrough } from '../cinematography.ts';
+import { onScreen, outOfSight, sleepsAway, turnedAway, walksThrough } from '../cinematography.ts';
 import { heightsOf, missingMoves } from './story.ts';
 import type { MotionFilm, MotionScript } from '../media.ts';
 import { mayCompare } from '../../../server/src/engines/ai.js';
@@ -252,10 +252,12 @@ export const qualityAssurance: Agent = {
           if (!seen) cam.push(`${shot.shotId}: nobody is in the picture for part of the shot`);
         }
         add('Camera', cam, `${movie.scenes.reduce((a, s) => a + s.shots.length, 0)} shots keep a subject in the picture`, 'warning', [{ key: 'storyboard', note: `The camera lost the subject. Keep every subject inside its shot: ${cam.slice(0, 3).join('; ')}` }]);
-        const away = movie.scenes.flatMap((s) => s.shots.flatMap(turnedAway));
-        add('Facing', away, 'Everyone is turned to what they look at', 'warning', [{ key: 'storyboard', note: `Someone is turned the wrong way. Use lookAt for whoever should see another: ${away.slice(0, 3).join('; ')}` }]);
+        const away = movie.scenes.flatMap((s) => s.shots.flatMap((x) => [...turnedAway(x), ...sleepsAway(x)]));
+        add('Facing', away, 'Everyone is turned to what they look at, and sleepers to the camera', 'warning', [{ key: 'storyboard', note: `Someone is turned the wrong way. Use lookAt for whoever should see another: ${away.slice(0, 3).join('; ')}` }]);
         const sizes = heightsOf(ctx, script); const through = movie.scenes.flatMap((s) => s.shots.flatMap((x) => walksThrough(x, sizes)));
         add('Paths', through, 'Nobody walks through anybody or anything', 'warning', [{ key: 'storyboard', note: `Keep the paths apart: ${through.slice(0, 3).join('; ')}` }]);
+        const behind = movie.scenes.flatMap((s) => s.shots.flatMap((x) => outOfSight(x, sizes)));
+        add('In sight', behind, 'Nobody hides another who does something', 'warning', [{ key: 'storyboard', note: `Put them side by side, not one before the other: ${behind.slice(0, 3).join('; ')}` }]);
         add('Actions of the script', script.scenes.flatMap((sc) => missingMoves(sc, movie.scenes.find((x) => x.sceneId === sc.id)?.shots ?? [])), 'Every movement that the script names is in the film', 'warning');
         add('Scene changes', movie.scenes.flatMap((s) => s.shots.filter((x) => x.transition.duration > (x.end - x.start)).map((x) => `${x.shotId}: the transition is longer than the shot`)), 'Every transition fits its shot', 'warning');
 

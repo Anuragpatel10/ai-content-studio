@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { briefOf, briefText, leftBrief, partsOf } from '../brief.ts';
 import type { Brief } from '../brief.ts';
-import { Board, settle } from '../cinematography.ts';
+import { Board, settle, stay } from '../cinematography.ts';
 import { PLACES, PROP_KINDS, SPECIES, Script, ScriptDraft } from '../contracts.ts';
 import type { Clip, Shot } from '../contracts.ts';
 import { Approval, ARTIFACTS, artifactStores, Project } from '../db.ts';
@@ -95,6 +95,16 @@ export function fitScenes<T extends { scenes: { duration: number }[] }>(s: T, se
   if (scenes.at(-1)!.duration < 2) throw new Error('There are too many scenes for this length');
   return { ...s, scenes };
 }
+/** Kinds of props that stand on the ground and never leave. */
+const STANDS = ['tree', 'rock'];
+/** A tree does not vanish between two scenes: it is also in the next one in that place, when somebody of the first is there too. */
+export function keepStanding(s: Script): Script {
+  const stands = new Set(s.props.filter((p) => STANDS.includes(p.kind)).map((p) => p.id)); const last = new Map<string, Script['scenes'][number]>();
+  return { ...s, scenes: s.scenes.map((x) => {
+    const was = last.get(x.place); const more = was && was.cast.some((c) => x.cast.includes(c)) ? was.props.filter((p) => stands.has(p) && !x.props.includes(p)) : [];
+    const next = more.length ? { ...x, props: [...x.props, ...more] } : x; last.set(x.place, next); return next;
+  }) };
+}
 /** Whether the script has to match the brief one to one. After a note of the creator it may differ. */
 const strict = async (ctx: Context) => !ctx.feedback && !(await Approval.exists({ project: ctx.project._id, status: 'rejected', gate: { $ne: 'creative-brief' } }));
 export function ruleScript(title: string, prompt: string, language: string, sec: number, count: number, brief: Brief | null = null, kept: LibraryDoc[] = []): Script {
@@ -159,7 +169,7 @@ Ids are lower-case English words with dashes. Reuse one place for several scenes
           prompt: `Title: ${p.title}\nBrief: ${p.prompt}\nLanguage of the spoken lines: ${p.language}\nLength: ${p.durationSec} seconds in ${plan.scenes} scenes (durations must add up to ${p.durationSec}).\nSpoken words in total: at most ${plan.words}, and in each scene at most 1.5 words per second.${cast}${briefText(brief)}${versions}${before}${ctx.feedback ? `\nThe creator rejected the last version and asked for this: ${ctx.feedback}` : ''}${more}`,
         });
         const { value, ai } = await thinkOr<Script>(ctx, write, () => ruleScript(p.title, p.prompt, p.language, p.durationSec, plan.scenes, brief, kept));
-        const script = fitScenes(ai ? await steadied(ctx, value, write, readScript) : value, p.durationSec);
+        const script = keepStanding(fitScenes(ai ? await steadied(ctx, value, write, readScript) : value, p.durationSec));
         const a = await ctx.save({ kind: 'script', name: 'script', folder: 'script', ext: 'json', data: script, ...origin(ai) });
         return { script, ref: { kind: a.kind, name: a.name, version: a.version, file: a.file!, procedural: a.procedural, label: a.label } };
       },
@@ -311,15 +321,17 @@ export const storyboard: Agent = {
           system: `You are a storyboard artist for 3D animated films. You place characters on a stage and choose shots; the camera position is worked out for you from the shot type, movement and subject.
 Stage: metres, Y up, the camera is usually on the +Z side. The flat area is x -6 to 6 and z -4 to 4; characters stand on y 0. +X is screen right. In a "river" place the river runs along x behind the stage at z -5.5, so characters look at it by facing -Z (rotationY 180) near z -3.
 A character faces the way it moves; standing still it needs lookAt (the id of a character or prop in the shot) or rotationY (degrees, 0 = toward the camera, 90 = screen right). Give lookAt, and no rotationY, to everyone who talks to, greets, laughs with or watches another; friends in one shot look at each other or at the same thing. A walking child-sized character covers about one body height per second, a running one two.
-Flying props (butterfly, bird, star) use motion "flutter" or "bob" at a height of 0.8 to 2 metres and may move; others stand at y 0 with motion "none".
-Nobody walks through anybody: whoever comes to another stops about one body height before them, on the side they come from. Show every movement that the script names; when two follow each other, such as cheering and then laughing, give each its own shot.
+Flying props (butterfly, bird, star) use motion "flutter" or "bob" at a height of 0.8 to 2 metres and may move; others stand at y 0 with motion "none". A tree or rock keeps its place in all scenes of a place, beside or behind the characters, never between them and the camera.
+Nobody walks through anybody: whoever comes to another stops about one body height before them, on the side they come from. Nobody stands between the camera and another who does something: put friends side by side, at nearly the same z. Whoever sleeps has no lookAt; their face is to the camera. Show every movement that the script names; when two follow each other, such as cheering and then laughing, give each its own shot.
 Each character continues in a shot where the last shot of the scene left it. Vary shot sizes, move the camera only for a reason, and give a new shot at least 1.5 seconds. Start the film with a fade; between scenes use dissolve or cut; inside a scene use cut (duration 0).
 Movements ("animation"): walk and run only while moving; everything else in one place. Pick the one that shows what the character does or feels: talk, look (looks around), sit, dance, jump, wave (hello, goodbye), point (straight ahead, so set lookAt to the thing), clap, cheer (joy, success), laugh, sad, surprised, sleep (sitting, eyes shut), nod (yes). Use idle only when nothing else fits. Someone who speaks may also wave, point, laugh, nod or be sad. A feeling needs at least 1.5 seconds and a medium shot or closer.
 Shot types: "wide" shows the place, "medium" and "close-up" a character, "tracking" goes along. "two-shot" shows two together, for talking and for friends: the subject and the one it looks at. "low-angle" looks up and makes the subject big, brave or frightening. "high-angle" looks down and makes it small, lost or alone. Use an angle at most once or twice in a scene. Use "over-the-shoulder" with the hero as subject to show what the hero sees.
 Camera movements: zoom-in for a sudden discovery, dolly-in for a feeling that grows, zoom-out or dolly-out to show what is around, crane to reveal, orbit for a special moment, static when the character moves enough.`,
           prompt: `Characters and heights in metres: ${script.cast.map((c) => `${c.id} (${c.species}) ${heights[c.id]}`).join(', ')}\n\nScenes:\n${script.scenes.map((x) => `${x.id} "${x.title}", ${x.duration} seconds, place ${script.places.find((p) => p.id === x.place)!.kind}, cast [${x.cast}], props [${x.props}]: ${x.action} Lines: ${x.lines.map((l) => `${l.speaker}: ${l.text}`).join(' / ') || 'none'}`).join('\n')}\n\nThe shot lengths of a scene must add up to its length. Use 1 shot for each 2 to 4 seconds.${before}${ctx.feedback ? `\nThe creator watched the last version and asked for this: ${ctx.feedback}` : ''}`,
         }), () => ruleBoards(script));
-        const boards = { scenes: script.scenes.map((sc) => ({ sceneId: sc.id, shots: settle(value.scenes.find((x) => x.sceneId === sc.id)!.shots, sc.duration, heights) })) };
+        const stands = new Set(script.props.filter((p) => STANDS.includes(p.kind)).map((p) => p.id));
+        const played = stay(script.scenes.map((sc) => ({ place: sc.place, stands: sc.props.filter((x) => stands.has(x)), shots: value.scenes.find((x) => x.sceneId === sc.id)!.shots })), heights, (l, i) => settle(l, script.scenes[i].duration, heights));
+        const boards = { scenes: script.scenes.map((sc, i) => ({ sceneId: sc.id, shots: played[i] })) };
         const a = await ctx.save({ kind: 'storyboard', name: 'storyboard', folder: 'storyboard', ext: 'json', data: boards, ...origin(ai) });
         return { boards, ref: { kind: a.kind, name: a.name, version: a.version, file: a.file!, procedural: a.procedural, label: a.label } };
       },

@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fitScenes, checkScript, ruleBoards, ruleScript, missingMoves } from '../src/agents/story.ts';
+import { fitScenes, checkScript, ruleBoards, ruleScript, keepStanding, missingMoves } from '../src/agents/story.ts';
 import { newestSteps } from '../src/steps.ts';
 import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
-import { faceAt, onScreen, planCamera, settle, turnedAway, walksThrough } from '../src/cinematography.ts';
+import { faceAt, hidden, onScreen, outOfSight, planCamera, settle, sleepsAway, stay, turnedAway, walksThrough } from '../src/cinematography.ts';
 import { closest, RIGHT_ARM, rightIsNear } from '../src/clips.ts';
 import { AGENT_IDS, CLIPS, MOVES, SceneConfig, Script, sceneFrames, frameCount } from '../src/contracts.ts';
 import type { Shot } from '../src/contracts.ts';
@@ -92,6 +92,36 @@ test('nobody walks through anybody, and whoever comes to greet stops in front', 
     if (Math.hypot(a[0][0] - a[1][0], a[0][2] - a[1][2]) < 0.6 || Math.hypot(a[3][0] - a[1][0], a[3][2] - a[1][2]) < 0.8 || Math.hypot(a[3][0] - a[0][0], a[3][2] - a[0][2]) < 0.8) continue;
     before += l.flatMap((x) => walksThrough(shot(x), h)).length; const s = settle(l, 8, h); assert.deepEqual(s.flatMap((x) => walksThrough(shot(x), h)), [], `case ${k}`); for (const x of s) for (const y of x.actors) assert.ok(Math.abs(y.to[0]) <= 6 && Math.abs(y.to[2]) <= 4); assert.deepEqual(s[1].actors.map((y) => y.from), s[0].actors.map((y) => y.to)); }
   assert.ok(before > 50, `${before}`);
+});
+// As in the third test film.
+const cue = (id: string, at: number[], more = {}) => ({ id, from: at, to: at, animation: 'idle', ...more }); const thing = (id: string, at: number[], motion = 'none') => ({ id, from: at, to: at, motion });
+const plan = (type: string, subject: string, actors: any[], props: any[] = []) => ({ type, movement: 'static', purpose: '', duration: 3, subject, actors, props, transition: { type: 'cut', duration: 0 } }) as any;
+const sizes = { rabbit: 0.8, fox: 1.1, tree: 3, butterfly: 0.35 }; const film3 = (b: any, i = 0) => ({ ...b, shotId: 's', start: 0, end: 3, camera: planCamera(b, sizes, i, { rabbit: faceAt('rabbit') }) }) as Shot;
+test('whoever sleeps shows their face, also when they should look at the tree behind them', () => {
+  const tree = thing('tree', [-1, 0, -1]); const b = plan('wide', 'rabbit', [cue('rabbit', [-1, 0, 0], { animation: 'sleep', lookAt: 'tree' })], [tree]); assert.match(sleepsAway(film3(b)).join(), /rabbit sleeps with their back/);
+  const [s] = settle([b], 3, sizes); assert.deepEqual(sleepsAway(film3(s)), []); assert.equal(s.actors[0].lookAt, undefined); assert.equal(Math.abs(s.actors[0].rotationY!), 45);
+  assert.equal(settle([plan('wide', 'rabbit', [cue('rabbit', [0, 0, 0], { animation: 'sleep', lookAt: 'fox' }), cue('fox', [2, 0, 1])])], 3, sizes)[0].actors[0].lookAt, 'fox', 'turned a little to the side is fine');
+  assert.equal(settle([plan('wide', 'rabbit', [cue('rabbit', [-1, 0, 0], { lookAt: 'tree' })], [tree])], 3, sizes)[0].actors[0].lookAt, 'tree', 'awake it may look at the tree');
+});
+test('the camera moves to the side when somebody hides another who does something', () => {
+  const b = plan('wide', 'butterfly', [cue('rabbit', [-1, 0, 0], { animation: 'point', lookAt: 'butterfly' }), cue('fox', [0, 0, 1], { animation: 'look', lookAt: 'butterfly' })], [thing('butterfly', [1.2, 1.2, -1], 'flutter')]);
+  const old = { ...film3(b, 2), camera: { position: [1.69, 1.137, 2.47], target: [0.25, 0.7, 0], toPosition: [1.69, 1.137, 2.47], toTarget: [0.25, 0.7, 0], focalLength: 28 } } as Shot; assert.match(outOfSight(old, sizes).join(), /fox hides rabbit, who should be seen \(point\)/); assert.deepEqual(outOfSight({ ...old, actors: [cue('rabbit', [-1, 0, 0]), old.actors[1]] as any }, sizes), [], 'who only stands there may be hidden');
+  for (const i of [0, 1, 2, 3]) assert.deepEqual(outOfSight(film3(b, i), sizes), []);
+  const two = film3(plan('two-shot', 'rabbit', [cue('rabbit', [-1, 0, 0], { animation: 'cheer', lookAt: 'butterfly' }), cue('fox', [0, 0, 1], { animation: 'cheer', lookAt: 'butterfly' })], [thing('butterfly', [1.2, 1.2, -1], 'flutter')])); assert.deepEqual(hidden(two, sizes), []); for (const id of ['rabbit', 'fox', 'butterfly']) { const p = onScreen(two, id, 1, 0.5)!; assert.ok(Math.abs(p[0]) < 1 && Math.abs(p[1]) < 1, `${id} ${p}`); }
+  // Any stage: never worse than the sum of what was hidden before, and the subject stays in the picture.
+  let seed = 11; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; let blocked = 0; let n = 0;
+  for (let k = 0; k < 600; k++) { const p = () => [r() * 6 - 3, 0, r() * 4 - 2]; const [a, c, t] = [p(), p(), p()]; const far = (x: number[], y: number[]) => Math.hypot(x[0] - y[0], x[2] - y[2]); if (far(a, c) < 0.7 || far(a, t) < 0.9 || far(c, t) < 0.9) continue; n++;
+    const s = film3(plan(['wide', 'medium', 'two-shot', 'close-up'][k % 4], 'rabbit', [cue('rabbit', a, { animation: 'wave', lookAt: 'fox' }), cue('fox', c, { animation: 'laugh', lookAt: 'rabbit' })], [thing('tree', t)]), k); blocked += outOfSight(s, sizes).length ? 1 : 0; const q = onScreen(s, 'rabbit', 0.8, 0.5, faceAt('rabbit'))!; assert.ok(q && Math.abs(q[0]) < 1 && Math.abs(q[1]) < 1.05, `case ${k}: ${q}`); }
+  assert.ok(n > 300 && blocked / n < 0.02, `${blocked} of ${n}`);
+});
+test('a tree stays where it is while the story stays at the same spot', () => {
+  const one = structuredClone(script); one.places = [one.places[0], { ...one.places[0], id: 'other' }]; one.props = [{ ...one.props[0], id: 'tree', kind: 'tree' }, one.props[0]]; const at = one.places[0].id;
+  one.scenes = [['tree'], [], [one.props[1].id], []].map((props, i) => ({ ...one.scenes[0], id: `s${i}`, place: i === 3 ? 'other' : at, cast: ['rabbit'], props })); assert.deepEqual(keepStanding(one).scenes.map((x) => x.props), [['tree'], ['tree'], [one.props[1].id, 'tree'], []]); assert.deepEqual(checkScript(keepStanding(one)), []);
+  const same = (l: any[]) => l; const s = (shots: any[], place = 'a') => ({ place, stands: ['tree'], shots }); const lies = plan('wide', 'rabbit', [cue('rabbit', [-1, 0, 0])]); const with1 = plan('wide', 'rabbit', [cue('rabbit', [-1, 0, 0])], [thing('tree', [-1, 0, -1])]);
+  const trees = (l: any[][]) => l.map((x) => x.map((b) => b.props.find((p: any) => p.id === 'tree')?.from));
+  assert.deepEqual(trees(stay([s([lies, with1]), s([lies]), s([plan('wide', 'rabbit', [cue('rabbit', [-1, 0, 0])], [thing('tree', [3, 0, 2])])])], sizes, same)), [[[-1, 0, -1], [-1, 0, -1]], [[-1, 0, -1]], [[-1, 0, -1]]], 'in every shot, and it does not jump');
+  assert.deepEqual(trees(stay([s([with1]), s([plan('wide', 'rabbit', [cue('rabbit', [4, 0, 2])])])], sizes, same))[1], [undefined], 'somewhere else in the forest'); assert.deepEqual(trees(stay([s([with1]), s([lies], 'b')], sizes, same))[1], [undefined], 'another place');
+  assert.deepEqual(trees(stay([s([with1]), s([plan('wide', 'rabbit', [cue('rabbit', [-1, 0, 0]), cue('fox', [-1, 0, -1])])])], sizes, same))[1], [undefined], 'nobody stands in the tree');
 });
 test('a movement that the script names must be in the shots', () => {
   const sc = (action: string) => ({ ...script.scenes[0], cast: ['rabbit'], action }); const has = (...l: string[]) => [{ actors: l.map((animation) => ({ animation })) }];
