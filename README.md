@@ -30,17 +30,17 @@ Leave it empty and the server downloads and runs a local MongoDB, with its data 
 
 ## Scripts, ideas and pictures
 
-Scripts, video ideas, scene pictures and the **Rewrite** button use [Claude Code](https://claude.com/claude-code) on this computer (`claude -p`), with your own sign-in and usage limits.
-Sign in once by running `claude` in a terminal and typing `/login`. **System > Engines** shows whether it is ready.
+Scripts, video ideas, scene pictures and the **Rewrite** button use [Claude Code](https://claude.com/claude-code) or Codex on this computer, with your own sign-in and usage limits.
+Choose under **System > AI**. Claude is used until you change it. Sign in once: run `claude` and type `/login`, or run `codex login`.
 
-- The topic, note, channel brief, script and studio characters are sent to Claude. Claude gets no tools and no access to your files.
+- The topic, note, channel brief, script and studio characters are sent to the AI you chose. Claude gets no tools. Codex runs with its tools switched off, in an empty read-only folder.
 - If `ANTHROPIC_API_KEY` is set where the server runs, Claude Code may bill that API account instead of your subscription.
-- `CLAUDE_MODEL` in `server/.env` picks the model.
-- Check facts before publishing. Claude can be wrong.
-- Each scene picture takes about one to two minutes and counts towards your Claude usage. A picture you upload yourself is never replaced.
-- The daily idea run is off until you turn it on under **Ideas**, because it uses Claude every day.
+- `CLAUDE_MODEL` in `server/.env` sets Claude's default model. **System > AI** can choose another.
+- Check facts before publishing. The AI can be wrong.
+- Each scene picture takes about one to two minutes and counts towards your usage limits. A picture you upload yourself is never replaced.
+- The daily idea run is off until you turn it on under **Ideas**, because it uses the AI every day.
 
-The code is in `server/src/writer.js`, `ideas.js` and `pictures.js`.
+The code is in `server/src/ai.js`, `writer.js`, `ideas.js` and `pictures.js`.
 
 ## Voices
 

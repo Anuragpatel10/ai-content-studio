@@ -12,7 +12,7 @@ Settings go in `server/.env`; the server, the CLI and extra workers all read it.
 | `MOVIE_MODEL3D_PROVIDER` | Hunyuan3D if it runs, then TRELLIS, then the kit | `hunyuan3d`, `trellis`, `tripo`, `procedural` |
 | `MOVIE_VOICE_PROVIDER` | (default `studio`) | `studio`, `command`, `none` |
 | `MOVIE_VIDEO_PROVIDER` | ComfyUI if it has the video model, else none | `comfyui`, `runway`, `gemini`, `none` |
-| `MOVIE_LLM` | (default `claude`) | `claude`, `off` |
+| `MOVIE_LLM` | (default `claude`) | `claude` (the AI chosen under **System > AI**, Claude or Codex), `off` |
 
 A provider you name is never replaced by another one; if it is not ready, the task fails and says why. `auto` never picks Tripo, Runway or Gemini, because they cost money.
 
@@ -20,7 +20,7 @@ Only characters go through image-to-3D. Sets and props are always built in Blend
 
 ## Claude
 
-Uses Claude Code with your own sign-in, through the same `writer.js` as the rest of the studio (`CLAUDE_MODEL`, `CLAUDE_BIN`). Calls count towards your usage limits. The dashboard counts calls, not their price.
+Uses the AI chosen under **System > AI**, Claude Code or Codex, with your own sign-in, through the same `server/src/ai.js` as the rest of the studio (`CLAUDE_MODEL`, `CLAUDE_BIN`, `CODEX_BIN`). Calls count towards your usage limits. The dashboard counts calls, not their price.
 
 ## ComfyUI
 

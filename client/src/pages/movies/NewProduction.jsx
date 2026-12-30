@@ -14,7 +14,7 @@ const Radio = ({ name, value, now, set, title, sub, badge }) => (
     <span><b>{title}{badge}</b>{sub && <small className="muted">{sub}</small>}</span></label>
 );
 
-/** Asks the server which kind of film fits. Only when the person wants to know: it may use a Claude call. */
+/** Asks the server which kind of film fits. Only when the person wants to know: it may use an AI call. */
 function Suggest({ prompt, pick }) {
   const [s, set] = useState({});
   const ask = async () => { set({ busy: true }); try { set({ prompt, ...(await api('/movies/route', { method: 'POST', body: { prompt } })) }); } catch (e) { set({ error: e.message }); } };
@@ -23,7 +23,7 @@ function Suggest({ prompt, pick }) {
     <div className="suggest" aria-live="polite">
       <Btn disabled={!prompt || s.busy} onClick={ask}><Wand2 size={15} />{s.busy ? 'Reading your idea…' : 'Which one would you choose?'}</Btn>
       {s.error && <p className="err sm">{s.error}</p>}
-      {s.mode && <p className="sm"><b>{modeName(s.mode)}.</b> {s.reason} <span className="muted">{s.by === 'claude' ? 'Suggested by Claude.' : s.by === 'rules' ? 'Suggested by simple rules, not by AI.' : ''}{old && ' For your earlier text.'}</span> <button type="button" className="lnk" onClick={() => pick(s.mode)}>Use this</button></p>}
+      {s.mode && <p className="sm"><b>{modeName(s.mode)}.</b> {s.reason} <span className="muted">{s.by === 'ai' ? 'Suggested by AI.' : s.by === 'rules' ? 'Suggested by simple rules, not by AI.' : ''}{old && ' For your earlier text.'}</span> <button type="button" className="lnk" onClick={() => pick(s.mode)}>Use this</button></p>}
     </div>
   );
 }

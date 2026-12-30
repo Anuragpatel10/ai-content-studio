@@ -47,7 +47,7 @@ export function createApp({ movies } = {}) {
     else if (err.name === 'CastError') { status = 400; message = `Invalid ${err.path}`; }
     else if (err.name === 'MulterError') { status = 400; message = err.code === 'LIMIT_FILE_SIZE' ? 'That file is larger than 20 MB' : err.message; }
     else if (err.code === 11000) { status = 409; message = 'That already exists'; }
-    // 502 and 503 carry a message written for the user (Claude or the voices are unavailable).
+    // 502 and 503 carry a message written for the user (the AI or the voices are unavailable).
     if (status >= 500 && !(err instanceof HttpError)) { console.error(err); message = 'Something went wrong on the server'; }
     res.status(status).json({ error: message });
   });

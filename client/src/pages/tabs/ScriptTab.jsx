@@ -103,10 +103,10 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
             </div>
           </div>
           <div className="row wrap" style={{ gap: 7 }}>
-            <Btn disabled={locked || !!busy} onClick={() => run('rewrite')}>{busy === 'rewrite' ? 'Rewriting…' : 'Rewrite'}</Btn><Btn disabled={locked || !!busy} onClick={() => run('voice')}>New voice</Btn><Btn disabled={locked || !!busy || dirty || !s._id} title={dirty || !s._id ? 'Save your changes first' : 'Claude draws it from “What the picture shows”'} onClick={redraw}>{busy === 'picture' ? 'Drawing…' : s.art ? 'New picture' : 'Draw picture'}</Btn>
+            <Btn disabled={locked || !!busy} onClick={() => run('rewrite')}>{busy === 'rewrite' ? 'Rewriting…' : 'Rewrite'}</Btn><Btn disabled={locked || !!busy} onClick={() => run('voice')}>New voice</Btn><Btn disabled={locked || !!busy || dirty || !s._id} title={dirty || !s._id ? 'Save your changes first' : 'The AI draws it from “What the picture shows”'} onClick={redraw}>{busy === 'picture' ? 'Drawing…' : s.art ? 'New picture' : 'Draw picture'}</Btn>
             {d.scenes.length > 1 && <Btn kind="danger" disabled={locked || !!busy} onClick={remove}>Remove scene</Btn>}
           </div>
-          {busy === 'picture' ? <p className="muted sm" role="status">Claude is drawing this scene. It takes about a minute.</p> : !s.art && <p className="muted sm">No picture yet. Producing the video draws the missing ones, or upload your own.</p>}
+          {busy === 'picture' ? <p className="muted sm" role="status">The AI is drawing this scene. It takes about a minute.</p> : !s.art && <p className="muted sm">No picture yet. Producing the video draws the missing ones, or upload your own.</p>}
         </section>
       </div>
       {player && <Player volume={d.mix.voice / 100} title={d.title} scenes={d.scenes} format={d.format} captions={d.setup.captions !== 'Off'} {...player} onClose={() => setPlayer(null)} />}

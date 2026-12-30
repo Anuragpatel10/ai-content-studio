@@ -9,7 +9,7 @@ const TABS = { start: 'Start here', videos: 'Videos', studio: 'AI studio', plan:
 const TOPICS = [
   { tab: 'videos', title: 'What each status means', rows: [
     ['Draft', 'The script is there, or the video is still empty. Read it, then produce the video.', '/videos?status=draft', 'See drafts'],
-    ['Writing', 'Claude is writing the script. You can leave the page.'],
+    ['Writing', 'The AI is writing the script. You can leave the page.'],
     ['Working', 'The studio is making the video. Keep the computer on.'],
     ['Needs review', 'The video is finished, or you changed it after it was made.', '/videos?status=review', 'See videos to review'],
     ['Ready', 'You approved it on the Overnight page. Upload it to YouTube.', '/videos?status=ready', 'See ready videos'],
@@ -31,7 +31,7 @@ const TOPICS = [
     ['Another language', 'You get a copy to translate yourself. The voices speak Hindi and English.'],
     ['Music', 'These videos have voice only. Add music in a video editor or YouTube Studio.'],
     ['AI voice note', 'The description says the voice is made by AI. The voice licence asks for this, so keep the line.'],
-    ['Characters', 'Save a name, a look and a voice. Claude uses them when a script includes that character.', '/characters', 'Open Characters'],
+    ['Characters', 'Save a name, a look and a voice. The AI uses them when a script includes that character.', '/characters', 'Open Characters'],
     ['Words said wrongly', 'Add the word under Shared pronunciation and write how it sounds in Hindi letters.', '/network', 'Open Network'],
   ] },
   { tab: 'studio', title: 'Kinds of film', sub: 'Describe the film in one sentence. You can choose the kind, or let the studio choose.', rows: [
@@ -49,7 +49,7 @@ const TOPICS = [
   ] },
   { tab: 'studio', title: 'Cost and limits', sub: 'A film pauses and tells you why when it reaches a limit.', rows: [
     ['Money and credits', 'Both start at 0, so no paid service can run until you raise them.'],
-    ['Claude calls', 'Starts at 60. Calls count towards your own Claude usage.'],
+    ['AI calls', 'Starts at 60. Calls count towards your own Claude or ChatGPT usage.'],
     ['Working time', 'Starts at 240 minutes.'],
     ['Repairs', 'Starts at 2. This is how often a failed check may redo work.'],
   ] },
@@ -60,21 +60,22 @@ const TOPICS = [
     ['Remove', 'Takes the film out of the studio. Its files stay in the projects folder.'],
   ] },
   { tab: 'plan', title: 'Plan', rows: [
-    ['Ideas', 'Topics from Claude, festival dates, YouTube searches and your own notes.', '/ideas', 'Open Ideas'],
-    ['Daily ideas', 'Off until you turn them on, because they use Claude every day.', '/ideas', 'Open Ideas'],
+    ['Ideas', 'Topics from AI, festival dates, YouTube searches and your own notes.', '/ideas', 'Open Ideas'],
+    ['Daily ideas', 'Off until you turn them on, because they use your AI limits every day.', '/ideas', 'Open Ideas'],
     ['Launch plan', 'A week for one channel, filled with videos you already have. It does not make or publish them.', '/launch-plan', 'Open Launch plan'],
     ['Overnight', 'Add videos in the evening, and approve or reject them in the morning. Keep the computer on.', '/overnight', 'Open Overnight'],
     ['Series', 'Put related videos in order and get a suggestion for the next episode.', '/series', 'Open Series'],
   ] },
   { tab: 'plan', title: 'Grow', rows: [
     ['Link a channel', 'Use its handle, such as @yourchannel. The studio reads only what YouTube shows to everyone.', '/channels', 'Open Channels'],
-    ['Channel brief', 'Claude reads it for every script and idea, so say who watches and what tone you want.', '/channels', 'Open Channels'],
+    ['Channel brief', 'The AI reads it for every script and idea, so say who watches and what tone you want.', '/channels', 'Open Channels'],
     ['Public views', 'Your latest 15 videos, checked every six hours while the studio runs. Views per day appear from the second day.', '/analytics', 'Open Analytics'],
     ['What works', 'Your videos that got more views than usual. Needs at least five public videos.', '/ideas/what-works', 'Open What works'],
     ['Watch time and subscribers', 'Not available here. See them in YouTube Studio.'],
   ] },
   { tab: 'help', title: 'Something stopped', rows: [
-    ['Claude is not signed in', 'Run “claude” in a terminal, type /login, then try again.', '/system/engines', 'Check engines'],
+    ['The AI is not signed in', 'For Claude, run “claude” in a terminal and type /login. For Codex, run “codex login”.', '/system/ai', 'Open AI settings'],
+    ['A usage limit is reached', 'Wait, or switch between Claude and Codex. You can also let the studio switch by itself.', '/system/ai', 'Open AI settings'],
     ['The voices did not download', 'Check the internet connection, then choose Try again.', '/system/engines', 'Check engines'],
     ['Renders are paused', 'The graphics card is too hot, the disk is nearly full, or the computer is on battery. Work goes on by itself afterwards.', '/system/protection', 'Open Protection'],
     ['A night video did not start', 'Check that the night queue is on and that the hours are right.', '/overnight', 'Open Overnight'],
@@ -87,7 +88,7 @@ const TOPICS = [
   { tab: 'help', title: 'Your files and privacy', rows: [
     ['Backups', 'Made every night while the studio runs. They hold text and settings, not pictures, recordings or videos.', '/system/storage', 'Open Backups'],
     ['Disk space', 'Clean-up removes only files that nothing uses.', '/system/storage', 'Open Storage'],
-    ['What Claude receives', 'Your topics, notes, briefs, scripts and character descriptions. For ideas, also your video titles and public view counts.'],
+    ['What the AI receives', 'Your topics, notes, briefs, scripts and character descriptions. For ideas, also your video titles and public view counts.'],
     ['What stays here', 'Voices for your videos and the video files are made on this computer.'],
     ['Publishing', 'The studio never publishes. You upload every video yourself.'],
   ] },
@@ -117,9 +118,9 @@ function First({ s }) {
   const c = s.counts;
   const made = (c.review ?? 0) + (c.ready ?? 0) + (c.published ?? 0) > 0;
   const steps = [
-    [s.channels.all > 0, 'Add a channel', 'Say who it is for and write a short brief. Claude reads the brief for every script.', '/channels', 'Open Channels'],
+    [s.channels.all > 0, 'Add a channel', 'Say who it is for and write a short brief. The AI reads the brief for every script.', '/channels', 'Open Channels'],
     [c.all > 0, 'Choose a topic', 'One sentence is enough. You can also paste your own script.', '/videos/new', 'New video'],
-    [made, 'Read the script', 'Correct the lines and check the facts. Claude can be wrong.', '/videos?status=draft', 'See drafts'],
+    [made, 'Read the script', 'Correct the lines and check the facts. AI can be wrong.', '/videos?status=draft', 'See drafts'],
     [made, 'Produce the video', 'The studio records the voices, draws the pictures and makes the file. Each picture takes a minute or two.', '/videos?status=draft', 'See drafts'],
     [c.published > 0, 'Watch it and upload it', 'Download the video and upload it in YouTube Studio. Then paste its link into the studio.', '/videos?status=review,ready', 'See finished videos'],
   ];

@@ -61,5 +61,5 @@ function Form({ channels }) {
 
 export default function NewVideo() {
   const q = useGet('/channels');
-  return <Page crumb="New video" eyebrow="Make / New video" title="Make a new video" sub="Pick a channel and tell the studio what your video is about."><Load q={q}>{(c) => (c.length ? <Form channels={c} /> : <NeedChannel sub="Every video belongs to a channel. Its brief tells Claude how to write, and its audience is used for every upload." />)}</Load></Page>;
+  return <Page crumb="New video" eyebrow="Make / New video" title="Make a new video" sub="Pick a channel and tell the studio what your video is about."><Load q={q}>{(c) => (c.length ? <Form channels={c} /> : <NeedChannel sub="Every video belongs to a channel. Its brief tells the AI how to write, and its audience is used for every upload." />)}</Load></Page>;
 }

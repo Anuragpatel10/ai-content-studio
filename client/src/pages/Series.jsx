@@ -33,9 +33,9 @@ function AddEpisode({ s, onPick, onClose }) {
 }
 
 function Suggest({ s, onClose }) {
-  // Claude answers in several seconds, so ask once and keep the answer until the user wants another.
+  // The AI answers in several seconds, so ask once and keep the answer until the user wants another.
   const q = useGet(`/series/${s._id}/suggest`, { staleTime: Infinity, retry: false });
-  return <Modal title="Next episode" onClose={onClose}>{q.isPending && <p className="muted" role="status">Claude is reading the earlier episodes…</p>}{!q.isPending && <Load q={q}>{(x) => <><Text title={x.title} sub={x.why} /><div className="row"><Btn kind="primary" to={`/videos/new?channel=${s.channel._id}&title=${encodeURIComponent(x.title)}&why=${encodeURIComponent(x.why)}`}>Make video</Btn><Btn disabled={q.isFetching} onClick={() => q.refetch()}>{q.isFetching ? 'Thinking…' : 'Another idea'}</Btn></div></>}</Load>}</Modal>;
+  return <Modal title="Next episode" onClose={onClose}>{q.isPending && <p className="muted" role="status">The AI is reading the earlier episodes…</p>}{!q.isPending && <Load q={q}>{(x) => <><Text title={x.title} sub={x.why} /><div className="row"><Btn kind="primary" to={`/videos/new?channel=${s.channel._id}&title=${encodeURIComponent(x.title)}&why=${encodeURIComponent(x.why)}`}>Make video</Btn><Btn disabled={q.isFetching} onClick={() => q.refetch()}>{q.isFetching ? 'Thinking…' : 'Another idea'}</Btn></div></>}</Load>}</Modal>;
 }
 
 function SeriesCard({ s }) {

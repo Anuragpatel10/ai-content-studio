@@ -34,7 +34,7 @@ function Pipeline({ d, p }) {
   );
 }
 
-const LIMITS = [['usd', 'Money', (n) => `$${n.toFixed(2)}`], ['credits', 'Provider credits'], ['calls', 'Claude calls'], ['minutes', 'Working minutes']];
+const LIMITS = [['usd', 'Money', (n) => `$${n.toFixed(2)}`], ['credits', 'Provider credits'], ['calls', 'AI calls'], ['minutes', 'Working minutes']];
 /** What this film used, next to what it may use. An older server sends neither. */
 function Usage({ p }) {
   const used = { ...p.usage }; const limits = { ...p.limits };

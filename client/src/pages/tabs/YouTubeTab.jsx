@@ -99,7 +99,7 @@ export default function YouTubeTab({ v, d, edit, act, busy, dirty }) {
         <section className="card stack tight">
           <h2>Details</h2>
           <Field label="Title" hint={`${d.title.length} of 100 characters`}><Input value={d.title} onChange={set('title')} maxLength={100} required /></Field>
-          {d.altTitles.length > 0 && <div className="stack tight"><p className="muted sm">Other titles Claude suggested</p>{d.altTitles.map((t) => <div className="row" key={t.title}><Text title={t.title} /><Btn onClick={() => useTitle(t)}>Use</Btn></div>)}</div>}
+          {d.altTitles.length > 0 && <div className="stack tight"><p className="muted sm">Other titles the AI suggested</p>{d.altTitles.map((t) => <div className="row" key={t.title}><Text title={t.title} /><Btn onClick={() => useTitle(t)}>Use</Btn></div>)}</div>}
           <Field label="Description"><Area value={d.description} onChange={set('description')} maxLength={5000} /></Field>
           <Field label="Tags" hint="Separate tags with a comma."><Tags value={d.tags} onChange={set('tags')} /></Field>
           <Field label="Category"><Select value={d.category} onChange={set('category')} options={CATEGORIES} /></Field>

@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { Check, Cpu } from 'lucide-react';
 import { useAct, useGet, when } from '../api.js';
+import AiSettings from './AiSettings.jsx';
 import { Art, Badge, Banner, Bar, Btn, Confirm, Field, Input, Load, Page, Select, Tabs, Text, useForm } from '../ui.jsx';
 
-const TABS = { overview: 'Overview', engines: 'Engines', protection: 'Protection', storage: 'Storage & backups' };
+const TABS = { overview: 'Overview', engines: 'Engines', ai: 'AI', protection: 'Protection', storage: 'Storage & backups' };
 const gb = (n) => (n >= 100 ? Math.round(n) : n.toFixed(1));
 const size = (b) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} KB`);
 
@@ -31,9 +32,11 @@ function Overview({ s }) {
   );
 }
 
-const WRITER = { ready: null, signin: 'Run "claude" in a terminal and type /login', missing: 'Install Claude Code, or set CLAUDE_BIN in server/.env', unknown: 'The sign-in could not be checked' };
+/** What is wrong with an AI, or undefined. */
+const aiNote = (w) => ({ signin: w.login, missing: `Install ${w.name}, or set ${w.env} in server/.env`, unknown: 'The sign-in could not be checked' }[w.state]);
+const AI_STATE = { signin: 'Sign in needed', missing: 'Not installed', unknown: 'Not checked' };
 /** What stops videos from being made, in plain words, or null. */
-const trouble = (s) => (s.writer.state !== 'ready' && WRITER[s.writer.state] ? `Claude Code: ${WRITER[s.writer.state]}.` : s.renderer?.state === 'missing' ? 'The video encoder (ffmpeg) is missing. Run "npm install" in the project folder.' : s.voice.state === 'error' ? s.voice.error : null);
+const trouble = (s) => (aiNote(s.writer) ? `${s.writer.name}: ${aiNote(s.writer)}.` : aiNote(s.artist) ? `${s.artist.name}: ${aiNote(s.artist)}.` : s.renderer?.state === 'missing' ? 'The video encoder (ffmpeg) is missing. Run "npm install" in the project folder.' : s.voice.state === 'error' ? s.voice.error : null);
 
 function Engines({ s }) {
   const j = s.job;
@@ -41,7 +44,7 @@ function Engines({ s }) {
   const vo = s.voice;
   const r = s.renderer ?? {};
   const [act, busy] = useAct();
-  const claude = { signin: 'Sign in needed', missing: 'Not installed', unknown: 'Not checked' }[w.state];
+  const a = s.artist;
   const progress = j?.scene ? ` · ${j.scene} of ${j.scenes}` : '';
   const row = (name, sub, phase, state, label, extra) => {
     const on = !!phase && j?.phase === phase;
@@ -49,10 +52,10 @@ function Engines({ s }) {
   };
   return (
     <section className="card"><h2 style={{ marginBottom: 10 }}>Production engines</h2>
-      <p className="note" style={{ marginBottom: 12 }}>Claude Code writes scripts and draws pictures with your own Claude sign-in, so both count towards your Claude usage limits. Voices, captions and the video file are made on this computer.</p>
+      <p className="note" style={{ marginBottom: 12 }}>Scripts and pictures are made with your own AI sign-in, so they count towards your usage limits there. Voices, captions and the video file are made on this computer.</p>
       <div className="list">
-        {row('Script writer', WRITER[w.state] ?? `${w.name} · ${w.model}`, '', w.state === 'ready' ? 'ready' : 'review', claude)}
-        {row('Pictures', WRITER[w.state] ?? `Drawn by ${w.name}, or upload your own`, 'Visuals', w.state === 'ready' ? 'ready' : 'review', claude)}
+        {row('Script writer', aiNote(w) ?? `${w.name} · ${w.model}`, '', w.state === 'ready' ? 'ready' : 'review', AI_STATE[w.state], <Btn kind="link" to="/system/ai">Change</Btn>)}
+        {row('Pictures', aiNote(a) ?? `Drawn by ${a.name}, or upload your own`, 'Visuals', a.state === 'ready' ? 'ready' : 'review', AI_STATE[a.state], <Btn kind="link" to="/system/ai">Change</Btn>)}
         {row('Voice', { ready: 'Asha, Mohan, Neel · Hindi and English · Supertonic 3', missing: `Downloads once, on first use · ${vo.mb} MB`, downloading: `Downloading · ${vo.pct}%`, error: vo.error }[vo.state] ?? 'Silent recordings for tests', 'Voice',
           { ready: 'ready', downloading: 'working', error: 'failed' }[vo.state] ?? 'review', { missing: 'Not downloaded', error: 'Failed', downloading: 'Downloading', demo: 'Silent' }[vo.state],
           ['missing', 'error'].includes(vo.state) && <Btn disabled={busy} onClick={() => act('/system/voices', {})}>{vo.state === 'error' ? 'Try again' : 'Download now'}</Btn>)}
@@ -108,7 +111,7 @@ export default function System() {
   const { tab = 'overview' } = useParams();
   const q = useGet('/system', { refetchInterval: 5000 });
   if (!TABS[tab]) return <Navigate to="/system" replace />;
-  const View = { overview: Overview, engines: Engines, protection: Protection, storage: Storage }[tab];
+  const View = { overview: Overview, engines: Engines, ai: AiSettings, protection: Protection, storage: Storage }[tab];
   return (
     <Page crumb={`System / ${TABS[tab]}`} eyebrow="Studio / Local machine" title="System" sub="See what your computer is doing and keep the studio healthy.">
       <Tabs items={Object.entries(TABS).map(([k, l]) => [k === 'overview' ? '/system' : `/system/${k}`, l, k === tab])} />

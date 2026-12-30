@@ -62,7 +62,7 @@ export function Characters() {
   return (
     <Page crumb="Characters" eyebrow="Make / Cast and voices" title="Characters" sub="Build a cast and keep every voice consistent." action={<Btn to="/characters/new">New character</Btn>}>
       <div className="stack">
-        <Load q={q}>{(list) => (!list.length ? <Empty title="No characters yet" sub="Describe people or animals who return in your stories. Claude uses the look and the voice whenever a script includes them."><Btn kind="primary" to="/characters/new">New character</Btn></Empty> : <div className="grid">{list.map((c) => (
+        <Load q={q}>{(list) => (!list.length ? <Empty title="No characters yet" sub="Describe people or animals who return in your stories. The AI uses the look and the voice whenever a script includes them."><Btn kind="primary" to="/characters/new">New character</Btn></Empty> : <div className="grid">{list.map((c) => (
           <section className="card stack" style={{ gap: 11 }} key={c._id}>
             <Art art={c.art} label={c.name} ratio="337/214" alt={c.name} />
             <div className="row"><Text title={c.name} sub={c.tagline} /><Btn kind="link" to={`/characters/${c._id}`}>Edit</Btn></div>

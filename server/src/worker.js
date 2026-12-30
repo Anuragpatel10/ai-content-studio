@@ -1,6 +1,7 @@
 import { Character, Job, Settings, Video, settings } from './models.js';
 import { AI_NOTE, VoiceError, isDemo as silentVoices, plan, record } from './voice.js';
-import { WriterError, targetSec, writeScript } from './writer.js';
+import { WriterError } from './ai.js';
+import { targetSec, writeScript } from './writer.js';
 import { drawScene } from './pictures.js';
 import { RenderError, removeRender, render } from './render.js';
 import { runIdeas } from './ideas.js';
@@ -58,7 +59,7 @@ async function write(job, signal) {
     await Video.updateOne({ _id: now._id, status: 'writing' }, {
       $set: { ...details, scenes: script.scenes, altTitles: script.altTitles, design: script.design, status: 'draft', stage: 2, durationSec: script.scenes.reduce((a, s) => a + s.durationSec, 0), touchedAt: new Date() },
       $unset: { error: 1 },
-      $push: log('Script written', `${script.scenes.length} scenes drafted by Claude.`),
+      $push: log('Script written', `${script.scenes.length} scenes drafted by ${script.by ?? 'AI'}.`),
     });
     await claim('done');
   } catch (e) {
@@ -158,7 +159,7 @@ async function make(job, signal) {
       signal.throwIfAborted();
       const failed = lanes.find((l) => l.status === 'rejected')?.reason;
       if (failed) throw failed;
-      await Video.updateOne({ _id: video._id }, { $push: log('Pictures drawn', `${count(todo.length, 'scene')} drawn by Claude.`) });
+      await Video.updateOne({ _id: video._id }, { $push: log('Pictures drawn', `${count(todo.length, 'scene')} drawn by AI.`) });
     }
     video = await Video.findById(video._id);
     const first = video.scenes[0].art;

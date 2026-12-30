@@ -22,7 +22,7 @@ const FUR: Record<string, [string, string, string]> = { rabbit: ['#d9b48f', '#ff
 const TALL: Record<string, number> = { rabbit: 1, bear: 1.5, cat: 0.95, fox: 1.05, dog: 1, mouse: 0.75, lion: 1.4, elephant: 1.7, monkey: 1.1, bird: 0.6, child: 1.15, adult: 1.7 };
 
 export const characterDesigner: Agent = {
-  id: 'character-designer', name: 'Character Designer', tools: ['Claude', 'Design schema'],
+  id: 'character-designer', name: 'Character Designer', tools: ['Claude or Codex', 'Design schema'],
   responsibilities: ['Design the characters', 'Describe them for the image and 3D steps', 'Keep each identity the same in every scene', 'Set clothes, materials and proportions'],
   retry: { attempts: 3, backoffMs: 5000 }, lane: () => 'llm',
   actions: {
@@ -59,7 +59,7 @@ async function buildIn3D(ctx: Context, name: string, request: Record<string, unk
   return { ref: refOf(a), height: report.size[1] };
 }
 export const environmentDesigner: Agent = {
-  id: 'environment-designer', name: 'Environment Designer', tools: ['Claude', 'Blender', 'Set kit'],
+  id: 'environment-designer', name: 'Environment Designer', tools: ['Claude or Codex', 'Blender', 'Set kit'],
   responsibilities: ['Design the places', 'Set atmosphere and light', 'Build sets from terrain, plants, water and props', 'Build the props'],
   retry: { attempts: 3, backoffMs: 5000 }, lane: (a) => (a === 'design-environment' ? 'llm' : 'blender'),
   actions: {
@@ -109,7 +109,7 @@ export async function draw(ctx: Context, r: { id: string; folder: string; prompt
   return { provider: p.id, images };
 }
 export const imageGeneration: Agent = {
-  id: 'image-generation', name: 'Image Generation', tools: ['ComfyUI', 'Claude drawing', 'Colour card'],
+  id: 'image-generation', name: 'Image Generation', tools: ['ComfyUI', 'AI drawing', 'Colour card'],
   responsibilities: ['Run ComfyUI workflows', 'Draw every view of a character', 'Use approved pictures as references', 'Make variations', 'Keep the settings of every picture'],
   retry: { attempts: 3, backoffMs: 8000 }, lane: async () => { const p = await imageProvider(); return p.usesGpu() ? 'gpu' : p.id === 'claude' ? 'llm' : 'cpu'; },
   actions: {

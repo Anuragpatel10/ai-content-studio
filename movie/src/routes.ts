@@ -50,7 +50,7 @@ async function providers(o: Orchestrator) {
   const row = async (kind: string, name: string, s: Promise<{ ready: boolean; note: string }>) => ({ kind, name, ...(await s.catch((e) => ({ ready: false, note: String(e.message) }))) });
   const bin = blenderBin();
   const value = await Promise.all([
-    row('llm', 'Claude Code', llmReady()), ...Object.values(IMAGE_PROVIDERS).map((p) => row('image', p.name, p.status())), ...Object.values(MODEL_PROVIDERS).map((p) => row('model3d', p.name, p.status())),
+    row('llm', 'Writing AI', llmReady()), ...Object.values(IMAGE_PROVIDERS).map((p) => row('image', p.name, p.status())), ...Object.values(MODEL_PROVIDERS).map((p) => row('model3d', p.name, p.status())),
     row('voice', voiceProvider().name, voiceProvider().status()), row('blender', 'Blender', Promise.resolve(bin ? { ready: true, note: bin } : { ready: false, note: 'Not found. Set BLENDER_BIN' })),
     row('ffmpeg', 'ffmpeg', Promise.resolve({ ready: !!FFMPEG, note: 'H.264 and AAC' })), row('queue', o.queue.name, Promise.resolve({ ready: o.queue.healthy(), note: config.rabbitUrl ? 'RABBITMQ_URL' : 'Set RABBITMQ_URL to use RabbitMQ' })),
   ]);

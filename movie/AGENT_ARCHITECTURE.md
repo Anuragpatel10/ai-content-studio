@@ -75,7 +75,7 @@ Every decision is kept in `movie_approvals`. An approval that was lost in a cras
 ## Autonomy, limits and repair
 
 - **Levels:** `autonomous` asks nothing, `supervised` stops for the script and the final film, `manual` stops at every checkpoint.
-- **Limits** per film: USD, credits, Claude calls, minutes of work, repairs. At a limit the film pauses and says which one.
+- **Limits** per film: USD, credits, AI calls, minutes of work, repairs. At a limit the film pauses and says which one.
 - **Repair:** a review can return `problems` that name the task behind them. That task runs again with a note, then everything built on it, then the review. Work a person approved is never replaced this way.
 - **Events:** log entries carry an `event` such as `task.failed` or `production.completed`.
 - **Memory:** decisions and successful repairs of a film go into its later prompts. Between films, only run times and failures of tools are shared.

@@ -18,7 +18,7 @@ export default function LimitFields({ value, onChange, n = 5 }) {
       <div className="grid two-up limits" style={{ '--n': n }}>
         <Num label="Money, USD" hint="0 = spend nothing" min={0} step="0.01" required value={value.usd} set={set('usd')} />
         <Num label="Provider credits" hint="0 = use none" min={0} step="1" required value={value.credits} set={set('credits')} />
-        <Num label="Claude calls" hint="Empty = no limit" min={1} step="1" value={value.calls} set={set('calls')} />
+        <Num label="AI calls" hint="Empty = no limit" min={1} step="1" value={value.calls} set={set('calls')} />
         <Num label="Working minutes" hint="Empty = no limit" min={1} step="1" value={value.minutes} set={set('minutes')} />
         <Num label="Repairs" hint="0 to 10 tries" min={0} max={10} step="1" required value={value.repairs} set={set('repairs')} />
       </div>

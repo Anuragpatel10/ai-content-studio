@@ -14,7 +14,7 @@ function Start({ s }) {
   const steps = [
     [has, 'Add your first channel', 'Give it a name, an audience and a short brief for the writer.', '/channels', 'Add a channel'],
     ...(s.engines && !s.engines.ok ? [[false, 'Get the studio ready', s.engines.note || 'One of the engines needs attention.', '/system/engines', 'Open engines']] : []),
-    [false, 'Make your first video', 'Type a topic. Claude writes the script, and you check it before anything is made.', '/videos/new', 'New video'],
+    [false, 'Make your first video', 'Type a topic. The AI writes the script, and you check it before anything is made.', '/videos/new', 'New video'],
   ];
   const next = steps.findIndex(([done]) => !done);
   return (
@@ -23,7 +23,7 @@ function Start({ s }) {
       <ol className="steps-first">{steps.map(([done, t, sub, to, go], i) => (
         <li key={t} className={`card row wrap ${done ? 'done' : ''}`}><span className="n mono">{done ? <Check size={15} aria-label="Done" /> : i + 1}</span><Text title={t} sub={sub} />{!done && <Btn kind={i === next ? 'primary' : ''} to={to}>{go}</Btn>}</li>
       ))}</ol>
-      {has && <><h2 className="sect">No topic yet?</h2><section className="card row wrap"><span className="icon-box" style={{ color: 'var(--amber)' }}><Lightbulb size={16} /></span><Text title="Ask Claude for ideas" sub="It reads your channel brief and suggests topics that fit." /><Btn to="/ideas">Open Ideas</Btn></section></>}
+      {has && <><h2 className="sect">No topic yet?</h2><section className="card row wrap"><span className="icon-box" style={{ color: 'var(--amber)' }}><Lightbulb size={16} /></span><Text title="Ask AI for ideas" sub="It reads your channel brief and suggests topics that fit." /><Btn to="/ideas">Open Ideas</Btn></section></>}
     </>
   );
 }

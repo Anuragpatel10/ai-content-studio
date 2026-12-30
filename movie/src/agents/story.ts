@@ -7,6 +7,7 @@ import type { LibraryDoc } from '../db.ts';
 import { checkSlide } from '../layout.ts';
 import { libraryOf } from '../library.ts';
 import { engineOf, MotionScript } from '../media.ts';
+import { madeBy } from '../../../server/src/ai.js';
 import { NoLlm, think } from '../providers/llm.ts';
 import { action, MIN, Ref } from './base.ts';
 import type { Agent, Context, TaskSpec } from './base.ts';
@@ -14,16 +15,17 @@ import { motionTasks } from './universal.ts';
 
 const Nothing = z.object({}).passthrough();
 const flat = (p: { mode: import('../media.ts').Mode | null }) => engineOf(p.mode ?? 'animation-3d') === 'motion';
-const RULES = 'Written by built-in rules, because Claude was not available';
-/** Use Claude, or the agent's own rules when it cannot be used. A failure of Claude itself is an error, never hidden. */
-export async function thinkOr<T>(ctx: Context, ai: () => Promise<T>, rules: () => T): Promise<{ value: T; ai: boolean }> {
-  try { const value = await ai(); await ctx.cost({ calls: 1 }); return { value, ai: true }; } catch (e) {
+interface Maker { id: string; name: string }
+const RULES = 'Written by built-in rules, because no AI was available';
+/** Use the chosen AI, or the agent's own rules when it cannot be used. A failure of the AI itself is an error, never hidden. */
+export async function thinkOr<T>(ctx: Context, ai: () => Promise<T>, rules: () => T): Promise<{ value: T; ai: Maker | null }> {
+  try { const value = await ai(); await ctx.cost({ calls: 1 }); return { value, ai: (madeBy(value as object) as Maker | null) ?? { id: 'ai', name: 'AI' } }; } catch (e) {
     if (!(e instanceof NoLlm)) throw e;
     ctx.log(`${e.message}. Using built-in rules instead.`, 'warn');
-    return { value: rules(), ai: false };
+    return { value: rules(), ai: null };
   }
 }
-export const origin = (ai: boolean) => (ai ? { provider: 'claude', label: 'Written by Claude' } : { provider: 'rules', procedural: true, label: RULES });
+export const origin = (ai: Maker | null) => (ai ? { provider: ai.id, label: `Written by ${ai.name}` } : { provider: 'rules', procedural: true, label: RULES });
 
 // --- Director ---------------------------------------------------------------------------------------------------
 const Plan = z.object({ scenes: z.number().int().min(1).max(40), words: z.number().int(), language: z.string(), notes: z.string() });
@@ -160,7 +162,7 @@ export function ruleScript(title: string, prompt: string, language: string, sec:
   };
 }
 export const scriptWriter: Agent = {
-  id: 'script-writer', name: 'Script Writer', tools: ['Claude', 'Script checker'],
+  id: 'script-writer', name: 'Script Writer', tools: ['Claude or Codex', 'Script checker'],
   responsibilities: ['Write and improve scripts', 'Develop the story structure', 'Write dialogue and narration', 'Estimate scene lengths', 'Divide the story into scenes'],
   retry: { attempts: 3, backoffMs: 5000 }, lane: () => 'llm',
   actions: {
@@ -273,7 +275,7 @@ export function ruleBoards(s: Script): z.infer<typeof Boards> {
   };
 }
 export const storyboard: Agent = {
-  id: 'storyboard', name: 'Storyboard Artist', tools: ['Claude', 'Shot checker', 'Path planner'],
+  id: 'storyboard', name: 'Storyboard Artist', tools: ['Claude or Codex', 'Shot checker', 'Path planner'],
   responsibilities: ['Turn the script into shots', 'Set shot sizes and composition', 'Place the characters', 'Set shot lengths', 'Choose transitions'],
   retry: { attempts: 3, backoffMs: 5000 }, lane: () => 'llm',
   actions: {

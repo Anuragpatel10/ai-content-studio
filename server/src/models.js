@@ -169,6 +169,8 @@ export const ViewCount = model('ViewCount', new Schema({
   views: { type: Number, required: true },
 }).index({ channel: 1, day: 1, ytId: 1 }, { unique: true }));
 
+/** Never starts with a dash: it is passed to a command. */
+const MODEL_NAME = [/^$|^\w[\w.:/[\]-]{0,79}$/, 'That is not a model name'];
 export const Settings = model('Settings', new Schema({
   key: { type: String, default: 'studio', unique: true },
   ideaRun: { on: { type: Boolean, default: false }, time: { type: String, default: '07:30' }, last: String },
@@ -177,6 +179,13 @@ export const Settings = model('Settings', new Schema({
     from: { type: String, default: '22:30' },
     to: { type: String, default: '06:00' },
     phone: { type: String, default: '' },
+  },
+  /** Which AI writes and draws. An empty model is the AI's default; `fallback` tries the other AI when the chosen one cannot work. */
+  ai: {
+    writing: { engine: { type: String, enum: ['claude', 'codex'], default: 'claude' }, model: { type: String, default: '', match: MODEL_NAME } },
+    pictures: { engine: { type: String, enum: ['same', 'claude', 'codex'], default: 'same' }, model: { type: String, default: '', match: MODEL_NAME } },
+    effort: { type: String, enum: ['auto', 'low', 'medium', 'high'], default: 'auto' },
+    fallback: { type: Boolean, default: false },
   },
   brand: {
     name: { type: String, default: 'Content Studio', maxlength: 60 },
@@ -194,4 +203,6 @@ export const Settings = model('Settings', new Schema({
   appearance: { theme: { type: String, default: 'dark' }, accent: { type: String, default: 'blue' } },
 }, opts));
 
-export const settings = async () => (await Settings.findOne({ key: 'studio' })) ?? Settings.create({ key: 'studio' });
+const stored = () => Settings.findOne({ key: 'studio' });
+/** The first call makes the record. When two calls do so at once, the later one uses the earlier one's. */
+export const settings = async () => (await stored()) ?? Settings.create({ key: 'studio' }).catch((e) => { if (e.code === 11000) return stored(); throw e; });

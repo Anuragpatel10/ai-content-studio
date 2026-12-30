@@ -38,7 +38,7 @@ export function limitReached(p: Pick<ProjectDoc, 'cost' | 'elapsedMs' | 'limits'
   const l = p.limits; const u = usageOf(p); if (!l) return null;
   if (l.usd != null && u.usd > l.usd) return `The film has cost $${u.usd.toFixed(2)}; the limit is $${l.usd.toFixed(2)}`;
   if (l.credits != null && u.credits > l.credits) return `The film has used ${u.credits} credits; the limit is ${l.credits}`;
-  if (l.calls != null && u.calls >= l.calls) return `The film has used ${u.calls} Claude calls; the limit is ${l.calls}`;
+  if (l.calls != null && u.calls >= l.calls) return `The film has used ${u.calls} AI calls; the limit is ${l.calls}`;
   if (l.minutes != null && u.minutes >= l.minutes) return `The film has used ${Math.round(u.minutes)} minutes of work; the limit is ${l.minutes}`;
   return null;
 }

@@ -10,7 +10,7 @@ Developed on Ubuntu in WSL 2 with Node 26. **Native Windows has not been tested.
 | ffmpeg | none to install | Comes with the `ffmpeg-static` package |
 | MongoDB | none to install | The server downloads and runs its own when `MONGODB_URI` is empty |
 | RabbitMQ | optional | Only for more than one worker process |
-| Claude Code | optional | Scripts, designs and drawings. Without it, built-in rules are used |
+| Claude Code or Codex | optional | Scripts, designs and drawings. Without it, built-in rules are used |
 
 ## Ubuntu and WSL
 

@@ -54,13 +54,13 @@ export function motionTasks(s: MotionScript): TaskSpec[] {
 }
 
 export const mediaRouter: Agent = {
-  id: 'media-router', name: 'Media Router', tools: ['Claude', 'Mode rules'], responsibilities: ['Read the request', 'Choose how the film is made', 'Say why'],
+  id: 'media-router', name: 'Media Router', tools: ['Claude or Codex', 'Mode rules'], responsibilities: ['Read the request', 'Choose how the film is made', 'Say why'],
   retry: { attempts: 2, backoffMs: 3000 }, lane: () => 'llm',
   actions: {
     'choose-mode': action({
       input: Nothing, output: z.object({ mode: z.enum(MODES), reason: z.string(), by: z.string() }), timeoutMs: 4 * MIN,
       async run(_, ctx) {
-        const x = await chooseMode(ctx.project.prompt, ctx.signal); if (x.by === 'claude') await ctx.cost({ calls: 1 });
+        const x = await chooseMode(ctx.project.prompt, ctx.signal); if (x.by === 'ai') await ctx.cost({ calls: 1 });
         await Project.updateOne({ _id: ctx.project._id }, { mode: x.mode, modeReason: x.reason });
         ctx.log(`Made as ${x.mode}: ${x.reason}`);
         return x;
@@ -70,7 +70,7 @@ export const mediaRouter: Agent = {
 };
 
 export const motionDesigner: Agent = {
-  id: 'motion-designer', name: 'Motion Designer', tools: ['Slide layout', 'Motion engine', 'Claude'], responsibilities: ['Lay out every scene', 'Animate text, diagrams and charts', 'Reword what does not fit', 'Match the scenes to the voices'],
+  id: 'motion-designer', name: 'Motion Designer', tools: ['Slide layout', 'Motion engine', 'Claude or Codex'], responsibilities: ['Lay out every scene', 'Animate text, diagrams and charts', 'Reword what does not fit', 'Match the scenes to the voices'],
   retry: { attempts: 3, backoffMs: 3000 }, lane: (a) => (a === 'build-slide' ? 'llm' : 'cpu'),
   actions: {
     'build-slide': action({

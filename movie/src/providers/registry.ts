@@ -36,7 +36,7 @@ const codeMade = () => ({ ready: true, note: 'Made by code in this studio, not b
 /** Change `verified` to "run" only after the adapter has made something real on this computer. */
 const IMAGE: Record<string, Pick<Facts, 'capabilities' | 'needs' | 'cost' | 'paid' | 'local' | 'verified'>> = {
   comfyui: { capabilities: ['text to image', 'guide picture', 'variations', 'negative prompt'], needs: 'ComfyUI with a checkpoint', ...free, verified: 'fake-server' },
-  claude: { capabilities: ['vector drawing', 'several matching views'], needs: 'Claude Code, signed in', cost: 'Counts towards your Claude usage limits', paid: false, local: false, verified: 'run' },
+  claude: { capabilities: ['vector drawing', 'several matching views'], needs: 'Claude Code or Codex, signed in', cost: 'Counts towards your Claude or ChatGPT usage limits', paid: false, local: false, verified: 'run' },
   card: { capabilities: ['colour placeholder, not a picture'], needs: '', ...free, verified: 'run' },
 };
 const MODEL: typeof IMAGE = {
@@ -66,10 +66,10 @@ async function ffmpegStatus(): Promise<Status> {
 }
 
 export async function providerList(): Promise<ProviderInfo[]> {
-  const claude = llmReady(); // asked once: two questions at the same time can make one of them time out
-  const named = (category: Category, facts: typeof IMAGE, all: Record<string, { id: string; name: string; status(): Promise<Status> }>) => Object.values(all).map((p) => row({ category, id: p.id, name: p.name, ...(facts[p.id] ?? UNKNOWN) }, () => (p.id === 'claude' ? claude : p.status())));
+  const writing = llmReady('writing'); const drawing = llmReady('pictures'); // asked once: two questions at the same time can make one of them time out
+  const named = (category: Category, facts: typeof IMAGE, all: Record<string, { id: string; name: string; status(): Promise<Status> }>) => Object.values(all).map((p) => row({ category, id: p.id, name: p.name, ...(facts[p.id] ?? UNKNOWN) }, () => (p.id === 'claude' ? drawing : p.status())));
   return Promise.all([
-    row({ category: 'llm', id: 'claude', name: 'Claude Code', capabilities: ['planning', 'writing', 'answers in a fixed format'], needs: 'Claude Code, signed in', cost: 'Counts towards your Claude usage limits', paid: false, local: false, verified: 'run' }, () => claude),
+    row({ category: 'llm', id: 'claude', name: 'Writing AI', capabilities: ['planning', 'writing', 'answers in a fixed format'], needs: 'Claude Code or Codex, signed in', cost: 'Counts towards your Claude or ChatGPT usage limits', paid: false, local: false, verified: 'run' }, () => writing),
     ...named('image', IMAGE, IMAGE_PROVIDERS),
     ...Object.values(VIDEO_PROVIDERS).map((p) => row({
       category: 'video', id: p.id, name: p.name, needs: p.needs, cost: VIDEO_COST[p.id] ?? 'Not known', paid: isPaid(p), local: p.local && !config.comfyRemote, verified: 'fake-server',

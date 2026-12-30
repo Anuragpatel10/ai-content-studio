@@ -1,73 +1,6 @@
-/**
- * Script writer: runs the locally installed Claude Code in headless mode (`claude -p`) with the user's own sign-in.
- * It gets no tools, no project files and no user settings, so text typed into the studio can only produce text.
- */
-import { spawn } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+/** Scripts: the prompts, and what is kept of the answers. Which AI writes them is decided in ai.js. */
+import { WriterError, ask, madeBy } from './ai.js';
 import { VOICES, words } from './engines.js';
-
-export const MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-6';
-/** The claude command: from the settings, the PATH, or where its installer puts it when the PATH does not include that. */
-function findClaude() {
-  if (process.env.CLAUDE_BIN) return process.env.CLAUDE_BIN;
-  const name = process.platform === 'win32' ? 'claude.exe' : 'claude';
-  const dirs = [...(process.env.PATH ?? '').split(path.delimiter), path.join(os.homedir(), '.local', 'bin'), path.join(os.homedir(), '.claude', 'local'), '/usr/local/bin', '/opt/homebrew/bin'];
-  return dirs.filter(Boolean).map((d) => path.join(d, name)).find((f) => fs.existsSync(f)) ?? 'claude';
-}
-
-/** A failure whose message is fit to show in the studio. */
-export class WriterError extends Error {}
-
-function run(args, { input = '', signal, timeoutMs }) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(findClaude(), args, { cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe'], signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])]) });
-    let out = ''; let err = '';
-    child.stdout.setEncoding('utf8').on('data', (d) => { out += d; });
-    child.stderr.setEncoding('utf8').on('data', (d) => { err = (err + d).slice(-2000); });
-    child.stdin.on('error', () => {}); // the process may exit before reading everything
-    child.on('error', (e) => {
-      if (e.code === 'ENOENT') reject(new WriterError('Claude Code is not installed, or the studio cannot find it. Install it or set CLAUDE_BIN in server/.env.'));
-      else if (e.name === 'AbortError') reject(signal?.aborted ? e : new WriterError('Claude took too long to answer. Try again, or pick a shorter length.'));
-      else reject(new WriterError(`Claude Code could not start: ${e.message}`));
-    });
-    child.on('close', (code) => resolve({ code, out, err }));
-    child.stdin.end(input);
-  });
-}
-
-/** Ask Claude for JSON that matches `schema`. */
-export async function ask({ system, prompt, schema, effort, timeoutMs, signal }) {
-  const { code, out, err } = await run([
-    '-p', '--output-format', 'json', '--json-schema', JSON.stringify(schema), '--model', MODEL, '--effort', effort,
-    '--system-prompt', system, '--tools', '', '--safe-mode', '--strict-mcp-config', '--no-session-persistence',
-  ], { input: prompt, signal, timeoutMs });
-  let reply;
-  try { reply = JSON.parse(out); } catch { /* handled below */ }
-  if (!reply) {
-    console.error(`[writer] claude exited with ${code}: ${err.trim() || out.slice(0, 500)}`);
-    throw new WriterError('Claude Code stopped without an answer. Run "claude" in a terminal to check that it works.');
-  }
-  if (reply.is_error) {
-    if (reply.api_error_status === 401 || /log ?in/i.test(reply.result ?? '')) throw new WriterError('Claude Code is not signed in. Run "claude" in a terminal, type /login, then try again.');
-    throw new WriterError(String(reply.result || 'Claude Code reported an error.').slice(0, 300));
-  }
-  if (!reply.structured_output) throw new WriterError('Claude did not return a usable answer. Try again or reword the topic.');
-  return reply.structured_output;
-}
-
-let seen = { at: 0, value: null };
-/** Whether the writer can run. Cached, because the System page polls. */
-export async function writerStatus() {
-  if (Date.now() - seen.at > 60_000) {
-    seen.at = Date.now();
-    let state;
-    try { state = JSON.parse((await run(['auth', 'status'], { timeoutMs: 10_000 })).out).loggedIn ? 'ready' : 'signin'; } catch (e) { state = /not installed/.test(e.message) ? 'missing' : 'unknown'; }
-    seen.value = { name: 'Claude Code', model: MODEL, state };
-  }
-  return seen.value ?? { name: 'Claude Code', model: MODEL, state: 'unknown' };
-}
 
 const WORDS_PER_SEC = 2.1;
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -154,9 +87,9 @@ export async function writeScript(video, { channel, characters = [], signal } = 
     title: cut(s.title, 200), narration: cut(s.narration, 2000), speaker: cut(s.speaker, 60) || 'Narrator', voice: VOICES.includes(s.voice) ? s.voice : VOICES[0],
     art: '', shows: cut(s.shows, 500), cast: cut(s.cast, 150), place: cut(s.place, 100), sound: cut(s.sound, 150), camera: cut(s.camera, 150),
   }));
-  if (!scenes.length) throw new WriterError('Claude did not return a usable script. Try again or reword the topic.');
+  if (!scenes.length) throw new WriterError('The AI did not return a usable script. Try again or reword the topic.');
   return {
-    scenes: timeScenes(scenes, sec), design: cut(out.design, 1500),
+    by: madeBy(out)?.name, scenes: timeScenes(scenes, sec), design: cut(out.design, 1500),
     altTitles: list(out.altTitles, 3, 100).filter((t) => t !== video.title).map((title) => ({ title })),
     description: cut(out.description, 2500), tags: list(out.tags, 10, 60), social: { reels: cut(out.reels, 500), whatsapp: cut(out.whatsapp, 500) },
   };
@@ -178,6 +111,6 @@ Current narration:
 ${narration}`,
   });
   const line = cut(out.narration, 2000);
-  if (!line) throw new WriterError('Claude returned an empty line. Try again.');
+  if (!line) throw new WriterError('The AI returned an empty line. Try again.');
   return line;
 }

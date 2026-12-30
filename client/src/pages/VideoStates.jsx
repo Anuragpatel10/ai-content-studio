@@ -43,7 +43,7 @@ export function Preview() {
   }}</Load>;
 }
 
-const PHASES = [['Voice', 'Record the voices', 'On this computer'], ['Visuals', 'Draw the pictures', 'Claude draws the scenes that have none'], ['Render', 'Put the video together', 'Pictures, voices and captions become one MP4']];
+const PHASES = [['Voice', 'Record the voices', 'On this computer'], ['Visuals', 'Draw the pictures', 'The AI draws the scenes that have none'], ['Render', 'Put the video together', 'Pictures, voices and captions become one MP4']];
 const NOW = { Voice: 'Recording line', Visuals: 'Drawing picture', Render: 'Building scene' };
 
 export function Producing() {
@@ -118,7 +118,7 @@ export function Writing() {
         <div className="stack">
           <Banner tone="work" title="Writing your first draft" sub={`A scene-by-scene script for ${d.channel?.name}. It opens here when it is done.`}><Btn kind="danger" disabled={busy} onClick={() => act(`/videos/${id}/cancel`, {}, 'Writing stopped')}>Cancel</Btn></Banner>
           <section className="card stack tight">
-            <div className="row"><Text title={j.status === 'waiting' ? 'Waiting for another script to finish' : `${d.writer ?? 'Claude'} is writing${j.scenes ? ` ${j.scenes} scenes` : ''}`} sub={j.status === 'waiting' ? 'It starts by itself.' : 'A Short usually takes under a minute. Long videos take a few minutes.'} /><Badge s={j.status === 'waiting' ? 'waiting' : 'working'} /></div>
+            <div className="row"><Text title={j.status === 'waiting' ? 'Waiting for another script to finish' : `${d.writer ?? 'The AI'} is writing${j.scenes ? ` ${j.scenes} scenes` : ''}`} sub={j.status === 'waiting' ? 'It starts by itself.' : 'A Short usually takes under a minute. Long videos take a few minutes.'} /><Badge s={j.status === 'waiting' ? 'waiting' : 'working'} /></div>
             {j.status !== 'waiting' && j.pct != null && <Bar v={j.pct} label="Estimated progress" />}
             <Text title="Topic" sub={d.title} />
             {d.note && <Text title="Your note" sub={d.note} />}

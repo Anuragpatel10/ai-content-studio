@@ -27,7 +27,7 @@ const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const ICONS = ['sun', 'moon', 'cloud', 'rain', 'water', 'leaf', 'tree', 'flower', 'earth', 'fire', 'bolt', 'heart', 'star', 'person', 'book', 'bulb', 'gear', 'clock', 'home', 'phone', 'cart', 'check', 'cross', 'arrow-up', 'question'] as const;
 export const EFFECTS = ['rain', 'snow', 'dust', 'sparkle', 'smoke', 'fire', 'fog', 'lightning'] as const;
 
-// --- What a writer (Claude or rules) produces: content only, never coordinates --------------------------------------
+// --- What a writer (AI or rules) produces: content only, never coordinates --------------------------------------
 export const Slide = z.object({
   /** Fields a template does not use stay empty. */
   template: z.enum(['title', 'points', 'diagram', 'chart', 'compare', 'picture', 'clip', 'quote', 'outro']),

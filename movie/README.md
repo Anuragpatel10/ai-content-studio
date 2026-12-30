@@ -38,7 +38,7 @@ npm run movie -- resume <slug>
 | `--ask` | off | stop at every approval and decide in the dashboard |
 | `--supervised` | off | stop for the script and the finished film only |
 | `--max-usd`, `--max-credits` | 0, 0 | what paid services may cost; at 0 they are not used |
-| `--max-calls`, `--max-minutes` | 60, 240 | Claude calls and minutes of work; at the limit the film pauses |
+| `--max-calls`, `--max-minutes` | 60, 240 | AI calls and minutes of work; at the limit the film pauses |
 | `--repairs` | 2 | how often a failed check may redo the work that caused it |
 
 The CLI and the dashboard both work without asking, unless you choose another level. The CLI joins the studio's database when it is running, so its films show up in the dashboard too.

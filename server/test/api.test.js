@@ -33,6 +33,19 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () =>
 });
 `, { mode: 0o755 });
 
+// The same for codex: it answers through files, and wants a schema in which every key is required.
+process.env.CODEX_BIN = path.join(tmp, 'codex'); process.env.CODEX_HOME = tmp;
+fs.writeFileSync(path.join(tmp, 'models_cache.json'), JSON.stringify({ models: [{ slug: 'gpt-x', display_name: 'GPT-X', visibility: 'list' }, { slug: 'secret', visibility: 'hide' }] }));
+fs.writeFileSync(process.env.CODEX_BIN, `#!${process.execPath}
+const fs = require('fs'); const args = process.argv.slice(2); const of = (k) => args[args.indexOf(k) + 1];
+if (args[0] === 'login') { console.error('Logged in using ChatGPT'); process.exit(); }
+let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () => {
+  fs.writeFileSync(${JSON.stringify(path.join(tmp, 'codex.json'))}, JSON.stringify({ args, input, schema: JSON.parse(fs.readFileSync(of('--output-schema'), 'utf8')) }));
+  if (input.includes('LIMIT')) { console.log(JSON.stringify({ type: 'turn.failed', error: { message: 'You have hit your usage limit.' } })); process.exit(1); }
+  fs.writeFileSync(of('--output-last-message'), JSON.stringify({ narration: 'कोडेक्स की पंक्ति', text: 'नमस्ते' }));
+});
+`, { mode: 0o755 });
+
 const { MongoMemoryServer } = await import('mongodb-memory-server-core');
 const { default: mongoose } = await import('mongoose');
 const { createApp } = await import('../src/app.js');
@@ -297,6 +310,50 @@ test('Claude writes the script, without tools and from the channel brief', async
   assert.equal(line.body.narration, 'नई पंक्ति');
   assert.equal((await call('POST', `/api/videos/${id}/scenes/suggest`, { action: 'rewrite', scene: { narration: 'LIMIT' } })).status, 502);
   assert.equal((await call('GET', '/api/system')).body.writer.state, 'ready');
+});
+
+test('the user picks the AI, and it can hand over to the other one', async () => {
+  const { choice, dropNulls, strictSchema, madeBy, ask } = await import('../src/ai.js');
+  const id = String((await M.Video.findOne({ title: 'लाल किले की कहानी' }))._id);
+  const rewrite = (narration) => call('POST', `/api/videos/${id}/scenes/suggest`, { action: 'rewrite', scene: { narration } });
+  const save = (ai) => call('PATCH', '/api/settings', { ai });
+  const last = () => JSON.parse(fs.readFileSync(path.join(tmp, 'codex.json'), 'utf8'));
+  let { body } = await call('GET', '/api/ai');
+  assert.deepEqual(body.engines.map((e) => [e.id, e.state]), [['claude', 'ready'], ['codex', 'ready']]);
+  assert.deepEqual(body.engines[1].models, [['gpt-x', 'GPT-X']], 'hidden models are not offered');
+  try {
+    assert.equal((await save({ writing: { engine: 'codex', model: 'gpt-x' }, effort: 'high' })).status, 200);
+    assert.equal((await rewrite('एक पंक्ति')).body.narration, 'कोडेक्स की पंक्ति');
+    const { args, input, schema } = last();
+    assert.equal(args[args.indexOf('--model') + 1], 'gpt-x'); assert.equal(args[args.indexOf('--effort') + 1], 'high');
+    for (const x of ['shell_tool', 'unified_exec', 'code_mode_host', 'view_image', 'apps']) assert.equal(args[args.indexOf(x) - 1], '--disable', x);
+    assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only'); assert.ok(args.includes('--ignore-user-config'));
+    assert.ok(input.includes('एक पंक्ति')); assert.deepEqual(schema.required, ['narration']);
+    assert.ok(!fs.existsSync(args[args.indexOf('--cd') + 1]), 'the work folder is removed');
+    assert.equal((await get(id)).writer, 'Codex'); assert.equal((await call('GET', '/api/system')).body.artist.name, 'Codex', 'pictures follow writing');
+
+    assert.match((await rewrite('LIMIT')).body.error, /usage limit/);
+    await save({ writing: { engine: 'claude', model: '' }, pictures: { engine: 'codex' }, fallback: true });
+    assert.equal((await choice('writing')).name, 'Claude'); assert.equal((await choice('pictures')).name, 'Codex');
+    await save({ writing: { engine: 'codex' } });
+    const schemaOf = { type: 'object', required: ['narration'], properties: { narration: { type: 'string' } } };
+    const out = await ask({ system: 's', prompt: 'Rewrite LIMITLESS', schema: schemaOf, timeoutMs: 20_000 }).catch((e) => e);
+    assert.match(out.message, /Usage limit/, 'the last AI’s reason is shown when both fail');
+    fs.renameSync(process.env.CODEX_BIN, `${process.env.CODEX_BIN}.off`);
+    const other = await ask({ system: 's', prompt: 'Rewrite', schema: schemaOf, timeoutMs: 20_000 });
+    fs.renameSync(`${process.env.CODEX_BIN}.off`, process.env.CODEX_BIN);
+    assert.equal(other.narration, 'नई पंक्ति'); assert.equal(madeBy(other).name, 'Claude', 'the label names the AI that did it');
+
+    assert.equal((await save({ writing: { engine: 'nobody' } })).status, 400);
+    assert.equal((await save({ writing: { model: '--sandbox' } })).status, 400);
+    assert.equal((await call('POST', '/api/ai/test', { engine: 'codex' })).body.ok, true);
+    assert.equal((await call('POST', '/api/ai/test', { engine: 'constructor' })).status, 400);
+  } finally { await save({ writing: { engine: 'claude', model: '' }, pictures: { engine: 'same', model: '' }, effort: 'auto', fallback: false }); }
+
+  const loose = { type: 'object', required: ['a'], properties: { a: { type: ['string', 'null'] }, b: { type: 'number', default: 1 }, list: { type: 'array', items: { oneOf: [{ type: 'object', required: [], properties: { c: { type: 'string' } } }] } } } };
+  const tight = strictSchema(loose);
+  assert.deepEqual(tight.required, ['a', 'b', 'list']); assert.ok(!/oneOf|default/.test(JSON.stringify(tight)));
+  assert.deepEqual(dropNulls({ a: null, b: null, list: [{ c: null }] }, loose), { a: null, list: [{}] });
 });
 
 test('a failed script says why and can be tried again', async () => {

@@ -2,14 +2,14 @@ import { Router } from 'express';
 import { Channel, Idea, Job, Plan, Series, Settings, Video, settings } from '../models.js';
 import { HttpError, TIME, dayKey, monday, must, pick } from '../lib.js';
 import { describe } from '../worker.js';
-import { WriterError } from '../writer.js';
+import { WriterError } from '../ai.js';
 import { ideasRunning, nextEpisode, runIdeas, searches } from '../ideas.js';
 import { upcoming } from '../festivals.js';
 
 const r = Router();
 
 /** Messages from the writer are fit to show, so pass them on. */
-const viaClaude = async (work) => { try { return await work; } catch (e) { throw e instanceof WriterError ? new HttpError(502, e.message) : e; } };
+const viaAi = async (work) => { try { return await work; } catch (e) { throw e instanceof WriterError ? new HttpError(502, e.message) : e; } };
 
 r.get('/ideas', async (req, res) => {
   const kind = ['idea', 'research', 'date'].includes(req.query.kind) ? req.query.kind : 'idea';
@@ -33,7 +33,7 @@ r.post('/ideas', async (req, res) => {
 });
 r.post('/ideas/run', async (req, res) => {
   const channelId = typeof req.body?.channel === 'string' && req.body.channel ? req.body.channel : undefined;
-  res.json({ added: (await viaClaude(runIdeas({ channelId }))).length });
+  res.json({ added: (await viaAi(runIdeas({ channelId }))).length });
 });
 r.patch('/ideas/:id', async (req, res) => {
   const i = must(await Idea.findById(req.params.id), 'Idea');
@@ -44,7 +44,7 @@ r.get('/searches', async (req, res) => res.json({ items: await searches(typeof r
 r.get('/series/:id/suggest', async (req, res) => {
   const s = must(await Series.findById(req.params.id).populate('channel').populate('episodes', 'title'), 'Series');
   must(s.channel, 'Channel');
-  res.json({ ...(await viaClaude(nextEpisode(s))), channel: s.channel._id });
+  res.json({ ...(await viaAi(nextEpisode(s))), channel: s.channel._id });
 });
 
 /* ---- Launch plan ---- */

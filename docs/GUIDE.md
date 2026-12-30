@@ -48,7 +48,7 @@ The menu on the left:
 
 ## Start the app
 
-You need Node.js and [Claude Code](https://claude.com/claude-code). Sign in to Claude once: run `claude` in a terminal and type `/login`.
+You need Node.js, and [Claude Code](https://claude.com/claude-code) or Codex. Sign in once: run `claude` in a terminal and type `/login`, or run `codex login`.
 
 ```bash
 npm install
@@ -157,7 +157,7 @@ A film pauses and tells you why when it reaches a limit.
 |---|---|
 | Money (USD) | 0 |
 | Provider credits | 0 |
-| Claude calls | 60 |
+| AI calls | 60 |
 | Working minutes | 240 |
 | Repairs after a failed check | 2 |
 
@@ -214,9 +214,19 @@ You can delete a channel only after deleting its videos in the app.
 | Tab | What it does |
 |---|---|
 | **Overview** | Graphics card, processor, memory and disk use, and the running job |
-| **Engines** | Whether Claude, the voices and the video encoder are ready |
+| **Engines** | Whether the AI, the voices and the video encoder are ready |
+| **AI** | Choose Claude or Codex, and the model |
 | **Protection** | When to pause work |
 | **Storage & backups** | Remove unused files and back up |
+
+**AI** decides who writes and draws. Claude does both until you change it. You can:
+
+- choose Claude or Codex for writing, and another one for pictures
+- choose the model, and how much it thinks
+- let the other AI take over when the chosen one cannot work, for example at a usage limit (off at first)
+- test each AI with one small question
+
+The choice also applies to AI studio. Where this guide says Claude writes or draws, it means the AI you chose.
 
 **Protection** pauses video production when the graphics card reaches 83°C, less than 20 GB of disk is free, or the computer runs on battery. You can change all three. They apply to **Videos** only, not to AI studio.
 
@@ -227,6 +237,8 @@ You can delete a channel only after deleting its videos in the app.
 | Problem | What to do |
 |---|---|
 | "Claude Code is not signed in" | Run `claude` in a terminal, type `/login`, then try again |
+| "Codex is not signed in" | Run `codex login` in a terminal, then try again |
+| A usage limit is reached | Wait, or switch the AI under **System > AI** |
 | "Claude Code is not installed" | Install it, or set `CLAUDE_BIN` in `server/.env` |
 | The voices do not download | Check the internet connection, then **System > Engines > Try again** |
 | "Renders are paused" | **System** gives the reason: heat, disk space or battery |
@@ -277,7 +289,7 @@ The pages ask the server for news every few seconds while something is running. 
 Topic ─► Script (Claude) ─► you check ─► Voices ─► Pictures (Claude) ─► MP4 (ffmpeg) ─► you check ─► YouTube link
 ```
 
-1. **Script** (`writer.js`). The server runs `claude -p` with the topic, channel brief, target length and up to 20 characters. Claude must answer in a fixed JSON format. It gets no tools and no access to files. Each scene gets time in proportion to its words.
+1. **Script** (`writer.js`, `ai.js`). The server runs the chosen AI, `claude -p` or `codex exec`, with the topic, channel brief, target length and up to 20 characters. It must answer in a fixed JSON format. Claude gets no tools. Codex is an agent, so its shell and other tools are switched off and it runs in an empty read-only folder. Each scene gets time in proportion to its words.
 2. **Voices** (`voice.js`, `voice-engine.js`, `hindi.js`). Numbers and your pronunciation words are turned into spoken text. Supertonic 3 then speaks each line in a separate process, on the processor. File names come from the text and voice, so an unchanged line is never recorded twice.
 3. **Pictures** (`pictures.js`). Claude draws each missing scene as SVG code. The server refuses anything that is not a plain drawing, such as scripts, links or embedded images, and turns the rest into a PNG. Two pictures are drawn at a time.
 4. **MP4** (`render.js`). ffmpeg makes a clip for each scene with a slow move and captions, joins them, adds the voices and evens out the loudness. The result is 30 frames a second, 1080p, H.264 with AAC sound.
@@ -372,7 +384,7 @@ Everything is under `/api` and uses JSON. Errors look like `{ "error": "message"
 | `/api/series`, `/characters`, `/voices`, `/uploads` | `routes/library.js` | Things videos use |
 | `/api/ideas`, `/searches`, `/plans`, `/overnight` | `routes/plan.js` | Planning |
 | `/api/analytics`, `/patterns` | `routes/grow.js` | Public numbers |
-| `/api/summary`, `/settings`, `/system`, `/speech` | `routes/studio.js` | Status, settings, backups, speaking one line |
+| `/api/summary`, `/settings`, `/system`, `/ai`, `/speech` | `routes/studio.js` | Status, settings, the choice of AI, backups, speaking one line |
 | `/api/movies` | `movie/src/routes.ts` | AI studio ([details](../movie/CONTRACTS.md)) |
 
 Files are served from `/uploads`, `/audio` and `/movie-files`.
@@ -385,15 +397,15 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 |---|---|---|
 | `MONGODB_URI` | empty | Your own MongoDB. Required when `NODE_ENV=production` |
 | `PORT`, `HOST` | `4000`, `127.0.0.1` | Where the server listens |
-| `CLAUDE_MODEL` | `claude-opus-5-6` | Which Claude model writes and draws |
-| `CLAUDE_BIN` | found by itself | Where the `claude` command is |
+| `CLAUDE_MODEL` | `claude-opus-5-6` | Claude's default model |
+| `CLAUDE_BIN`, `CODEX_BIN` | found by itself | Where the commands are |
 | `RENDER_SIZE` | `1080` | `720` makes **Videos** render faster |
 | `MOVIE_…` and provider settings | | AI studio: [movie/PROVIDER_CONFIGURATION.md](../movie/PROVIDER_CONFIGURATION.md) |
 
 ## Privacy and security
 
 - **There is no login.** The server listens only on your own computer and refuses changes sent from other websites. Do not change `HOST` without adding a login.
-- **Claude receives** your topics, notes, briefs, scripts and character descriptions. For ideas it also gets your video titles and public view counts. This counts towards your Claude usage. If `ANTHROPIC_API_KEY` is set, it may be billed to that account instead.
+- **The AI you chose** (Claude from Anthropic, or Codex from OpenAI) receives your topics, notes, briefs, scripts and character descriptions. For ideas it also gets your video titles and public view counts. This counts towards your usage there. With Claude, if `ANTHROPIC_API_KEY` is set, it may be billed to that account instead.
 - **Google receives** the words you type under **Searches**, and YouTube sees requests for the channels and videos you link.
 - **Voices and video files** are made on your computer.
 - **Cloud services in AI studio**, such as Runway, Gemini or Tripo, receive what they need to make a clip or model. They need a key, and a limit above 0.
@@ -407,6 +419,7 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 | The Guide page | `client/src/pages/Guide.jsx` |
 | Page addresses | `client/src/main.jsx` |
 | Colours and layout | `client/src/styles.css`, `client/src/ui.jsx` |
+| Which AIs can be chosen | `ENGINES` in `server/src/ai.js` |
 | How scripts are written | `SYSTEM` and `SCRIPT` in `server/src/writer.js` |
 | How pictures are drawn | `SYSTEM` in `server/src/pictures.js` |
 | Captions and camera moves | `server/src/render.js` |

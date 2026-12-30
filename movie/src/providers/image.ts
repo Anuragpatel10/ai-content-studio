@@ -1,4 +1,4 @@
-/** Image generation behind one interface: ComfyUI, drawings by Claude, or a plain colour card when neither is available. */
+/** Image generation behind one interface: ComfyUI, drawings by the chosen AI, or a plain colour card when neither is available. */
 import { randomUUID } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -111,16 +111,16 @@ const CELL = 1000;
 const Sheet = z.object({ svg: z.string().describe('One complete <svg> element') });
 /** All views are drawn on one sheet, so the character stays the same, and then cut apart. */
 export const claudeDrawing: ImageProvider = {
-  id: 'claude', name: 'Claude drawing', procedural: false, label: 'AI vector drawing by Claude', usesGpu: () => false,
+  id: 'claude', name: 'AI drawing', procedural: false, label: 'AI vector drawing', usesGpu: () => false,
   capabilities: { references: false, variations: false, negativePrompt: false },
-  status: llmReady,
+  status: () => llmReady('pictures'),
   async generate(r, h) {
     const cols = Math.min(3, r.views.length); const rows = Math.ceil(r.views.length / cols);
     const cw = CELL; const ch = Math.round((CELL * r.height) / r.width);
     const cells = r.views.map((v, i) => ({ ...v, x: (i % cols) * cw, y: Math.floor(i / cols) * ch }));
-    h.progress(0.1, `Claude is drawing ${r.views.length === 1 ? 'the picture' : `${r.views.length} views`}`);
+    h.progress(0.1, `The AI is drawing ${r.views.length === 1 ? 'the picture' : `${r.views.length} views`}`);
     const { svg } = await think({
-      schema: Sheet, effort: 'low', timeoutMs: 8 * 60_000, signal: h.signal, check: (x) => (clean(x.svg) ? [] : ['svg: use only plain shapes, gradients and references to your own ids; it must be one complete <svg>']),
+      task: 'pictures', schema: Sheet, effort: 'low', timeoutMs: 8 * 60_000, signal: h.signal, check: (x) => (clean(x.svg) ? [] : ['svg: use only plain shapes, gradients and references to your own ids; it must be one complete <svg>']),
       system: `You draw polished design sheets for animated children's films as SVG code: clear silhouettes, soft gradients, shading and rim light, appealing faces.
 Use only <defs>, gradients, <g>, <path>, basic shapes, <clipPath>, <use> of your own ids. Never use <image>, <script>, <style>, <foreignObject>, links, fonts, animation or any text.`,
       prompt: `Draw one sheet with viewBox="0 0 ${cols * cw} ${rows * ch}". It is cut into ${cells.length} separate picture${cells.length > 1 ? 's' : ''}, so nothing may cross a cell border:

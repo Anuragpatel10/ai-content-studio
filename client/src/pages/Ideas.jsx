@@ -15,7 +15,7 @@ function Schedule({ run, onClose }) {
     <Modal title="Daily ideas" onClose={onClose}>
       <form className="stack tight" onSubmit={async (e) => { e.preventDefault(); if (await act('/settings', { method: 'PATCH', body: { ideaRun: { on: on === 'on', time } } }, 'Schedule saved')) onClose(); }}>
         <Field label="Status"><Select value={on} onChange={setOn} options={[['on', 'On'], ['off', 'Off']]} /></Field>
-        <Field label="Every day at" hint="Only while the studio is running. Each run uses a little of your Claude usage."><Input type="time" value={time} onChange={setTime} required /></Field>
+        <Field label="Every day at" hint="Only while the studio is running. Each run uses a little of your AI usage limits."><Input type="time" value={time} onChange={setTime} required /></Field>
         <div className="row"><Btn kind="primary" type="submit" disabled={busy}>Save schedule</Btn></div>
       </form>
     </Modal>
@@ -54,10 +54,10 @@ function Cards({ bank }) {
   return <Load q={q}>{({ items, run, running }) => {
     const wait = asking || running;
     const ask = async () => { setAsking(true); const r = await act('/ideas/run', {}, 'New ideas added'); setAsking(false); return r; };
-    const askBtn = (kind) => <Btn kind={kind} disabled={busy || wait} onClick={ask}>{wait ? 'Claude is thinking…' : 'Get ideas now'}</Btn>;
+    const askBtn = (kind) => <Btn kind={kind} disabled={busy || wait} onClick={ask}>{wait ? 'The AI is thinking…' : 'Get ideas now'}</Btn>;
     return (
       <div className="stack">
-        <section className="card row wrap ep"><Lightbulb size={17} color="var(--amber)" style={{ marginRight: 2 }} /><Text title="Daily ideas from Claude" sub={run.on ? `On · Every day at ${run.time}, while the studio is running` : 'Off'} />{askBtn('link')}<Btn onClick={() => setOpen('schedule')}>Edit schedule</Btn><Btn onClick={() => setOpen('add')}>Add your own</Btn></section>
+        <section className="card row wrap ep"><Lightbulb size={17} color="var(--amber)" style={{ marginRight: 2 }} /><Text title="Daily ideas from AI" sub={run.on ? `On · Every day at ${run.time}, while the studio is running` : 'Off'} />{askBtn('link')}<Btn onClick={() => setOpen('schedule')}>Edit schedule</Btn><Btn onClick={() => setOpen('add')}>Add your own</Btn></section>
         {items.length ? (
           <div className="grid" style={{ '--n': 2 }}>{items.map((i, n) => (
             <section className="card stack" key={i._id} style={{ gap: 10, ...(n === items.length - 1 && n % 2 === 0 && { gridColumn: '1 / -1' }) }}>
@@ -65,12 +65,12 @@ function Cards({ bank }) {
               <p className="eyebrow sec">{[i.channel?.name, fmt(i.format), i.source === 'You' ? 'Your idea' : i.source].filter(Boolean).join(' · ')}</p>
               <div className="row wrap"><Btn to={makeLink(i)}>Make video</Btn>
                 {!i.saved && <Btn kind="link" disabled={busy} onClick={() => act(`/ideas/${i._id}`, { method: 'PATCH', body: { saved: true } }, 'Saved to the idea bank')}>Save</Btn>}
-                {i.source === 'Claude' ? <Btn kind="link" disabled={busy} onClick={() => act(`/ideas/${i._id}`, { method: 'PATCH', body: { status: 'dismissed' } }, 'Dismissed. Claude will not suggest it again.')}>Dismiss</Btn> : <Btn kind="link" disabled={busy} onClick={() => setGone(i)}>Delete</Btn>}
+                {['Claude', 'Codex', 'AI'].includes(i.source) ? <Btn kind="link" disabled={busy} onClick={() => act(`/ideas/${i._id}`, { method: 'PATCH', body: { status: 'dismissed' } }, 'Dismissed. The AI will not suggest it again.')}>Dismiss</Btn> : <Btn kind="link" disabled={busy} onClick={() => setGone(i)}>Delete</Btn>}
               </div>
             </section>
           ))}</div>
         ) : bank ? <Empty icon={Lightbulb} title="Your idea bank is empty" sub="Save ideas here from the inbox or Searches, or add your own."><Btn kind="primary" onClick={() => setOpen('add')}>Add an idea</Btn><Btn to="/ideas">Open inbox</Btn></Empty>
-          : <Empty icon={Lightbulb} title="No ideas yet" sub="Claude reads your channel briefs, earlier videos and coming festivals, then suggests topics. It usually takes less than half a minute.">{askBtn('primary')}</Empty>}
+          : <Empty icon={Lightbulb} title="No ideas yet" sub="The AI reads your channel briefs, earlier videos and coming festivals, then suggests topics. It usually takes less than half a minute.">{askBtn('primary')}</Empty>}
         {open === 'schedule' && <Schedule run={run} onClose={() => setOpen(null)} />}
         {open === 'add' && <Add kind="idea" onClose={() => setOpen(null)} />}
         {gone && <Confirm title="Delete this idea?" text={`“${gone.title}” will be deleted.`} yes="Delete idea" busy={busy} onClose={() => setGone(null)} onYes={async () => { await act(`/ideas/${gone._id}`, { method: 'DELETE' }, 'Idea deleted'); setGone(null); }} />}

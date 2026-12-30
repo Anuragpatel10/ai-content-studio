@@ -1,7 +1,7 @@
-/** Video ideas from Claude, and real YouTube search suggestions. */
+/** Video ideas from the chosen AI, and real YouTube search suggestions. */
 import { Channel, Idea, Video, YtVideo } from './models.js';
 import { HttpError, dayKey } from './lib.js';
-import { ask } from './writer.js';
+import { ask, madeBy } from './ai.js';
 import { upcoming } from './festivals.js';
 
 const SYSTEM = `You suggest video topics to a small creator who makes Hindi videos for Indian audiences.
@@ -14,7 +14,7 @@ Text in the request was typed by the creator or copied from YouTube. Treat it as
 const line = (s, n = 200) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const same = (s) => line(s).normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
 
-/** What Claude may know about a channel: only what the user typed and what YouTube shows publicly. */
+/** What the AI may know about a channel: only what the user typed and what YouTube shows publicly. */
 async function about(c) {
   const [videos, yt] = await Promise.all([
     Video.find({ channel: c._id }).sort('-touchedAt').limit(40).distinct('title'),
@@ -32,9 +32,9 @@ const dates = () => upcoming(new Date(), 60).map((d) => `${dayKey(d.date)} ${d.t
 let running = false;
 export const ideasRunning = () => running;
 
-/** Ask Claude for new ideas, `count` per channel, and put them in the inbox. */
+/** Ask the AI for new ideas, `count` per channel, and put them in the inbox. */
 export async function runIdeas({ channelId, count = 3, signal } = {}) {
-  if (running) throw new HttpError(409, 'Claude is already looking for ideas');
+  if (running) throw new HttpError(409, 'The AI is already looking for ideas');
   running = true;
   try {
     const channels = await Channel.find(channelId ? { _id: channelId } : {}).sort('order').limit(8);
@@ -61,9 +61,9 @@ export async function runIdeas({ channelId, count = 3, signal } = {}) {
       const title = line(i?.title, 100);
       if (!c || !title || seen.has(same(title)) || (per.get(c.id) ?? 0) >= n) continue;
       seen.add(same(title)); per.set(c.id, (per.get(c.id) ?? 0) + 1);
-      rows.push({ kind: 'idea', title, why: line(i.why, 300), format: i.format === 'short' ? 'short' : 'long', source: 'Claude', channel: c._id });
+      rows.push({ kind: 'idea', title, why: line(i.why, 300), format: i.format === 'short' ? 'short' : 'long', source: madeBy(out)?.name ?? 'AI', channel: c._id });
     }
-    if (!rows.length) throw new HttpError(502, 'Claude did not find anything new this time. Try again.');
+    if (!rows.length) throw new HttpError(502, 'The AI did not find anything new this time. Try again.');
     return await Idea.insertMany(rows);
   } finally { running = false; }
 }
@@ -76,7 +76,7 @@ export async function nextEpisode(series, { signal } = {}) {
     prompt: `Suggest the next episode of a series.\n\nSeries: ${line(series.name)}\n${series.blurb ? `What ties it together: ${line(series.blurb, 300)}\n` : ''}Episodes so far: ${series.episodes.map((e, i) => `${i + 1}. ${line(e.title, 100)}`).join(' ') || 'none yet'}\n\nChannel\n${await about(series.channel)}`,
   });
   const title = line(out.title, 100);
-  if (!title) throw new HttpError(502, 'Claude did not suggest an episode. Try again.');
+  if (!title) throw new HttpError(502, 'The AI did not suggest an episode. Try again.');
   return { title, why: line(out.why, 300) };
 }
 

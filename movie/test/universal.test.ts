@@ -28,7 +28,7 @@ const events = async (id: unknown) => (await D.Log.find({ project: id as any, ev
 
 test('a film pauses at its limit and goes on after the limit is raised', async () => {
   const f = await film('Limit', [spec('a'), spec('b', ['a']), spec('c', ['b'])], async (_k, ctx) => { await ctx.cost({ calls: 1 }); return 1; }, { limits: { calls: 2 } });
-  const p = await f.state('paused'); assert.match(p.error, /2 Claude calls; the limit is 2/); assert.equal((await D.Task.findOne({ project: f.id, key: 'c' }).lean())!.status, 'pending');
+  const p = await f.state('paused'); assert.match(p.error, /2 AI calls; the limit is 2/); assert.equal((await D.Task.findOne({ project: f.id, key: 'c' }).lean())!.status, 'pending');
   await assert.rejects(f.orch.resume(f.id), /Raise the limit first/); await assert.rejects(f.orch.setLimits(f.id, { calls: -1 }), /not valid/);
   await f.orch.setLimits(f.id, { calls: 10 }); await f.orch.resume(f.id); await f.state('completed');
   const e = await events(f.id); for (const x of ['project.created', 'production.started', 'task.started', 'task.completed', 'limit.reached', 'limits.changed', 'production.resumed', 'production.completed']) assert.ok(e.includes(x), x);

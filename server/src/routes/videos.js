@@ -9,7 +9,8 @@ import { drawScene } from '../pictures.js';
 import { RENDERS, removeRender } from '../render.js';
 import { YouTubeError, checkVideo } from '../youtube.js';
 import { VoiceError, track } from '../voice.js';
-import { WriterError, rewriteLine, sceneCount, targetSec } from '../writer.js';
+import { WriterError, choice } from '../ai.js';
+import { rewriteLine, sceneCount, targetSec } from '../writer.js';
 
 const r = Router();
 const CH = 'name handle art connected youtube madeForKids';
@@ -21,7 +22,7 @@ async function view(video) {
   const job = await Job.findOne({ video: video._id, status: { $in: ['running', 'waiting'] } });
   let behind = null;
   if (job?.status === 'waiting') behind = (await Job.findOne({ kind: 'produce', status: 'running' }).populate('video', 'title'))?.video?.title ?? null;
-  return { ...video.toObject(), job: job && { ...describe(job), behind }, writer: 'Claude' };
+  return { ...video.toObject(), job: job && { ...describe(job), behind }, writer: (await choice('writing')).name };
 }
 const startScript = (video) => enqueue(video, 'script', { scenes: sceneCount(video.format, targetSec(video)) });
 
@@ -216,7 +217,7 @@ r.post('/:id/scenes/suggest', async (req, res) => {
     const video = await load(req.params.id);
     const i = video.scenes.findIndex((s) => s.id === scene._id);
     const stop = new AbortController();
-    res.on('close', () => stop.abort()); // the page was closed: do not keep Claude running
+    res.on('close', () => stop.abort()); // the page was closed: do not keep the AI running
     try {
       return res.json({ narration: await rewriteLine({ video, narration, speaker: str(scene.speaker), before: video.scenes[i - 1]?.narration, after: i >= 0 ? video.scenes[i + 1]?.narration : undefined, signal: stop.signal }) });
     } catch (e) {
