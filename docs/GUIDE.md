@@ -32,7 +32,7 @@ The menu on the left:
 
 | Group | Page | What it is for |
 |---|---|---|
-| | **Home** | Current work, recent videos and shortcuts |
+| | **Home** | What to do next, work in progress, what comes out soon and your latest work. Type a topic to start a video |
 | Make | **Videos** | All your videos, by status |
 | | **AI studio** | Films made by agents |
 | | **Series** | Episodes in order, written to fit the ones before them |
