@@ -161,11 +161,16 @@ test('write, make a real MP4, edit, and publish by link', async () => {
   assert.match(info, /h264/); assert.match(info, /aac/);
   const [, m, sec] = info.match(/Duration: 00:(\d+):([\d.]+)/); assert.ok(Math.abs(m * 60 + Number(sec) - v.durationSec) < 0.2, info);
 
+  // What is not in the file can change without making the video again.
+  v = (await call('PATCH', `/api/videos/${id}`, { scenes: v.scenes.map((s, i) => (i ? s : { ...s, title: 'नया नाम', shows: 'A red kite', cast: 'Kite seller' })), type: 'Devotional', setup: { style: 'Gouache' } })).body;
+  assert.equal(v.changed, false); assert.equal(v.stage, 6); assert.deepEqual([v.scenes[0].shows, v.setup.style], ['A red kite', 'Gouache']);
   // Editing a finished video marks it stale and blocks publishing until it is made again.
   const scenes = v.scenes.map((s, i) => (i === 1 ? { ...s, narration: 'बदली हुई लाइन' } : s));
   v = (await call('PATCH', `/api/videos/${id}`, { scenes })).body;
   assert.equal(v.changed, true); assert.equal(v.changeNote, 'Narration in scene 2 changed');
   assert.equal((await call('POST', `/api/videos/${id}/publish`, { reviewed: true })).status, 409);
+  assert.equal((await call('PATCH', `/api/videos/${id}`, { scenes: v.scenes.toReversed() })).body.changeNote, 'Scenes were moved');
+  await call('PATCH', `/api/videos/${id}`, { scenes: v.scenes });
   const before = v.output.file; const kept = v.scenes.map((s) => s.art);
   await call('POST', `/api/videos/${id}/produce`, {}); await run();
   v = (await call('GET', `/api/videos/${id}`)).body;

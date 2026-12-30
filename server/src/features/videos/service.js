@@ -13,11 +13,14 @@ const PLAIN = ['title', 'description', 'tags', 'category', 'visibility', 'schedu
 const CONTENT = ['type', 'format', 'setup', 'mix'];
 const LABEL = { narration: 'Narration', art: 'Picture', voice: 'Voice', shows: 'Picture description', camera: 'Camera', sound: 'Sound', durationSec: 'Length', title: 'Title', speaker: 'Speaker', cast: 'Characters', place: 'Place' };
 
+/** What the finished file is made from. Other changes to a scene (its title, the picture description) leave the file as it is. */
+const IN_FILE = ['narration', 'voice', 'art', 'durationSec'];
 /** Describe the first scene difference in plain words, or null when nothing changed. */
-function sceneChange(before, after) {
+function sceneChange(before, after, keys, moved) {
   if (before.length !== after.length) return after.length > before.length ? 'Scenes were added' : 'Scenes were removed';
+  if (moved) return 'Scenes were moved';
   for (let i = 0; i < after.length; i++) {
-    const key = SCENE_KEYS.find((k) => (before[i][k] ?? '') !== (after[i][k] ?? ''));
+    const key = keys.find((k) => (before[i][k] ?? '') !== (after[i][k] ?? ''));
     if (key) return `${LABEL[key]} in scene ${i + 1} changed`;
   }
   return null;
@@ -107,13 +110,18 @@ export async function changeVideo(id, body = {}) {
   const video = await load(id);
   const wantsContent = body.scenes || CONTENT.some((k) => body[k] !== undefined);
   if (wantsContent && busy(video)) throw new HttpError(409, 'The studio is working on this video. Wait for it to finish or cancel the job.');
-  let note = null;
+  let note = null; // what changed
+  let stale = null; // what changed in the finished file
   if (body.scenes !== undefined) {
     if (!Array.isArray(body.scenes) || !body.scenes.length) throw new HttpError(400, 'A video needs at least one scene');
     const before = video.scenes.map((s) => pick(s, SCENE_KEYS));
     const sum = (l) => l.reduce((a, s) => a + (Number(s.durationSec) || 0), 0);
     const after = body.scenes.map((s) => ({ ...pick(s, SCENE_KEYS), ...(s?._id && { _id: s._id }) }));
-    note = sceneChange(before, after);
+    const ids = (l) => l.map((s) => String(s?._id ?? ''));
+    const [was, is] = [ids(video.scenes), ids(body.scenes)];
+    const moved = was.join() !== is.join() && [...was].sort().join() === [...is].sort().join();
+    stale = sceneChange(before, after, IN_FILE, moved);
+    note = stale ?? sceneChange(before, after, SCENE_KEYS);
     if (note) {
       video.durationSec = Math.max(1, video.durationSec + sum(after) - sum(before));
       video.scenes = after;
@@ -123,17 +131,20 @@ export async function changeVideo(id, body = {}) {
     if (body[k] === undefined) continue;
     const value = ['setup', 'mix'].includes(k) ? { ...video[k].toObject?.() ?? video[k], ...body[k] } : body[k];
     if (JSON.stringify(video.get(k)) === JSON.stringify(value)) continue;
+    const text = { type: 'Video type changed', format: 'Format changed', setup: 'Setup changed', mix: 'Sound mix changed' }[k];
+    // The type and the art style only guide what is written or drawn next.
+    if (k === 'format' || k === 'mix' || (k === 'setup' && video.setup.captions !== value.captions)) stale ??= text;
     video.set(k, value);
-    note ??= { type: 'Video type changed', format: 'Format changed', setup: 'Setup changed', mix: 'Sound mix changed' }[k];
+    note ??= text;
   }
   video.set(pick(body, PLAIN));
   const plainChanged = PLAIN.filter((k) => video.isModified(k));
   if (note) {
     // A video that has already been rendered no longer matches its content.
-    if (video.stage >= 6 || video.changed) {
+    if (stale && (video.stage >= 6 || video.changed)) {
       if (video.status === 'ready') video.status = 'review';
       video.changed = true;
-      video.changeNote = note;
+      video.changeNote = stale;
       video.stage = 3;
     }
     video.activity.unshift({ at: new Date(), title: note, detail: 'Saved by you.', status: video.changed ? 'review' : undefined });

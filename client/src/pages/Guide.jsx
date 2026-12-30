@@ -18,11 +18,11 @@ const TOPICS = [
     ['Failed', 'A step stopped. The Videos page shows why. Then try again.', '/videos?status=failed', 'See failed videos'],
   ] },
   { tab: 'videos', title: 'Inside a video', sub: 'Every video has six tabs. Undo and Save work across all of them. Open shows the tab in your newest video.', rows: [
+    ['Script', 'Read the whole script, or edit scene by scene: the words, the voice, the picture and the order.', ':script', 'Open'],
     ['Setup', 'Video type, art style, narrator, captions and format.', ':setup', 'Open'],
-    ['Script', 'Edit each scene: the words, the voice and the picture. You can rewrite a line, or draw or upload a picture.', ':script', 'Open'],
-    ['Edit', 'Split or trim scenes on a timeline, and set the voice volume.', ':edit', 'Open'],
+    ['Timeline', 'Split or trim scenes on a timeline, and set the voice volume.', ':edit', 'Open'],
     ['Video & YouTube', 'Watch and download the video, choose a title and thumbnail, and add the YouTube link.', ':youtube', 'Open'],
-    ['Dub & reshape', 'Make a Short from chosen scenes, change the format, or make a copy for another language.', ':dub', 'Open'],
+    ['Make copies', 'Make a Short from chosen scenes, change the format, or make a copy for another language.', ':dub', 'Open'],
     ['Activity', 'What happened to this video, newest first.', ':activity', 'Open'],
   ] },
   { tab: 'videos', title: 'How long it takes', sub: 'The times depend on your computer and on how busy the AI is.', rows: [
@@ -107,8 +107,8 @@ const TOPICS = [
 
 /** Other words people search for, by row name. They are not shown. */
 const ALSO = {
-  Draft: 'unfinished', 'Needs review': 'check approve', Failed: 'error broken', Setup: 'subtitles ratio size', Script: 'text image photo dialogue', Edit: 'cut shorten volume', 'Video & YouTube': 'mp4 save cover upload file',
-  'Dub & reshape': 'vertical reels translate language', 'The script': 'slow time long', 'The pictures': 'slow time long image', 'Many videos': 'batch bulk slow several', 'Making it again': 'redo replace image', Music: 'song sound background',
+  Draft: 'unfinished', 'Needs review': 'check approve', Failed: 'error broken', Setup: 'subtitles ratio size', Script: 'text image photo dialogue read', Timeline: 'cut shorten volume', 'Video & YouTube': 'mp4 save cover upload file',
+  'Make copies': 'vertical reels translate language', 'The script': 'slow time long', 'The pictures': 'slow time long image', 'Many videos': 'batch bulk slow several', 'Making it again': 'redo replace image', Music: 'song sound background',
   'Another language': 'translate english hindi tamil', 'Cost of a video': 'price pay free money paid', Characters: 'person hero face same', 'Words said wrongly': 'pronunciation pronounce speak voice', 'Money and credits': 'price pay free cost', 'AI calls': 'usage tokens',
   Overnight: 'night queue sleep', Series: 'episode part', 'Link a channel': 'connect youtube account', 'Public views': 'analytics statistics numbers', 'Watch time and subscribers': 'analytics retention comments',
   'The AI is not signed in': 'login log in claude codex password', 'A usage limit is reached': 'quota tokens too many', 'The voices did not download': 'audio sound internet', 'Videos are paused': 'render stuck hot heat battery waiting', 'A video does not start': 'stuck waiting queue slow nothing happens',

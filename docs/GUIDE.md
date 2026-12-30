@@ -112,16 +112,16 @@ Every video has six tabs. **Undo** and **Save** work across all of them.
 
 | Tab | What you do there |
 |---|---|
+| **Script** | **Whole script** shows every line, to read and correct. **Scene by scene** has everything about one scene: words, voice, picture, characters, place and order. Rewrite a line with AI, listen to it, or draw or upload a picture |
 | **Setup** | Video type, art style, narrator, captions and format |
-| **Script** | Edit each scene: narration, speaker and voice, picture, characters, place and camera. Rewrite a line, change the voice, or draw or upload a picture |
-| **Edit** | A timeline to split or trim scenes, and the voice volume |
+| **Timeline** | A timeline to split or trim scenes, and the voice volume |
 | **Video & YouTube** | Watch, download, choose a title and thumbnail, and add the YouTube link |
-| **Dub & reshape** | Make a Short from chosen scenes, change the format, or make a copy for another language |
+| **Make copies** | Make a Short from chosen scenes, change the format, or make a copy for another language |
 | **Activity** | What happened to this video |
 
 Good to know:
 
-- **Changes after production need a new video.** If you change a scene, the setup or the voice volume, the app asks you to produce again before publishing. A new title, description or tags do not need that.
+- **Changes after production need a new video.** If you change the words, voice, picture, length or order of scenes, the captions, the format or the voice volume, the app asks you to produce again before publishing. Other changes, such as a picture description, the art style or the title, do not need that.
 - **The thumbnail stands for the video everywhere in the app.** Choose it under **Video & YouTube**. Until you do, the app shows the first scene that has a picture, or the first letter of the title.
 - **Finished work is reused.** Producing again records only the lines that changed and draws only missing pictures. To replace a picture, make a new one in the **Script** tab.
 - **A new art style affects only new pictures.** Pictures you already have stay as they are.
@@ -138,7 +138,7 @@ A character has a name, a look and a voice, so that they look and sound alike in
 - **A series can have a regular cast.** It is chosen for each new episode, and you can change it for one video.
 - **Add other spellings.** If the name is in Hindi, add it in English letters too, because a script may use that for the pictures. A picture gets the saved look only when the scene names the character by one of these spellings.
 - **Draw portrait** shows you the look before you make a video. The AI draws each scene from the description, not from the portrait.
-- **Save as character** is in the **Script** tab of a video, under **Cast & places**. It fills in what the video already says about that character.
+- **Save as character** is in the **Script** tab of a video, under **Characters and places**. It fills in what the video already says about that character.
 - **Voice samples** are only stored; the app cannot copy a voice.
 
 ### Series

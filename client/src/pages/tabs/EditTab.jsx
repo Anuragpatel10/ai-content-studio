@@ -8,10 +8,10 @@ const LANES = '20px repeat(3, 36px)';
 const STEPS = [5, 10, 15, 30, 60, 120, 300, 600];
 const strip = ({ _id, ...s }) => s; // eslint-disable-line no-unused-vars
 
-export default function EditTab({ d, edit, undo, redo, canUndo, canRedo, locked, id }) {
+export default function EditTab({ scene, d, edit, undo, redo, canUndo, canRedo, locked, id }) {
   const total = d.scenes.reduce((a, s) => a + s.durationSec, 0) || 1;
   const starts = d.scenes.map((_, i) => d.scenes.slice(0, i).reduce((a, s) => a + s.durationSec, 0));
-  const [at, setAt] = useState(Math.min(42, total));
+  const [at, setAt] = useState(d.scenes[scene] ? starts[scene] + Math.floor(d.scenes[scene].durationSec / 2) : 0); // inside the scene that is open in the Script tab
   const [zoom, setZoom] = useState(1);
   const [player, setPlayer] = useState(false);
   const lane = useRef(null);
