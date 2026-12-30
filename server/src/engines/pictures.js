@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { renderAsync } from '@resvg/resvg-js';
+import { rasterize } from '../../../movie/src/raster.ts';
 import { UPLOADS } from '../core/lib.js';
 import { WriterError, ask } from './ai.js';
 import { inScene } from '../core/names.js';
@@ -69,8 +69,9 @@ async function paint({ prompt, w, signal }) {
   if (!body) throw new WriterError('The AI did not return a usable picture. Try again, or upload your own.');
   let png;
   try {
-    png = (await renderAsync(body, { fitTo: { mode: 'width', value: w }, font: { loadSystemFonts: false } })).asPng();
+    [png] = await rasterize([body], w, signal); // in a process of its own: some drawings crash the library
   } catch (e) {
+    signal?.throwIfAborted();
     console.error('[pictures]', e.message);
     throw new WriterError('The picture could not be drawn. Try again, or upload your own.');
   }

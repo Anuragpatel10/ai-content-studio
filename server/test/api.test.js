@@ -26,7 +26,7 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () =>
   if (input.includes('HANG')) return setTimeout(() => {}, 60000);
   if (input.includes('CRASH')) return console.log('oops');
   if (input.includes('LIMIT')) return say({ is_error: true, api_error_status: 429, result: 'Usage limit reached' }, 1);
-  if (input.startsWith('Draw one picture')) return input.includes('NOPIC') ? say({ is_error: false, structured_output: { svg: '<svg><image href="file:///etc/passwd"/></svg>' } }) : say({ is_error: false, structured_output: { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080"><rect width="1920" height="1080" fill="#c63"/><circle cx="900" cy="500" r="300" fill="#123"/></svg>' } });
+  if (input.startsWith('Draw one picture')) return input.includes('NOPIC') ? say({ is_error: false, structured_output: { svg: '<svg><image href="file:///etc/passwd"/></svg>' } }) : say({ is_error: false, structured_output: { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080"><rect width="1920" height="1080" fill="#c63"/><circle cx="900" cy="500" r="300" fill="#123"/>' + (input.includes('OUTSIDE') ? '<g opacity=".5"><path d="M4000 9h20v20h-20zM4040 9h9v9h-9z"/></g>' : '') + '</svg>' } });
   if (input.startsWith('Draft the standing brief')) return say({ is_error: false, structured_output: { brief: input.includes('EMPTY') ? '' : 'Warm and gentle.' } });
   if (input.startsWith('Rewrite')) return say({ is_error: false, structured_output: { narration: 'नई पंक्ति' } });
   const n = Number(input.match(/Length: (\\d+) scenes/)[1]); const w = Number(input.match(/about (\\d+) spoken/)[1]);
@@ -549,6 +549,7 @@ test('characters: matched by either spelling, chosen for a video, drawn and list
   const drawn = await call('POST', '/api/characters/draw', { name: 'मीकू', look: 'Small monkey' });
   assert.match(drawn.body.art, /^\/uploads\/.+\.png$/);
   assert.equal((await call('POST', '/api/characters/draw', { look: 'NOPIC' })).status, 502);
+  assert.match((await call('POST', '/api/characters/draw', { look: 'OUTSIDE' })).body.art, /png$/, 'a drawing that crashes the library does not end the app');
 
   const { body: s } = await call('POST', '/api/series', { name: 'With a cast', channel: kids.id, cast: [c._id, d._id] });
   assert.equal((await call('PATCH', `/api/series/${s._id}`, { name: 'Same cast' })).body.cast.length, 2);

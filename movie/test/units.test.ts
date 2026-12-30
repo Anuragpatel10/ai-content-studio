@@ -72,6 +72,11 @@ test('drawings become pictures in their own process, and one that fails is only 
   const [a, b] = await rasterize([svg('<rect width="10" height="10" fill="#f00"/>'), svg('')], 32);
   assert.equal(a.readUInt32BE(16), 32); assert.equal(b.toString('latin1', 1, 4), 'PNG');
   await assert.rejects(rasterize(['<svg'], 32), /could not be turned into a picture/);
+  // A half-transparent group outside the picture aborts the library. The picture is the same as without that group, also when it is not square.
+  const wide = (x: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" viewBox="10 20 160 90"><rect x="10" y="20" width="80" height="45" fill="#f00"/><circle cx="130" cy="80" r="20" fill="#00f"/>${x}</svg>`;
+  const [near, far, plain] = await rasterize([wide('<g opacity=".5"><path d="M250 30h20v20h-20zM280 30h9v9h-9z"/></g>'), wide('<g opacity=".5"><path d="M450 30h20v20h-20zM480 30h9v9h-9z"/></g>'), wide('')], 333);
+  const { Resvg } = await import('@resvg/resvg-js'); const pixels = (png: Buffer) => new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="333" height="188"><image width="333" height="188" href="data:image/png;base64,${png.toString('base64')}"/></svg>`).render().pixels;
+  const want = pixels(plain); for (const x of [near, far]) { assert.deepEqual([x.readUInt32BE(16), x.readUInt32BE(20)], [plain.readUInt32BE(16), plain.readUInt32BE(20)]); const got = pixels(x); let off = 0; for (let i = 0; i < want.length; i++) if (Math.abs(want[i] - got[i]) > 40) off++; assert.ok(off < want.length * 0.005, `${off} of ${want.length}`); }
 });
 test('close shots of a long-eared character show the whole face above the subtitle', () => {
   const a = { id: 'rabbit', from: [0, 0, 0] as any, to: [0, 0, 0] as any, animation: 'talk' as const };
