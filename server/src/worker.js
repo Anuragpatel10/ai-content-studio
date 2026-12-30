@@ -15,20 +15,21 @@ import { backup } from './backup.js';
 
 const TICK = 1000;
 let hold = null;
+let nightOpen = false;
 export const currentHold = () => hold;
 
 // Share of a production each part takes, for the progress bar. Drawing is by far the slowest.
 const START = { Voice: 0, Visuals: 8, Render: 80 };
 const STAGE = { Voice: 2, Visuals: 3, Render: 5 };
 
-/** What the UI shows for a job. `left` is only given when it can be worked out from real progress. */
+/** What the UI shows for a job. `left` is only given when it can be worked out from real progress. `hold` is why it does not go on; a night video in the daytime waits for the night, not for that. */
 export function describe(job) {
   const base = { _id: job._id, kind: job.kind, status: job.status, scenes: job.scenes, overnight: job.overnight, note: job.note };
   if (job.kind === 'script') {
     const p = job.durationMs ? Math.min(1, job.elapsedMs / job.durationMs) : 0;
     return { ...base, phase: 'Script', stage: 0, pct: Math.round(p * 100), left: Math.max(0, Math.round((job.durationMs - job.elapsedMs) / 1000)), scene: Math.min(job.scenes, Math.max(1, Math.round(p * job.scenes))), hold: null };
   }
-  return { ...base, phase: job.phase ?? 'Voice', stage: STAGE[job.phase ?? 'Voice'], pct: Math.round(job.pct), left: job.left ?? null, scene: Math.max(1, job.scene), hold: job.status === 'running' ? hold : null };
+  return { ...base, phase: job.phase ?? 'Voice', stage: STAGE[job.phase ?? 'Voice'], pct: Math.round(job.pct), left: job.left ?? null, scene: Math.max(1, job.scene), hold: job.status === 'running' || !job.overnight || nightOpen ? hold : null };
 }
 
 export const log = (title, detail, status) => ({ activity: { $each: [{ at: new Date(), title, detail, status }], $position: 0, $slice: 100 } });
@@ -221,7 +222,8 @@ export async function tick(ms = TICK, now = new Date()) {
   const s = await settings();
   hold = holdReason(s.protection);
   await runWriters();
-  await runMakers(s.overnight.on && inWindow(s.overnight.from, s.overnight.to, now));
+  nightOpen = s.overnight.on && inWindow(s.overnight.from, s.overnight.to, now);
+  await runMakers(nightOpen);
   for (const job of await Job.find({ kind: 'script', status: 'running' })) {
     await Job.updateOne({ _id: job._id, status: 'running' }, { elapsedMs: Math.min(job.durationMs * 0.95, job.elapsedMs + ms) });
   }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { ArrowDown, ArrowUp, Check, Moon, X } from 'lucide-react';
 import { left, mmss, useAct, useGet, videoLink, when } from '../api.js';
 import { Art, Badge, Bar, Btn, Field, Input, Load, Modal, Page, Text, Thumb, useForm } from '../ui.jsx';
@@ -59,7 +60,8 @@ function Tonight({ s, open, queue, onAdd, onHours }) {
   const night = queue.filter((j) => j.overnight);
   const draw = night.reduce((n, j) => n + j.video.draw, 0);
   const live = queue.find((j) => j.status === 'running');
-  const title = !s.on ? 'The night queue is off' : open ? (live ? 'Making videos now' : night.length ? 'Starting now' : 'It is on, but nothing is queued') : `Starts at ${s.from}, in ${span(until(clock, mins(s.from)))}`;
+  const hold = queue.find((j) => j.hold)?.hold;
+  const title = hold ? 'Paused for now' : !s.on ? 'The night queue is off' : open ? (live ? 'Making videos now' : night.length ? 'Starting now' : 'It is on, but nothing is queued') : `Starts at ${s.from}, in ${span(until(clock, mins(s.from)))}`;
   const hours = `${s.from} to ${s.to}, ${span(until(mins(s.from), mins(s.to)))}`;
   return (
     <section className="card stack tight">
@@ -69,6 +71,7 @@ function Tonight({ s, open, queue, onAdd, onHours }) {
         <div className="row wrap"><Btn kind={s.on ? 'primary' : ''} onClick={onAdd}>Add videos</Btn><Btn onClick={onHours}>Change hours</Btn><Btn kind={s.on ? '' : 'primary'} disabled={busy} onClick={() => act('/overnight', { method: 'PUT', body: { on: !s.on } }, s.on ? 'Night queue is off' : 'Night queue is on')}>{s.on ? 'Turn off' : 'Turn on'}</Btn></div>
       </div>
       <p>{night.length ? `${count(night.length, 'video')} for the night. ${drawing(draw)}.` : 'No video is waiting for the night.'}</p>
+      {hold && <p className="note">{hold}. Videos go on by themselves when this is over. <Link className="lnk" to="/system/protection">Change the limits</Link></p>}
       {s.on && night.length > 0 && <p className="note">Keep the computer on and awake, and leave the studio running.</p>}
     </section>
   );
@@ -82,7 +85,7 @@ function Queue({ s, open, queue }) {
     [ids[i], ids[i + by]] = [ids[i + by], ids[i]];
     act('/overnight/queue', { method: 'PUT', body: { ids } });
   };
-  const state = (j) => (!j.overnight ? 'Starts after the current video' : !s.on ? 'Waits until the night queue is on' : open ? 'Starts when its turn comes' : `Starts after ${s.from}`);
+  const state = (j) => (j.hold ? `Paused · ${j.hold}` : !j.overnight ? 'Starts after the current video' : !s.on ? 'Waits until the night queue is on' : open ? 'Starts when its turn comes' : `Starts after ${s.from}`);
   const live = queue.some((j) => j.status === 'running');
   return (
     <section className="card stack tight">

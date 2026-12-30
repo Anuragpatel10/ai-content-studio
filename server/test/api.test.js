@@ -224,6 +224,24 @@ test('night jobs wait for the night window', async () => {
   assert.equal(inWindow('22:30', '06:00', new Date(2027, 0, 1, 6, 0)), false);
 });
 
+test('a waiting video says why it does not start', async () => {
+  const ch = await M.Channel.findOne();
+  const [day, night] = await M.Video.create(['Day', 'Night'].map((title) => ({ title, channel: ch._id, scenes: [{ narration: 'एक', durationSec: 5 }] })));
+  await call('POST', `/api/videos/${day.id}/produce`); await call('POST', `/api/videos/${night.id}/produce`, { overnight: true });
+  const old = (await M.settings()).protection.minDiskGb;
+  const why = async (v) => (await call('GET', `/api/videos/${v.id}`)).body.job.hold;
+  await sample();
+  await M.Settings.updateOne({ key: 'studio' }, { 'protection.minDiskGb': 1e9 });
+  await tick(1000, noon);
+  assert.match(await why(day), /disk space/); assert.equal(await why(night), null, 'it waits for the night');
+  await tick(1000, new Date(2027, 0, 5, 23, 0));
+  assert.match(await why(night), /disk space/);
+  assert.match((await call('GET', '/api/overnight')).body.queue[0].hold, /disk space/);
+  await M.Settings.updateOne({ key: 'studio' }, { 'protection.minDiskGb': old });
+  for (const v of [day, night]) { await call('POST', `/api/videos/${v.id}/cancel`); await call('DELETE', `/api/videos/${v.id}`); }
+  await noHolds(); await tick(1000, noon);
+});
+
 test('the night queue can be ordered, emptied and shows what failed', async () => {
   await M.Job.updateMany({ status: { $in: ['running', 'waiting'] } }, { status: 'cancelled' });
   const ch = await M.Channel.findOne();

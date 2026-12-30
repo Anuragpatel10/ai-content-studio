@@ -79,12 +79,13 @@ export function Producing() {
     const waiting = j.status === 'waiting';
     const count = j.scene ? ` ${j.scene} of ${j.scenes}` : '';
     const line = waiting ? 'Waiting' : j.phase ? `${NOW[j.phase] ?? j.phase}${count}` : 'Starting';
-    const under = waiting ? (j.overnight ? 'Starts in tonight’s window' : j.behind ? `Starts after ${j.behind}` : 'Starting soon') : j.hold ? `Paused · ${j.hold}` : [`${j.pct}% complete`, j.left != null && `about ${left(j.left)} left`].filter(Boolean).join(' · ');
+    const under = j.hold ? `Paused · ${j.hold}` : waiting ? (j.overnight ? 'Starts in tonight’s window' : j.behind ? `Starts after ${j.behind}` : 'Starting soon') : [`${j.pct}% complete`, j.left != null && `about ${left(j.left)} left`].filter(Boolean).join(' · ');
     const step = waiting ? -1 : Math.max(0, PHASES.findIndex(([k]) => k === j.phase));
     const shown = v.scenes[Math.max(0, (j.scene || 1) - 1)]?.art || v.scenes.findLast((s) => s.art)?.art;
     return (
       <Page art={v.art} crumb="Videos / Producing" eyebrow={EYE} title={j.note ? 'Producing changes' : 'Producing video'} sub={sub}>
         <div className="stack">
+          {j.hold && <Banner tone="warn" title={waiting ? 'Your video has not started yet' : 'Your video is paused'} sub={`${j.hold}. It goes on by itself when this is over.`}><Btn to="/system/protection">Change the limits</Btn></Banner>}
           <Banner tone="work" title={waiting ? 'Your video is in the queue' : j.note ? `The studio is rebuilding: ${j.note.toLowerCase()}` : 'The studio is making your video'} sub="You can leave this page. Keep this computer awake until it finishes.">
             {waiting && <Btn disabled={busy} onClick={() => act(`/videos/${id}/first`, {}, 'Moved to the front')}>Make this first</Btn>}
             <Btn kind="danger" onClick={() => setStop(true)}>Cancel</Btn>
