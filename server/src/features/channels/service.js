@@ -1,11 +1,11 @@
-import { Router } from 'express';
-import { Channel, Idea, Plan, Series, Video, ViewCount, YtVideo } from '../models.js';
-import { HttpError, dayKey, must, pick } from '../lib.js';
-import { WriterError } from '../ai.js';
-import { writeBrief } from '../writer.js';
-import { YouTubeError, resolveChannel, syncChannel } from '../youtube.js';
+/** Channels: the rules and the data behind them. Knows nothing about web requests; routes.js calls it. */
+import { Channel, Idea, Plan, Series, Video, ViewCount, YtVideo } from '../../models.js';
+import { HttpError, dayKey, must, pick } from '../../lib.js';
+import { WriterError } from '../../ai.js';
+import { writeBrief } from '../../writer.js';
+import { YouTubeError, resolveChannel, syncChannel } from '../../youtube.js';
 
-const r = Router();
+/** What the user may change. */
 const FIELDS = ['name', 'handle', 'blurb', 'art', 'brief', 'defaultType', 'defaultStyle', 'defaultVoice', 'look', 'defaultVisibility', 'madeForKids'];
 const load = async (id) => must(await Channel.findById(id), 'Channel');
 function fields(body) {
@@ -36,14 +36,12 @@ async function overview(channels) {
     };
   });
 }
-r.get('/channels', async (req, res) => res.json(await overview(await Channel.find().sort('order createdAt').lean())));
-r.post('/channels', async (req, res) => {
-  const body = fields({ ...req.body, name: req.body?.name ?? '' });
-  const last = await Channel.findOne().sort('-order').select('order');
-  res.status(201).json(await Channel.create({ ...body, order: last ? last.order + 1 : 0 }));
-});
-r.get('/channels/:id', async (req, res) => {
-  const c = (await load(req.params.id)).toObject();
+const forget = (c) => Promise.all([YtVideo.deleteMany({ channel: c._id }), ViewCount.deleteMany({ channel: c._id })]);
+
+export const listChannels = async () => overview(await Channel.find().sort('order createdAt').lean());
+
+export async function getChannel(id) {
+  const c = (await load(id)).toObject();
   const own = { channel: c._id };
   const [[seen], recent, series, public_] = await Promise.all([
     overview([c]),
@@ -51,38 +49,41 @@ r.get('/channels/:id', async (req, res) => {
     Series.countDocuments(own),
     YtVideo.aggregate([{ $match: own }, { $group: { _id: null, videos: { $sum: 1 }, views: { $sum: '$views' } } }]),
   ]);
-  res.json({ ...seen, recent, series, public: c.connected ? pick(public_[0] ?? { videos: 0, views: 0 }, ['videos', 'views']) : null });
-});
-/** Draft a brief with the AI from what is on screen, saved or not. Nothing is stored. */
-r.post('/channels/:id/brief', async (req, res) => {
-  const c = await load(req.params.id);
-  const stop = new AbortController();
-  res.on('close', () => stop.abort()); // the page was closed: do not keep the AI running
-  const titles = (await Video.find({ channel: c._id }).sort('-touchedAt').limit(10).select('title')).map((v) => v.title);
-  try {
-    res.json({ brief: await writeBrief({ ...c.toObject(), ...pick(req.body, ['name', 'blurb', 'brief', 'defaultType', 'madeForKids']), titles, signal: stop.signal }) });
-  } catch (e) {
-    if (!stop.signal.aborted) throw e instanceof WriterError ? new HttpError(502, e.message) : e;
-  }
-});
-r.patch('/channels/:id', async (req, res) => res.json(await (await load(req.params.id)).set(fields(req.body)).save()));
-r.delete('/channels/:id', async (req, res) => {
-  const c = await load(req.params.id);
+  return { ...seen, recent, series, public: c.connected ? pick(public_[0] ?? { videos: 0, views: 0 }, ['videos', 'views']) : null };
+}
+
+export async function addChannel(input) {
+  const body = fields({ ...input, name: input?.name ?? '' });
+  const last = await Channel.findOne().sort('-order').select('order');
+  return Channel.create({ ...body, order: last ? last.order + 1 : 0 });
+}
+
+export const changeChannel = async (id, input) => (await load(id)).set(fields(input)).save();
+
+/** Delete a channel and everything that belongs only to it. Its videos must be gone first. */
+export async function deleteChannel(id) {
+  const c = await load(id);
   const n = await Video.countDocuments({ channel: c._id });
   if (n) throw new HttpError(409, `${c.name} still has ${n} ${n === 1 ? 'video' : 'videos'}. Delete them first.`);
   const own = { channel: c._id };
-  await Promise.all([Plan.deleteMany(own), Series.deleteMany(own), YtVideo.deleteMany(own), ViewCount.deleteMany(own), Idea.updateMany(own, { $unset: { channel: 1 } })]);
+  await Promise.all([Plan.deleteMany(own), Series.deleteMany(own), forget(c), Idea.updateMany(own, { $unset: { channel: 1 } })]);
   await c.deleteOne();
-  res.json({ ok: true });
-});
+}
 
-const forget = (c) => Promise.all([YtVideo.deleteMany({ channel: c._id }), ViewCount.deleteMany({ channel: c._id })]);
+/** Draft a brief with the AI from what is on screen, saved or not. Nothing is stored. */
+export async function draftBrief(id, input, { signal } = {}) {
+  const c = await load(id);
+  const titles = (await Video.find({ channel: c._id }).sort('-touchedAt').limit(10).select('title')).map((v) => v.title);
+  try {
+    return await writeBrief({ ...c.toObject(), ...pick(input, ['name', 'blurb', 'brief', 'defaultType', 'madeForKids']), titles, signal });
+  } catch (e) { throw e instanceof WriterError ? new HttpError(502, e.message) : e; }
+}
 
 /** Link a public YouTube channel and read its numbers. Nothing on YouTube changes. */
-r.post('/channels/:id/youtube', async (req, res) => {
-  const c = await load(req.params.id);
+export async function linkYouTube(id, url) {
+  const c = await load(id);
   let found;
-  try { found = await resolveChannel(req.body?.url); } catch (e) { throw e instanceof YouTubeError ? new HttpError(400, e.message) : e; }
+  try { found = await resolveChannel(url); } catch (e) { throw e instanceof YouTubeError ? new HttpError(400, e.message) : e; }
   const other = await Channel.findOne({ _id: { $ne: c._id }, 'youtube.id': found.id });
   if (other) throw new HttpError(409, `That YouTube channel is already linked to ${other.name}`);
   if (c.youtube?.id !== found.id) await forget(c);
@@ -95,21 +96,23 @@ r.post('/channels/:id/youtube', async (req, res) => {
     await Channel.updateOne({ _id: c._id }, { $set: { connected: false }, $unset: { youtube: 1, lastSync: 1 } });
     throw new HttpError(502, out.youtube.error);
   }
-  res.json(out);
-});
-r.post('/channels/:id/sync', async (req, res) => {
-  const c = await load(req.params.id);
+  return out;
+}
+
+/** Read the public numbers again now. */
+export async function checkYouTube(id) {
+  const c = await load(id);
   if (!c.connected) throw new HttpError(409, `Link ${c.name} to YouTube first`);
   const out = must(await syncChannel(c), 'Channel');
   if (out.youtube?.error) throw new HttpError(502, out.youtube.error);
-  res.json(out);
-});
-r.delete('/channels/:id/youtube', async (req, res) => {
-  const c = await load(req.params.id);
+  return out;
+}
+
+/** Remove the link and the numbers that came with it. */
+export async function unlinkYouTube(id) {
+  const c = await load(id);
   c.set({ connected: false, lastSync: undefined, youtube: undefined });
   await c.save();
   await forget(c);
-  res.json(c);
-});
-
-export default r;
+  return c;
+}

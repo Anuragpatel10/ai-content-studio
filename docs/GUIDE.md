@@ -415,10 +415,12 @@ Main collections in `server/src/models.js`: `Channel`, `Video` (with its scenes 
 
 Everything is under `/api` and uses JSON. Errors look like `{ "error": "message" }`.
 
+The server is moving to **feature folders**, starting with `features/channels/`. In each one, `routes.js` reads the request and sends the answer, and `service.js` holds the rules and the database work. A route never uses the database itself, and a test checks this. The other features are still in `routes/`.
+
 | Address | Code | For |
 |---|---|---|
 | `/api/videos` | `routes/videos.js` | Videos, scripts, production, downloads, publishing |
-| `/api/channels` | `routes/channels.js` | Channels and YouTube links |
+| `/api/channels` | `features/channels/` | Channels and YouTube links |
 | `/api/series`, `/characters`, `/voices`, `/uploads` | `routes/library.js` | Things videos use |
 | `/api/ideas`, `/searches`, `/plans`, `/overnight`, `/overnight/queue` | `routes/plan.js`, `planner.js` | Planning |
 | `/api/analytics`, `/patterns` | `routes/grow.js` | Public numbers |

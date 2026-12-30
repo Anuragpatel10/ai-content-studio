@@ -7,7 +7,7 @@ import videos from './routes/videos.js';
 import library from './routes/library.js';
 import plan from './routes/plan.js';
 import grow from './routes/grow.js';
-import channels from './routes/channels.js';
+import channels from './features/channels/routes.js';
 import studio from './routes/studio.js';
 
 /** `movies` is the running movie studio (see movie/). Without it, as in the older tests, the app works as before. */

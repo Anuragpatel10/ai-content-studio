@@ -32,7 +32,7 @@ const { default: express } = await import('express');
 const { ROOT, dayKey } = await import('../src/lib.js');
 const Y = await import('../src/youtube.js');
 const M = await import('../src/models.js');
-const { default: channels } = await import('../src/routes/channels.js');
+const { default: channels } = await import('../src/features/channels/routes.js');
 const { default: grow, gains } = await import('../src/routes/grow.js');
 
 let db; let server; let base;
