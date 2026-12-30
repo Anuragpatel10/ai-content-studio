@@ -69,20 +69,6 @@ test('TRELLIS: sends all views in one request and downloads the result', async (
   const out = await M.makeModel(M.trellis, model(), path.join(db.tmp, 't.glb'), hooks(), { pollMs: 10 });
   assert.deepEqual(out.views, ['front', 'back']); const post = s.seen.find((x) => x.method === 'POST')!; assert.equal(post.url, '/generate_multi_no_preview'); assert.equal(post.body.toString().split('name="image_list_base64"').length - 1, 2); s.close();
 });
-test('Tripo: uploads the views, waits, downloads and counts the credits; without a key it refuses', async () => {
-  let polls = 0; costs.length = 0;
-  const s = await server((q, _b, r) => {
-    if (q.url === '/files') return json(r, { code: 0, data: { file_token: 'tok' } });
-    if (q.url === '/generation/multiview-to-model') return json(r, { code: 0, data: { task_id: 'k', status: 'queued' } });
-    if (q.url === '/tasks/k') return json(r, { code: 0, data: ++polls < 2 ? { status: 'running', progress: 40 } : { status: 'success', progress: 100, output: { model_url: `${s.url}/m.glb` }, credits_consumed: 40 } });
-    r.writeHead(200); return r.end(tinyGlb());
-  });
-  process.env.TRIPO_URL = s.url; delete process.env.TRIPO_API_KEY;
-  await assert.rejects(M.makeModel(M.tripo, model(), path.join(db.tmp, 'x.glb'), hooks()), /TRIPO_API_KEY/);
-  process.env.TRIPO_API_KEY = 'test-key'; await M.makeModel(M.tripo, model(), path.join(db.tmp, 'x.glb'), hooks(), { pollMs: 5 });
-  const post = s.seen.find((x) => x.url!.startsWith('/generation'))!; assert.equal(post.headers.authorization, 'Bearer test-key'); assert.deepEqual(JSON.parse(post.body.toString()).inputs, [{ front: 'tok' }, { back: 'tok' }]); assert.deepEqual(costs, [{ credits: 40 }]);
-  assert.equal(s.seen.at(-1)!.headers.authorization, undefined, 'the key is not sent to the download server'); s.close();
-});
 test('a damaged model from a provider is refused', async () => {
   const s = await server((q, _b, r) => (q.url === '/send' ? json(r, { uid: 'u' }) : json(r, { status: 'completed', model_base64: tinyGlb().subarray(0, 200).toString('base64') })));
   process.env.HUNYUAN3D_URL = s.url; await assert.rejects(M.makeModel(M.hunyuan3d, model(), path.join(db.tmp, 'bad.glb'), hooks(), { pollMs: 5 }), /not usable/); s.close();

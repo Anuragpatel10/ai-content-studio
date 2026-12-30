@@ -323,7 +323,7 @@ Browser (React)  ──►  Server (Express)  ──►  MongoDB
                         │
                         └── Orchestrator: AI studio
                               Claude Code · Blender · Chromium + Three.js · voices · ffmpeg
-                              optional: ComfyUI · Hunyuan3D · TRELLIS · Tripo · Runway · Gemini
+                              optional: ComfyUI · Hunyuan3D · TRELLIS · Runway · Gemini
 ```
 
 | Folder | What it holds |
@@ -479,7 +479,7 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 - **The AI you chose** (Claude from Anthropic, or Codex from OpenAI) receives your topics, notes, briefs, scripts and character descriptions. A new episode of a series also sends the earlier episodes. For ideas it also gets your video titles and public view counts. This counts towards your usage there. With Claude, if `ANTHROPIC_API_KEY` is set, it may be billed to that account instead.
 - **Google receives** the words you type under **Searches**, and YouTube sees requests for the channels and videos you link.
 - **Voices and video files** are made on your computer.
-- **Cloud services in AI studio**, such as Runway, Gemini or Tripo, receive what they need to make a clip or model. They need a key. Runway and Gemini also need a limit above 0 in the film. Tripo checks the limit only after a model is made, so its first model is charged even when the limit is 0.
+- **Cloud services in AI studio**, such as Runway or Gemini, receive what they need to make a clip. They need a key, and a limit above 0 in the film.
 - **The app never publishes anything.** It has no access to your YouTube account.
 
 ## Where to change things

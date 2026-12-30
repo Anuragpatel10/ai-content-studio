@@ -26,9 +26,6 @@ export const config = {
   get hunyuanRemote() { return process.env.HUNYUAN3D_REMOTE === '1'; },
   get trellisUrl() { return (process.env.TRELLIS_URL || 'http://127.0.0.1:7960').replace(/\/$/, ''); },
   get trellisRemote() { return process.env.TRELLIS_REMOTE === '1'; },
-  get tripoKey() { return process.env.TRIPO_API_KEY || ''; },
-  get tripoUrl() { return (process.env.TRIPO_URL || 'https://openapi.tripo3d.com/v3').replace(/\/$/, ''); },
-  get tripoModel() { return process.env.TRIPO_MODEL || 'v3.5-20261108'; },
   /** auto (a local one or none), comfyui, runway, gemini or none. */
   get videoProvider() { return process.env.MOVIE_VIDEO_PROVIDER || 'auto'; },
   get comfyVideoModel() { return process.env.COMFYUI_VIDEO_MODEL || 'wan2.2_ti2v_5B_fp16.safetensors'; },

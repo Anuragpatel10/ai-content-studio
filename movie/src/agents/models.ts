@@ -26,7 +26,7 @@ async function portrait(ctx: Context, id: string, name: string, input: string, e
 }
 
 export const imageTo3D: Agent = {
-  id: 'image-to-3d', name: 'Image to 3D', tools: ['Hunyuan3D', 'TRELLIS', 'Tripo', 'Built-in model kit', 'GLB checker'],
+  id: 'image-to-3d', name: 'Image to 3D', tools: ['Hunyuan3D', 'TRELLIS', 'Built-in model kit', 'GLB checker'],
   responsibilities: ['Turn pictures into 3D models', 'Use several views where the model supports it', 'Follow generation jobs', 'Check every model file'],
   retry: { attempts: 3, backoffMs: 10_000 }, lane: async () => { const p = await modelProvider(); return p.usesGpu() ? 'gpu' : p.id === 'procedural' ? 'blender' : 'cpu'; },
   actions: {

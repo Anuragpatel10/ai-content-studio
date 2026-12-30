@@ -1,6 +1,6 @@
 ---
 name: image-to-3d-agent
-description: "Works on the movie studio's image-to-3D providers (Hunyuan3D, TRELLIS, Tripo, model kit) and the GLB checks. Use it to add a provider or when a generated model is refused."
+description: "Works on the movie studio's image-to-3D providers (Hunyuan3D, TRELLIS, model kit) and the GLB checks. Use it to add a provider or when a generated model is refused."
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 

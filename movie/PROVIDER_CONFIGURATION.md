@@ -2,19 +2,19 @@
 
 Settings go in `server/.env`; the server, the CLI and extra workers all read it. Restart after a change. **AI studio > Providers** shows what is in use, what is ready and how to set up the others.
 
-**Tested only against fake servers that follow the real protocols: ComfyUI (pictures and video), Hunyuan3D, TRELLIS, Tripo, Runway and Gemini.** None of them has been run for real with this studio yet.
+**Tested only against fake servers that follow the real protocols: ComfyUI (pictures and video), Hunyuan3D, TRELLIS, Runway and Gemini.** None of them has been run for real with this studio yet.
 
 ## Which provider is used
 
 | Setting | `auto` (default) picks | Can be set to |
 |---|---|---|
 | `MOVIE_IMAGE_PROVIDER` | ComfyUI if it runs, then Claude, then the colour card | `comfyui`, `claude`, `card` |
-| `MOVIE_MODEL3D_PROVIDER` | Hunyuan3D if it runs, then TRELLIS, then the kit | `hunyuan3d`, `trellis`, `tripo`, `procedural` |
+| `MOVIE_MODEL3D_PROVIDER` | Hunyuan3D if it runs, then TRELLIS, then the kit | `hunyuan3d`, `trellis`, `procedural` |
 | `MOVIE_VOICE_PROVIDER` | (default `studio`) | `studio`, `command`, `none` |
 | `MOVIE_VIDEO_PROVIDER` | ComfyUI if it has the video model, else none | `comfyui`, `runway`, `gemini`, `none` |
 | `MOVIE_LLM` | (default `claude`) | `claude` (the AI chosen under **System > AI**, Claude or Codex), `off` |
 
-A provider you name is never replaced by another one; if it is not ready, the task fails and says why. `auto` never picks Tripo, Runway or Gemini, because they cost money.
+A provider you name is never replaced by another one; if it is not ready, the task fails and says why. `auto` never picks Runway or Gemini, because they cost money.
 
 Only characters go through image-to-3D. Sets and props are always built in Blender. An image-to-3D model refuses colour cards as input.
 
@@ -64,15 +64,6 @@ The server of **Hunyuan3D-2.1** works too. If you start it with a key (`HY3D_API
 Made for [trellis-stable-projectorz](https://github.com/IgorAherne/trellis-stable-projectorz), which has a one-click installer for Windows and steps for a manual install. Start its API server (`run-fp16.bat`, or `python api_spz/main_api.py`), by default on port 7960. It uses the front, side and back views.
 
 `TRELLIS_URL` (default `http://127.0.0.1:7960`), `TRELLIS_VRAM_GB` (7), `TRELLIS_REMOTE` (off).
-
-## Tripo (paid cloud)
-
-```
-MOVIE_MODEL3D_PROVIDER=tripo
-TRIPO_API_KEY=
-```
-
-Uses the [v3 API](https://developers.tripo3d.com/en/docs/generation-image-to-model/standard) with several views. Your pictures are uploaded to Tripo, and every model costs credits, also when you redo one. The credits are added to the film. `TRIPO_MODEL` (default `v3.5-20261108`) and `TRIPO_URL` can be changed.
 
 ## Video clips
 

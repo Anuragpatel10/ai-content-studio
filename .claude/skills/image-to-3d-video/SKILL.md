@@ -47,7 +47,7 @@ Start new JSON from `templates/`: `project`, `character`, `environment`, `scene`
 - **Never call a procedural asset AI-generated.** Without an image-to-3D model the built-in kit makes the figure, and the label says so.
 - **Never overwrite.** Files are versioned (`rabbit.v2.glb`). Approved work is only redone when the person says so (`force`).
 - **One heavy GPU job at a time** on 8 GB. Do not start ComfyUI and an image-to-3D model side by side.
-- **Do not spend money unasked.** Tripo runs only when `MOVIE_MODEL3D_PROVIDER=tripo` is set by the user.
+- **Do not spend money unasked.** Runway and Gemini run only when the user names one in `MOVIE_VIDEO_PROVIDER` and raises the limit of the film.
 - **Everything drawn is a pure function of time.** No `Math.random()`, no `Date.now()` in the engine.
 - **A failed step stays visible.** Do not skip it or replace its result silently.
 - Look at stills before a full render, and estimate a long render first: frames × seconds per frame.
@@ -62,7 +62,7 @@ Read only what the task needs.
 | [agent-architecture](references/agent-architecture.md) | the agents, messages, retries, queues; adding an action |
 | [image-generation](references/image-generation.md) | ComfyUI, workflows, Claude drawings |
 | [character-consistency](references/character-consistency.md) | keeping one identity from drawing to film |
-| [image-to-3d](references/image-to-3d.md) | Hunyuan3D, TRELLIS, Tripo, the model kit, limits |
+| [image-to-3d](references/image-to-3d.md) | Hunyuan3D, TRELLIS, the model kit, limits |
 | [blender-processing](references/blender-processing.md) | the Blender workers and their JSON |
 | [character-rigging](references/character-rigging.md) | skeletons, landmarks, weights |
 | [threejs-scene-engine](references/threejs-scene-engine.md) | scene files, the stage, engine modules |

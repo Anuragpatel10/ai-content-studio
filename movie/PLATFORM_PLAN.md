@@ -40,7 +40,7 @@ Words used: **tested** = built, tested and used for a real film or page here. **
 | Explainers and advertisements | tested | product shots were drawings, not AI video |
 | 2D stories | partial | pictures move as a whole; no jointed characters. No film of this kind has been made |
 | Realistic AI video | needs a model or a key | adapters for Wan 2.2 in ComfyUI, Runway and Gemini: built, not tried |
-| Image to 3D | needs a model or a key | Hunyuan3D, TRELLIS, Tripo: built, not tried |
+| Image to 3D | needs a model | Hunyuan3D, TRELLIS: built, not tried |
 | Video to 3D | planned | |
 | Character and place library | tested | reuse in a new film |
 | Effects | tested in the motion engine | 3D films have water, particles and fog |

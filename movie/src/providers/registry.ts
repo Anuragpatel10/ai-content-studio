@@ -50,7 +50,6 @@ const IMAGE: Record<string, Pick<Facts, 'capabilities' | 'needs' | 'cost' | 'pai
 const MODEL: typeof IMAGE = {
   hunyuan3d: { capabilities: ['one picture to a 3D model'], needs: 'A running Hunyuan3D api_server.py', ...free, verified: 'fake-server' },
   trellis: { capabilities: ['one or more pictures to a 3D model'], needs: 'A running trellis-stable-projectorz server', ...free, verified: 'fake-server' },
-  tripo: { capabilities: ['one or more pictures to a 3D model'], needs: 'MOVIE_MODEL3D_PROVIDER=tripo and TRIPO_API_KEY', cost: 'Tripo credits for every model', paid: true, local: false, verified: 'fake-server' },
   procedural: { capabilities: ['figure built from a design, not from a picture'], needs: 'Blender', ...free, verified: 'run' },
 };
 const VIDEO_COST: Record<string, string> = { comfyui: OWN, runway: '12 credits a second (read 2026-12-29)', gemini: 'About $0.07 a second at 720p (read 2026-12-29)' };

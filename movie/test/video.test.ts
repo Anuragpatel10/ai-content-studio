@@ -175,6 +175,6 @@ test('the list of all providers is complete and honest', async () => {
   const { providerList } = await import('../src/providers/registry.ts'); const list = await providerList(); const of = (c: string) => list.filter((p) => p.category === c);
   assert.deepEqual([...new Set(list.map((p) => p.category))], ['llm', 'image', 'video', 'image-to-3d', 'voice', 'music', 'sound-effects', 'render']);
   assert.deepEqual(of('video').map((p) => [p.id, p.paid, p.local, p.verified]), [['comfyui', false, false, 'fake-server'], ['runway', true, false, 'fake-server'], ['gemini', true, false, 'fake-server']]);
-  assert.deepEqual(list.filter((p) => p.paid).map((p) => p.id), ['runway', 'gemini', 'tripo']); assert.ok(list.every((p) => p.name && p.cost && p.capabilities.length && typeof p.ready === 'boolean'));
+  assert.deepEqual(list.filter((p) => p.paid).map((p) => p.id), ['runway', 'gemini']); assert.ok(list.every((p) => p.name && p.cost && p.capabilities.length && typeof p.ready === 'boolean'));
   assert.equal(of('render').find((p) => p.id === 'ffmpeg')!.ready, true); assert.ok(!JSON.stringify(list).includes(RUNWAY_KEY));
 });

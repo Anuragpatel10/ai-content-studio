@@ -5,7 +5,7 @@ React dashboard ── /api/movies ──► routes.ts ──► Orchestrator �
                                                      │                      │
                                               MongoDB (all state)     agents, by lane
                                                                             │
-                     Claude · ComfyUI · Hunyuan3D/TRELLIS/Tripo · Blender · Chromium + Three.js · ffmpeg · voices
+                     Claude · ComfyUI · Hunyuan3D/TRELLIS · Blender · Chromium + Three.js · ffmpeg · voices
                                                                             │
                                                               projects/<slug>/ (all files)
 ```

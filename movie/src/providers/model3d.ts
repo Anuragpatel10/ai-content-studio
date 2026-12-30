@@ -1,4 +1,4 @@
-/** Image-to-3D behind one interface: Hunyuan3D and TRELLIS servers, the Tripo cloud, or the built-in model kit in Blender. */
+/** Image-to-3D behind one interface: Hunyuan3D and TRELLIS servers, or the built-in model kit in Blender. */
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { blender } from '../blender.ts';
@@ -102,45 +102,6 @@ export const trellis: ImageTo3DProvider = {
   validateModel: inspectGlb,
 };
 
-/** Tripo's paid cloud API (v3). It is only used when chosen by name, because every model costs credits. */
-const tripoCall = async (p: string, h: Hooks, init: RequestInit = {}) => {
-  if (!config.tripoKey) throw new FatalError('TRIPO_API_KEY is not set in server/.env');
-  const j: any = await (await call('Tripo', `${config.tripoUrl}${p}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${config.tripoKey}` }, signal: h.signal })).json();
-  if (j.code !== 0) throw new FatalError(`Tripo refused the request: ${j.message ?? `code ${j.code}`}`);
-  return j.data;
-};
-const tripoFile = async (file: string, h: Hooks) => {
-  const f = new FormData();
-  f.set('file', new Blob([new Uint8Array(await fsp.readFile(file))], { type: 'image/png' }), path.basename(file));
-  return (await tripoCall('/files', h, { method: 'POST', body: f })).file_token as string;
-};
-const TRIPO_FAILED = ['failed', 'cancelled', 'canceled', 'banned', 'expired', 'unknown'];
-export const tripo: ImageTo3DProvider = {
-  id: 'tripo', name: 'Tripo (cloud, paid)', procedural: false, label: 'AI 3D model from Tripo', multiView: true, usesGpu: () => false, vramGb: 0,
-  async status() { return config.tripoKey ? { ready: true, note: `${config.tripoModel}. Costs credits; used only when chosen` } : { ready: false, note: 'TRIPO_API_KEY is not set' }; },
-  async generateModel(r, h) { return (await tripoCall('/generation/image-to-model', h, json({ input: await tripoFile(need(r), h), model: config.tripoModel, texture: true, pbr: true }))).task_id; },
-  async generateMultiViewModel(r, h) {
-    const views = Object.entries(r.views ?? {});
-    if (views.length < 2 || !r.views?.front) return this.generateModel(r, h);
-    const inputs = await Promise.all(views.map(async ([k, f]) => ({ [k]: await tripoFile(f!, h) })));
-    return (await tripoCall('/generation/multiview-to-model', h, json({ inputs, model: config.tripoModel, texture: true, pbr: true }))).task_id;
-  },
-  async getJobStatus(job, h) {
-    const d = await tripoCall(`/tasks/${encodeURIComponent(job)}`, h);
-    if (d.status === 'success') return { state: 'done', progress: 1, result: d };
-    if (TRIPO_FAILED.includes(d.status)) return { state: 'failed', progress: 0, error: `the task was ${d.status}` };
-    return { state: d.status === 'queued' ? 'queued' : 'running', progress: (d.progress ?? 0) / 100 };
-  },
-  async downloadModel(_job, s, to, h) {
-    const d: any = s.result;
-    if (!d.output?.model_url) throw new Error('Tripo finished without a model');
-    await fsp.writeFile(to, Buffer.from(await (await call('Tripo', d.output.model_url, { signal: h.signal, timeoutMs: 5 * 60_000 })).arrayBuffer()));
-    if (d.credits_consumed) await h.cost({ credits: Number(d.credits_consumed) });
-    return { credits: d.credits_consumed };
-  },
-  validateModel: inspectGlb,
-};
-
 /** No AI: Blender builds the figure from the design (species, colours, proportions). */
 const kitJobs = new Map<string, { file: string; landmarks: unknown }>();
 export const modelKit: ImageTo3DProvider = {
@@ -159,7 +120,7 @@ export const modelKit: ImageTo3DProvider = {
   validateModel: inspectGlb,
 };
 
-export const MODEL_PROVIDERS: Record<string, ImageTo3DProvider> = { hunyuan3d, trellis, tripo, procedural: modelKit };
+export const MODEL_PROVIDERS: Record<string, ImageTo3DProvider> = { hunyuan3d, trellis, procedural: modelKit };
 export async function modelProvider(): Promise<ImageTo3DProvider> {
   const want = config.modelProvider;
   if (want !== 'auto') { const p = MODEL_PROVIDERS[want]; if (!p) throw new FatalError(`Unknown image-to-3D provider "${want}"`); return p; }

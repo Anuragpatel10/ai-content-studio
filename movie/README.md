@@ -53,7 +53,7 @@ Nothing is labelled as AI unless a model made it. Every file carries a `label` w
 |---|---|---|
 | Script, storyboard, designs | Claude | built-in rules |
 | Reference pictures | ComfyUI, or vector drawings by Claude | colour cards |
-| Characters in 3D | Hunyuan3D, TRELLIS or Tripo | a model kit in Blender |
+| Characters in 3D | Hunyuan3D or TRELLIS | a model kit in Blender |
 | Sets and props | always built from code in Blender | the same |
 | Clips, cameras, sound effects, music | always made by code | the same |
 | Voices | Supertonic 3, on this computer | subtitles only |
@@ -93,6 +93,6 @@ On 29 December 2026, in WSL2 (RTX 4060 Laptop, 8 GB):
 - Claude wrote the script, designs and storyboard and drew the reference pictures. The rabbit, sets and props are procedural models, not AI-generated 3D, because no image-to-3D server was running.
 - Tests passed: orchestrator 15, units 14, universal studio 13, motion engine and edits 13, video providers 15, other providers 10, render 8, RabbitMQ 7 (real broker), engine 5, routes 4, and 36 for the existing server.
 
-Not verified: ComfyUI (pictures and video), Runway, Gemini, Hunyuan3D, TRELLIS and Tripo were tested only against fake servers. Windows without WSL was not tested.
+Not verified: ComfyUI (pictures and video), Runway, Gemini, Hunyuan3D and TRELLIS were tested only against fake servers. Windows without WSL was not tested.
 
 Known limits: no blinking or lip-sync, no depth of field or motion blur, no fade at the end, and no cloud storage. The quality checks cannot judge how a film looks.

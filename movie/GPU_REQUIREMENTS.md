@@ -26,7 +26,7 @@ Without `nvidia-smi` the memory check is skipped; the lock still works.
 
 ## Another computer or a cloud GPU
 
-Point the URL to that server and set `COMFYUI_REMOTE=1`, `HUNYUAN3D_REMOTE=1` or `TRELLIS_REMOTE=1`. The job then skips the local GPU lane and lock. These servers have no protection of their own that the studio can use, so reach them through an SSH tunnel or VPN. Tripo always runs in the cloud.
+Point the URL to that server and set `COMFYUI_REMOTE=1`, `HUNYUAN3D_REMOTE=1` or `TRELLIS_REMOTE=1`. The job then skips the local GPU lane and lock. These servers have no protection of their own that the studio can use, so reach them through an SSH tunnel or VPN.
 
 ## Rendering
 
