@@ -33,14 +33,16 @@ const dates = () => upcoming(new Date(), 60).map((d) => `${dayKey(d.date)} ${d.t
 let running = false;
 export const ideasRunning = () => running;
 
-/** Ask the AI for new ideas, `count` per channel, and put them in the inbox. */
-export async function runIdeas({ channelId, count = 3, signal } = {}) {
+/** Ask the AI for new ideas, `count` per channel, and put them on the Ideas page. `about` and `format` are what the user asked for, if anything. */
+export async function runIdeas({ channelId, about: wish, format, count = 3, signal } = {}) {
   if (running) throw new HttpError(409, 'The AI is already looking for ideas');
   running = true;
   try {
     const channels = await Channel.find(channelId ? { _id: channelId } : {}).sort('order').limit(8);
     if (!channels.length) throw new HttpError(409, channelId ? 'That channel no longer exists' : 'Add a channel first, so the ideas can fit it');
-    const n = Math.min(6, Math.max(1, count));
+    const n = Math.min(6, Math.max(1, Math.round(Number(count)) || 3));
+    const theme = line(wish, 200);
+    const only = ['long', 'short'].includes(format) ? format : null;
     const old = await Idea.find({ kind: 'idea' }).sort('-createdAt').limit(120).distinct('title');
     const parts = await Promise.all(channels.map(async (c, i) => `Channel ${i + 1}\n${await about(c)}`));
     const out = await ask({
@@ -52,7 +54,7 @@ export async function runIdeas({ channelId, count = 3, signal } = {}) {
           properties: { channel: { type: 'integer', description: 'Channel number from the request' }, title: { type: 'string' }, why: { type: 'string' }, format: { type: 'string', enum: ['long', 'short'] } },
         } } },
       },
-      prompt: `Suggest ${n} new video ${n === 1 ? 'idea' : 'ideas'} for each channel.\n\n${parts.join('\n\n')}\n\nToday: ${dayKey()}\nFestivals and national days in the next 60 days: ${dates() || 'none'}. Use one only where it suits the channel and leaves time to make the video.\n${old.length ? `\nAlready suggested, do not repeat or rephrase:\n${old.map((t) => `- ${line(t, 120)}`).join('\n')}\n` : ''}`,
+      prompt: `Suggest ${n} new video ${n === 1 ? 'idea' : 'ideas'} for each channel.${theme ? `\nThe creator wants ideas about this, so every idea must clearly belong to it: ${theme}` : ''}${only ? `\nEvery idea must suit a ${only === 'short' ? 'vertical Short of up to a minute' : 'long-form video'}.` : ''}\n\n${parts.join('\n\n')}\n\nToday: ${dayKey()}\nFestivals and national days in the next 60 days: ${dates() || 'none'}. Use one only where it suits the channel and leaves time to make the video.\n${old.length ? `\nAlready suggested, do not repeat or rephrase:\n${old.map((t) => `- ${line(t, 120)}`).join('\n')}\n` : ''}`,
     });
     const seen = new Set([...old, ...(await Video.distinct('title'))].map(same));
     const per = new Map();
@@ -62,7 +64,7 @@ export async function runIdeas({ channelId, count = 3, signal } = {}) {
       const title = line(i?.title, 100);
       if (!c || !title || seen.has(same(title)) || (per.get(c.id) ?? 0) >= n) continue;
       seen.add(same(title)); per.set(c.id, (per.get(c.id) ?? 0) + 1);
-      rows.push({ kind: 'idea', title, why: line(i.why, 300), format: i.format === 'short' ? 'short' : 'long', source: madeBy(out)?.name ?? 'AI', channel: c._id });
+      rows.push({ kind: 'idea', title, why: line(i.why, 300), format: only ?? (i.format === 'short' ? 'short' : 'long'), source: madeBy(out)?.name ?? 'AI', channel: c._id });
     }
     if (!rows.length) throw new HttpError(502, 'The AI did not find anything new this time. Try again.');
     return await Idea.insertMany(rows);

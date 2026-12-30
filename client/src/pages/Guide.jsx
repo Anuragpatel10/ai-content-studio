@@ -60,7 +60,7 @@ const TOPICS = [
     ['Remove', 'Takes the film out of the studio. Its files stay in the projects folder.'],
   ] },
   { tab: 'plan', title: 'Plan', rows: [
-    ['Ideas', 'Topics from AI, festival dates, YouTube searches and your own notes.', '/ideas', 'Open Ideas'],
+    ['Ideas', 'Tell the AI what you want ideas about, or start from a festival, a YouTube search or a viewer’s question.', '/ideas', 'Open Ideas'],
     ['Daily ideas', 'Off until you turn them on, because they use your AI limits every day.', '/ideas', 'Open Ideas'],
     ['Launch plan', 'A week for one channel, filled with videos you already have. It does not make or publish them.', '/launch-plan', 'Open Launch plan'],
     ['Overnight', 'Add videos in the evening, and approve or reject them in the morning. Keep the computer on.', '/overnight', 'Open Overnight'],

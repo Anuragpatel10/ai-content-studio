@@ -64,6 +64,29 @@ test('ideas come from Claude, fit the channels and never repeat', async () => {
   assert.equal(r.status, 502); assert.match(r.body.error, /not signed in/);
 });
 
+test('the user can say what the ideas are about, edit them and bring them back', async () => {
+  const a = await M.Channel.findOne({ name: 'Kahani' });
+  const x = (title) => ({ channel: 1, title, why: 'fits', format: 'long' });
+  ideas(x('समुद्र की कहानी'), x('मछली रानी'), x('तीसरी'));
+  const r = await call('POST', '/api/ideas/run', { channel: a.id, about: 'समुद्र के जानवर', format: 'short', count: 2 });
+  assert.equal(r.body.added, 2);
+  for (const t of ['Suggest 2 new', 'belong to it: समुद्र के जानवर', 'vertical Short']) assert.ok(asked().includes(t), t);
+  const i = await M.Idea.findOne({ title: 'मछली रानी' });
+  assert.equal(i.format, 'short', 'the format asked for wins');
+  const edit = (body) => call('PATCH', `/api/ideas/${i.id}`, body);
+  assert.equal((await edit({ title: ' नई मछली ', why: 'note', format: 'long', channel: '' })).status, 200);
+  const now = await M.Idea.findById(i.id);
+  assert.deepEqual([now.title, now.why, now.format, now.channel], ['नई मछली', 'note', 'long', undefined]);
+  for (const bad of [{ title: ' ' }, { format: 'square' }]) assert.equal((await edit(bad)).status, 400);
+  assert.equal((await edit({ channel: i.id })).status, 404);
+  const titles = async (q) => (await call('GET', `/api/ideas?${q}`)).body.items.map((t) => t.title);
+  await edit({ status: 'dismissed' });
+  assert.ok((await titles('status=dismissed')).includes('नई मछली')); assert.ok(!(await titles('')).includes('नई मछली'));
+  await edit({ status: 'open' });
+  assert.ok((await titles('')).includes('नई मछली'));
+  await M.Idea.deleteMany({ title: { $in: ['नई मछली', 'समुद्र की कहानी'] } });
+});
+
 test('users keep their own ideas and questions', async () => {
   assert.equal((await call('POST', '/api/ideas', { title: ' ' })).status, 400);
   const mine = await call('POST', '/api/ideas', { title: 'मेरा विचार', source: 'Claude' });

@@ -200,16 +200,20 @@ The other AI studio pages are **Library** (characters and places to use again), 
 
 ## Planning
 
-**Ideas** has six tabs:
+**Ideas** has five tabs:
 
-| Tab | What it shows |
+| Tab | What it is for |
 |---|---|
-| Inbox | Topics Claude suggests from your briefs, earlier videos and coming festivals |
-| Calendar | Festivals and national days |
+| Ideas | Ask the AI for topics, and keep your own. Say what they should be about, or leave it empty and the AI chooses from your briefs, earlier videos and coming festivals |
+| Festivals and dates | Festivals and national days |
 | Searches | What people type on YouTube, from YouTube's own suggestions, without numbers |
-| Idea bank | Ideas you saved |
 | What works | Videos on your linked channels with more views than usual. Needs at least five public videos |
-| Research | Questions to check before making a video |
+| Questions | What viewers ask, and things to check |
+
+The last four can each start a request to the AI for ideas on that subject.
+
+- **Edit** an idea to change its topic, notes, channel or format. The notes are filled in under **Notes for the writer** when you choose **Make video**, and the AI reads them for the script.
+- **Show** switches between all ideas, saved ones, those made into a video and those you dismissed. **Bring back** returns a dismissed idea.
 
 Daily ideas are off until you turn them on, because they use Claude every day.
 

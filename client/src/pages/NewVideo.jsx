@@ -11,7 +11,7 @@ const LENGTHS = { long: [[150, '2–3 minutes'], [270, '4–5 minutes'], [450, '
 function Form({ channels }) {
   const [params] = useSearchParams();
   const first = channels.find((c) => c._id === params.get('channel')) ?? channels[0];
-  const [f, setF] = useState({ channel: first?._id, series: params.get('series') ?? '', title: params.get('title') ?? '', type: TYPES.find(([t]) => t === params.get('type'))?.[0] ?? first?.defaultType ?? 'Short story', format: params.get('format') === 'short' ? 'short' : 'long', durationSec: params.get('format') === 'short' ? 45 : 450, script: '' });
+  const [f, setF] = useState({ channel: first?._id, series: params.get('series') ?? '', title: params.get('title') ?? '', note: params.get('why') ?? '', type: TYPES.find(([t]) => t === params.get('type'))?.[0] ?? first?.defaultType ?? 'Short story', format: params.get('format') === 'short' ? 'short' : 'long', durationSec: params.get('format') === 'short' ? 45 : 450, script: '' });
   const [paste, setPaste] = useState(false);
   const [act, busy] = useAct();
   const go = useNavigate();
@@ -35,9 +35,10 @@ function Form({ channels }) {
       <section className="card stack tight">
         <div className="split">
           <Field label="Channel"><Select value={f.channel} onChange={(id) => set({ channel: id, series: '', cast: undefined, type: channels.find((c) => c._id === id).defaultType })} options={channels.map((c) => [c._id, c.name])} /></Field>
-          <Field label="Topic" hint={params.get('why') ?? 'One sentence is enough.'}><Input value={f.title} onChange={(title) => set({ title })} maxLength={100} required placeholder="शेर और चतुर खरगोश की कहानी" /></Field>
+          <Field label="Topic" hint="One sentence is enough."><Input value={f.title} onChange={(title) => set({ title })} maxLength={100} required placeholder="शेर और चतुर खरगोश की कहानी" /></Field>
         </div>
         {mine.length > 0 && <Field label="Series" hint={series ? `This becomes episode ${series.episodes.length + 1}.${paste || !series.episodes.length ? '' : ' The AI reads the earlier episodes first.'}` : 'Optional.'}><Select value={f.series} onChange={(id) => set({ series: id, cast: undefined })} options={[['', 'Not in a series'], ...mine.map((s) => [s._id, s.name])]} /></Field>}
+        {!paste && <Field label="Notes for the writer" hint="Optional. What must be in the story, how it ends, or what to leave out."><Area rows={2} value={f.note} onChange={(note) => set({ note })} maxLength={500} /></Field>}
         {!paste && <CastPicker label="Who is in it" value={cast} onChange={(x) => set({ cast: x })} hint={cast.length ? 'The AI gives each of them a part.' : 'Optional. If you choose nobody, the AI uses a character only when the topic fits.'} />}
         {paste && <Field label="Your script" hint="Leave a blank line between scenes."><Area rows={6} value={f.script} onChange={(script) => set({ script })} /></Field>}
         <div><Btn kind="link" onClick={() => setPaste(!paste)}>{paste ? 'Write it for me instead' : 'Paste your own script'}</Btn></div>

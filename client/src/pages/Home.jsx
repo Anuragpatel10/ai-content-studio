@@ -6,7 +6,7 @@ import { useSummary } from '../Shell.jsx';
 import { useContext, useEffect } from 'react';
 import { CrumbContext } from '../ui.jsx';
 
-const QUICK = [['/videos/new', 'New video', 'Start with a topic', Plus, 'blue'], ['/ideas', 'Pick an idea', 'Open your inbox', Lightbulb, 'amber'], ['/movies', 'Make a film', 'Open AI studio', Clapperboard, 'orange'], ['/overnight', 'Fill the night', 'Set up the queue', Moon, 'indigo']];
+const QUICK = [['/videos/new', 'New video', 'Start with a topic', Plus, 'blue'], ['/ideas', 'Pick an idea', 'See your topics', Lightbulb, 'amber'], ['/movies', 'Make a film', 'Open AI studio', Clapperboard, 'orange'], ['/overnight', 'Fill the night', 'Set up the queue', Moon, 'indigo']];
 
 /** Shown until the first video exists. Each step is ticked from real data. */
 function Start({ s }) {

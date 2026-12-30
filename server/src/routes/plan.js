@@ -13,9 +13,10 @@ const viaAi = async (work) => { try { return await work; } catch (e) { throw e i
 
 r.get('/ideas', async (req, res) => {
   const kind = ['idea', 'research', 'date'].includes(req.query.kind) ? req.query.kind : 'idea';
+  const status = ['dismissed', 'used'].includes(req.query.status) ? req.query.status : 'open';
   const s = await settings();
   const items = kind === 'date' ? upcoming()
-    : await Idea.find({ kind, status: 'open', ...(req.query.saved === '1' && { saved: true }) }).sort('-createdAt').populate('channel', 'name');
+    : await Idea.find({ kind, status, ...(req.query.saved === '1' && { saved: true }) }).sort('-createdAt').populate('channel', 'name');
   res.json({ items, run: s.ideaRun, running: ideasRunning() });
 });
 const SOURCES = ['YouTube search', 'Your channel', 'Research'];
@@ -33,11 +34,16 @@ r.post('/ideas', async (req, res) => {
 });
 r.post('/ideas/run', async (req, res) => {
   const channelId = typeof req.body?.channel === 'string' && req.body.channel ? req.body.channel : undefined;
-  res.json({ added: (await viaAi(runIdeas({ channelId }))).length });
+  const { about, format, count } = req.body ?? {};
+  res.json({ added: (await viaAi(runIdeas({ channelId, about: typeof about === 'string' ? about : '', format, count }))).length });
 });
 r.patch('/ideas/:id', async (req, res) => {
   const i = must(await Idea.findById(req.params.id), 'Idea');
-  res.json(await i.set(pick(req.body, ['status', 'title', 'why', 'saved'])).save());
+  i.set(pick(req.body, ['status', 'title', 'why', 'saved', 'format']));
+  if (typeof i.title === 'string') i.title = i.title.trim();
+  if (i.why) i.why = i.why.slice(0, 500);
+  if (req.body?.channel !== undefined) i.channel = req.body.channel ? must(await Channel.findById(req.body.channel), 'Channel')._id : undefined;
+  res.json(await i.save());
 });
 r.delete('/ideas/:id', async (req, res) => { must(await Idea.findByIdAndDelete(req.params.id), 'Idea'); res.json({ ok: true }); });
 r.get('/searches', async (req, res) => res.json({ items: await searches(typeof req.query.q === 'string' ? req.query.q : '') }));
