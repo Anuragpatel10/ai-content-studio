@@ -238,6 +238,11 @@ export const VoiceSound = model('VoiceSound', new Schema({
   name: { type: String, required: true, maxlength: 120 }, kind: { type: String, enum: ['music', 'effect'], default: 'music' }, file: { type: String, required: true }, sec: Number,
 }, opts));
 
+/** The user's own words for a file or a character. `key` names it in the list of files (features/assets). */
+export const AssetTag = model('AssetTag', new Schema({
+  key: { type: String, required: true, unique: true, maxlength: 300 }, tags: { type: [String], default: [] },
+}, opts));
+
 export const Idea = model('Idea', new Schema({
   kind: { type: String, enum: ['idea', 'research'], required: true, index: true },
   title: { type: String, required: true, maxlength: 200 },

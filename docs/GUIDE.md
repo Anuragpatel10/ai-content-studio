@@ -154,6 +154,18 @@ A character has a name, a look and a voice, so that they look and sound alike in
 - **Save as character** is in the **Script** tab of a video, under **Characters and places**. It fills in what the video already says about that character.
 - **Voice samples** here are only stored. To copy a voice, use **Voice Cloning** in the [AI Voice Studio](#ai-voice-studio).
 
+### Files
+
+**Files** in the menu lists everything in one place: pictures, clips, finished videos, sounds, 3D models and characters.
+
+- **Search** looks in names, tags, descriptions, the words that are said, and the names of films and videos. Every word must be found. Results with the words in the name or a tag come first.
+- **Used in** shows the videos, films and characters that need a file. **Not used anywhere** lists the rest.
+- **Tags** are your own words, such as "jungle" or "season 2". They are saved with the studio's data, and in its backups.
+- **Identical copies** have exactly the same content. Pictures that only look alike are not found.
+- Of each film file you see the newest version. Voice samples and cloned voices are private, so they are not in the list.
+
+The page changes and deletes no files. To remove unused uploads, go to **System > Storage**.
+
 ### Series
 
 A series keeps the episodes of one channel in order. Say under **What ties it together** who returns and whether the story continues, because the AI reads this for every episode.
@@ -529,6 +541,7 @@ The server in `server/src` has three folders:
 | `/api/uploads` | `features/uploads/` | Receiving pictures |
 | `/api/ideas`, `/searches` | `features/ideas/` | Ideas. `finder.js` asks the AI and YouTube |
 | `/api/plans` | `features/plans/` | Launch plan |
+| `/api/assets` | `features/assets/` | The list of all files, and tags |
 | `/api/overnight`, `/overnight/queue` | `features/overnight/` | Night queue |
 | `/api/analytics`, `/patterns` | `features/analytics/` | Public numbers |
 | `/api/settings`, `/ai` | `features/settings/` | Settings and the choice of AI |

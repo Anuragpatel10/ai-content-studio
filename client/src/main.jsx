@@ -24,6 +24,7 @@ import Memory from './pages/movies/Memory.jsx';
 import VoiceStudio from './pages/voice/index.jsx';
 import Series from './pages/Series.jsx';
 import { CharacterEditor, Characters } from './pages/Characters.jsx';
+import FilesPage from './pages/Files.jsx';
 import Ideas from './pages/Ideas.jsx';
 import LaunchPlan from './pages/LaunchPlan.jsx';
 import Overnight from './pages/Overnight.jsx';
@@ -52,7 +53,7 @@ const router = createBrowserRouter([{
     p('/movies', <Movies />), p('/movies/new', <NewProduction />), p('/movies/agents', <Navigate to="/movies/team" replace />), p('/movies/library', <Library />),
     p('/movies/team', <Team />), p('/movies/providers', <Providers />), p('/movies/memory', <Memory />), p('/movies/:id', <Navigate to="overview" replace relative="path" />), p('/movies/:id/:tab', <Movie />),
     p('/voice-studio', <VoiceStudio />), p('/voice-studio/:tab', <VoiceStudio />), p('/voice-studio/:tab/:id', <VoiceStudio />),
-    p('/series', <Series />), p('/characters', <Characters />), p('/characters/:id', <CharacterEditor />),
+    p('/series', <Series />), p('/characters', <Characters />), p('/characters/:id', <CharacterEditor />), p('/files', <FilesPage />),
     p('/ideas', <Ideas />), p('/ideas/:tab', <Ideas />), p('/launch-plan', <LaunchPlan />), p('/overnight', <Overnight />),
     p('/channels', <Channels />), p('/channels/:id', <ChannelPage />), p('/network', <NetworkPage />),
     p('/analytics', <Analytics />), p('/analytics/:tab', <Analytics />), p('/system', <System />), p('/system/:tab', <System />),

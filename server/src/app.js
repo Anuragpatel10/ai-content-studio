@@ -16,6 +16,7 @@ import overnight from './features/overnight/routes.js';
 import analytics from './features/analytics/routes.js';
 import settings from './features/settings/routes.js';
 import system from './features/system/routes.js';
+import assets from './features/assets/routes.js';
 
 /** `movies` is the running movie studio (see movie/). Without it, as in the older tests, the app works as before. */
 export function createApp({ movies } = {}) {
@@ -40,7 +41,7 @@ export function createApp({ movies } = {}) {
   }
   app.use('/api/videos', videos);
   app.use('/api/voice-studio', voiceStudio);
-  app.use('/api', series, characters, voices, uploads, channels, ideas, plans, overnight, analytics, settings, system);
+  app.use('/api', series, characters, voices, uploads, channels, ideas, plans, overnight, analytics, settings, system, assets);
   app.use('/api', (req, res, next) => next(new HttpError(404, 'Not found')));
 
   const dist = path.join(ROOT, '..', 'client', 'dist');

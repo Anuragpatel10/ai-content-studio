@@ -41,6 +41,7 @@ const TOPICS = [
     ['Voices with feeling', 'The AI Voice Studio speaks with feeling, copies a voice you may use, and gives each character its own. Choose “With feeling” under Voices when you make a video or a film.', '/voice-studio', 'Open AI Voice Studio'],
     ['AI voice note', 'The description says the voice is made by AI. The voice licence asks for this, so keep the line.'],
     ['Characters', 'Save a name, a look and a voice. Choose who is in a video, or let the AI use them when the topic fits.', '/characters', 'Open Characters'],
+    ['Files', 'Search all pictures, clips, sounds, 3D models and characters. See where each is used, and give it tags.', '/files', 'Open Files'],
     ['Words said wrongly', 'Add the word on the Network page and write how it sounds in Hindi letters. You can listen to it first.', '/network', 'Open Network'],
   ] },
   { tab: 'studio', title: 'Kinds of film', sub: 'Describe the film in one sentence. You can choose the kind, or let the studio choose.', rows: [

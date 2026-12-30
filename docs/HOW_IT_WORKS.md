@@ -553,6 +553,7 @@ Everything is JSON under `http://127.0.0.1:4000/api`. An error is `{ "error": "m
 | Overnight | `GET, PUT /overnight` · `PUT /overnight/queue` · `DELETE /overnight/queue/:id` |
 | Analytics | `GET /analytics`, `/patterns` |
 | Simple voices | `GET, POST /voices` · `DELETE /voices/:id` · `POST /speech` |
+| Files | `GET /assets?q=&kind=&tag=&only=unused\|copies\|tagged&page=` · `PUT /assets/tags`. The list is worked out from the records each time; only tags are stored (`AssetTag`) |
 | Settings and AI | `GET, PATCH /settings` · `GET /ai` · `POST /ai/test` |
 | System | `GET /summary`, `/system`, `/system/storage`, `/system/backups/:file` · `POST /system/voices`, `/system/backup`, `/system/backups/:file/check`, `/system/cleanup` |
 | Uploads | `POST /uploads` |
