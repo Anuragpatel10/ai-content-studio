@@ -291,6 +291,19 @@ export const ViewCount = model('ViewCount', new Schema({
   views: { type: Number, required: true },
 }).index({ channel: 1, day: 1, ytId: 1 }, { unique: true }));
 
+/** Somebody else's public channel, followed for one channel of the user. Only its public list is read. */
+export const Rival = model('Rival', new Schema({
+  channel: { ...ref('Channel'), required: true },
+  youtube: { id: { type: String, required: true }, url: String },
+  handle: String, title: String, lastSync: Date, error: String,
+}, opts).index({ channel: 1, 'youtube.id': 1 }, { unique: true }));
+/** Kept apart from YtVideo, so that other people's views never count as the user's. */
+export const RivalVideo = model('RivalVideo', new Schema({
+  rival: { ...ref('Rival'), required: true },
+  ytId: { type: String, required: true },
+  title: String, thumb: String, publishedAt: Date, views: { type: Number, default: 0 }, likes: Number, short: Boolean, seenAt: Date,
+}, opts).index({ rival: 1, ytId: 1 }, { unique: true }));
+
 /** Never starts with a dash: it is passed to a command. */
 const MODEL_NAME = [/^$|^\w[\w.:/[\]-]{0,79}$/, 'That is not a model name'];
 export const Settings = model('Settings', new Schema({

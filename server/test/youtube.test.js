@@ -5,7 +5,7 @@ import path from 'node:path';
 
 const A = `UC${'a'.repeat(22)}`; const B = `UC${'b'.repeat(22)}`; const EMPTY = `UC${'c'.repeat(22)}`;
 const vid = (n) => `video${String(n).padStart(6, '0')}`;
-const lengths = {}; let picture; let slowDown = false; let feedDown = false; let list; const asked = [];
+const lengths = {}; let picture; let slowDown = false; let feedDown = false; let list; const feeds = {}; const asked = [];
 const entry = (v) => `<entry><yt:videoId>${v.id}</yt:videoId><title>${v.title}</title>${v.short === undefined ? '' : `<link rel="alternate" href="https://www.youtube.com/${v.short ? 'shorts/' : 'watch?v='}${v.id}"/>`}<published>${v.at}</published><media:group><media:title>${v.title}</media:title><media:thumbnail url="https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" width="480"/><media:community><media:starRating count="${v.likes}" average="5.00"/><media:statistics views="${v.views}"/></media:community></media:group></entry>`;
 const yt = http.createServer((req, res) => {
   asked.push(req.url);
@@ -16,6 +16,7 @@ const yt = http.createServer((req, res) => {
   if (u.pathname === '/feeds/videos.xml') {
     const id = u.searchParams.get('channel_id');
     if (feedDown || id === B) return send(500, 'no');
+    if (feeds[id]) return send(200, `<feed><title>${feeds[id].title}</title>${feeds[id].list.map(entry).join('')}</feed>`);
     return send(200, `<feed><title>Kahani &amp; Co</title>${id === EMPTY ? '' : list.map(entry).join('')}</feed>`);
   }
   if (u.pathname === '/watch' && slowDown) return send(429, 'x');
@@ -36,6 +37,8 @@ const { ROOT, dayKey } = await import('../src/core/lib.js');
 const Y = await import('../src/engines/youtube.js');
 const M = await import('../src/core/models.js');
 const { default: channels } = await import('../src/features/channels/routes.js');
+const { default: rivals } = await import('../src/features/rivals/routes.js');
+const R = await import('../src/features/rivals/service.js');
 const { default: grow } = await import('../src/features/analytics/routes.js');
 const { gains } = await import('../src/features/analytics/service.js');
 const W = await import('../src/features/analytics/works.js');
@@ -48,7 +51,7 @@ before(async () => {
   db = await MongoMemoryServer.create({ binary: { downloadDir: path.join(ROOT, '.data', 'bin') } });
   await mongoose.connect(db.getUri('test'));
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
-  const app = express().use(express.json()).use('/api', channels, grow);
+  const app = express().use(express.json()).use('/api', channels, rivals, grow);
   app.use((e, req, res, next) => res.status(e.status ?? (e.name === 'ValidationError' ? 400 : 500)).json({ error: e.message })); // eslint-disable-line no-unused-vars
   server = app.listen(0, '127.0.0.1');
   await new Promise((ok) => server.once('listening', ok));
@@ -156,6 +159,12 @@ test('the chance of a difference is exact', () => {
   const pick = (l, k) => (k ? l.flatMap((x, i) => pick(l.slice(i + 1), k - 1).map((r) => [x, ...r])) : [[]]); const l = [1, 2, 3, 4, 5, 6, 7, 8, 9]; const u = (a) => a.reduce((s, x) => s + l.filter((y) => !a.includes(y) && y < x).length, 0);
   const a = [2, 7, 8, 9]; const all = pick(l, 4); const far = Math.max(u(a), 20 - u(a)); assert.ok(Math.abs(W.chance(a, l.filter((x) => !a.includes(x))) - Math.min(1, (2 * all.filter((x) => u(x) >= far).length) / all.length)) < 1e-12);
 });
+test('with many videos the chance is estimated, and close to the exact one', () => {
+  const l = (n, f) => Array.from({ length: n }, (_, i) => f(i)); const even = l(120, (i) => i * 2); const odd = l(150, (i) => i * 1.6 + 1);
+  assert.ok(W.chance(even, odd) > 0.8); assert.ok(W.chance(l(120, (i) => i + 1000), odd) < 1e-6); assert.equal(W.chance(even, odd), W.chance(odd, even));
+  // 40 against 41 is estimated, 38 against 38 is counted: the same shift must give about the same answer.
+  const p = (n, m) => W.chance(l(n, (i) => i / n + 0.12), l(m, (i) => i / m)); assert.ok(Math.abs(p(40, 41) - p(38, 38)) < 0.02, `${p(40, 41)} ${p(38, 38)}`);
+});
 test('topics are words that some titles share, in any script', () => {
   const t = W.topics(['The Moon Rabbit', 'Moon rabbit returns', 'My moon rabbit!', 'चाँद की कहानी', 'चाँद और तारे', 'नीला चाँद', 'The bus', 'The car']);
   assert.deepEqual(t.map((x) => [x.words, x.at.size]).sort(), [['moon rabbit', 3], ['चाँद', 3]].sort());
@@ -177,4 +186,32 @@ test('lengths and looks are read once, a deleted video does not count, and a bus
   const before = asked.filter((x) => /^\/(watch|vi)/.test(x)).length; await Y.syncAll(); assert.equal(asked.filter((x) => /^\/(watch|vi)/.test(x)).length, before, 'only once');
   list = list.filter((_, i) => i !== 5); await Y.syncAll(); const w = (await call('GET', `/what-works?channel=${c._id}`)).body; assert.equal(w.connected, true); assert.equal(w.channels[0].known, 9); assert.equal(w.channels[0].measured, 9); assert.equal(w.channels[0].waiting, 0); assert.ok(w.channels[0].traits.some((x) => x.key === 'short'));
   assert.equal((await call('GET', '/what-works?channel=nope')).body.connected, false);
+});
+
+const followed = (_id, title, more) => ({ _id, title, videos: made(20, (i) => ({ title: `${title} tale ${'abcdefghijklmnopqrstuvwxyz'[i]}`, short: false, ...more(i) })) });
+test('other channels: a topic that does well on several, and what you have not made', () => {
+  const dino = (big) => (i) => (i % 3 === 0 ? { title: `Dinosaur walk ${i}`, worth: 4 * big } : i % 3 === 1 ? { title: `River song ${i}`, worth: big } : { worth: big });
+  const s = R.study([followed('1', 'Alpha', dino(1)), followed('2', 'Beta', dino(500))], ['A river song at night', 'दूसरी कहानी'], NOW);
+  const top = s.topics[0]; assert.deepEqual([top.words, top.channels, top.sure, top.mine], ['dinosaur walk', 2, 'clear', 0]); assert.ok(top.times > 3); assert.equal(s.topics.find((t) => t.words === 'river song').mine, 1);
+  assert.equal(s.topics.some((t) => /alpha|beta/.test(t.words)), false, 'the name of one channel is not a topic'); assert.ok(s.hits.every((v) => /Dinosaur/.test(v.title))); assert.deepEqual(new Set(s.hits.map((v) => v.by)), new Set(['Alpha', 'Beta']), 'a big channel does not win by its size');
+  assert.deepEqual(R.study([followed('1', 'Alpha', dino(1))], [], NOW).topics, [], 'one channel shows no shared topic'); assert.deepEqual(R.study([], [], NOW), { measured: 0, hits: [], topics: [] });
+  const old = R.study([followed('1', 'Alpha', dino(1)), followed('2', 'Beta', dino(1))], [], new Date(+NOW + 200 * DAYS)); assert.equal(old.measured, 0, 'old videos say nothing about now');
+  const few = R.study([{ _id: '3', title: 'Tiny', videos: made(4, () => ({})) }], [], NOW); assert.equal(few.measured, 0);
+});
+test('follow, check, count nothing as yours, remove', async () => {
+  const at = (d) => new Date(Date.now() - d * DAYS).toISOString(); const id = (x) => `UC${x.repeat(22)}`; const feed = (from, title) => ({ title, list: Array.from({ length: 10 }, (_, i) => ({ id: vid(from + i), title: `Tale ${i}`, at: at(3 + i), views: 100 + i, likes: 1, short: false })) });
+  feeds[id('e')] = feed(300, 'Else'); feeds[id('f')] = feed(400, 'Friend');
+  const c = (await call('POST', '/channels', { name: 'Mine' })).body; const add = (url, channel = c._id) => call('POST', '/rivals', { channel, url });
+  for (const [url, code] of [['nonsense', 400], [undefined, 400], [{ $gt: '' }, 400], [B, 502], ['@nobody', 400]]) assert.equal((await add(url)).status, code, String(url));
+  assert.equal((await add(id('e'), '64b000000000000000000000')).status, 404); assert.notEqual((await call('GET', '/rivals')).status, 200); assert.equal(await M.Rival.countDocuments(), 0, 'nothing is kept after a failure');
+  const views = await M.YtVideo.countDocuments(); const e = (await add(id('e'))).body; assert.equal((await add(id('e'))).status, 409); assert.equal((await add(id('f'))).status, 201); assert.equal(await M.YtVideo.countDocuments(), views);
+  await M.Channel.updateOne({ name: 'Tales' }, { $set: { 'youtube.id': id('g') } }); assert.match((await add(id('g'))).body.error, /your own channel Tales/);
+  let d = (await call('GET', `/rivals?channel=${c._id}`)).body; assert.deepEqual(d.rivals.map((r) => [r.title, r.videos, r.measured]), [['Else', 10, 10], ['Friend', 10, 10]]); assert.equal(d.measured, 20);
+  feeds[id('e')].list = feeds[id('e')].list.filter((_, i) => i !== 4); await new Promise((ok) => setTimeout(ok, 5)); assert.deepEqual((await call('POST', '/rivals/check', { channel: c._id })).body, { checked: 2, failed: 0 });
+  d = (await call('GET', `/rivals?channel=${c._id}`)).body; assert.equal(d.rivals[0].videos, 9, 'a deleted video does not count');
+  feedDown = true; assert.equal((await call('POST', '/rivals/check', { channel: c._id })).status, 502); feedDown = false; d = (await call('GET', `/rivals?channel=${c._id}`)).body; assert.ok(d.rivals[0].error); assert.equal(d.rivals[0].videos, 9, 'old numbers stay');
+  await Y.syncAll(); assert.equal((await call('GET', `/rivals?channel=${c._id}`)).body.rivals[0].error, '', 'the regular check includes them');
+  assert.equal((await call('DELETE', `/rivals/${e._id}`)).status, 200); assert.equal(await M.RivalVideo.countDocuments({ rival: e._id }), 0); assert.equal((await call('DELETE', `/rivals/${e._id}`)).status, 404);
+  for (let i = 0; i < 7; i++) await M.Rival.create({ channel: c._id, youtube: { id: `x${i}` } }); assert.match((await add(id('e'))).body.error, /follow 8/);
+  assert.equal((await call('DELETE', `/channels/${c._id}`)).status, 200); assert.equal(await M.Rival.countDocuments(), 0); assert.equal(await M.RivalVideo.countDocuments(), 0);
 });

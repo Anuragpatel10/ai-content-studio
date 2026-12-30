@@ -292,7 +292,7 @@ More: [docs/ai-voice-studio](ai-voice-studio/).
 
 ## Planning
 
-**Ideas** has five tabs:
+**Ideas** has six tabs:
 
 | Tab | What it is for |
 |---|---|
@@ -300,9 +300,12 @@ More: [docs/ai-voice-studio](ai-voice-studio/).
 | Festivals and dates | Festivals and national days |
 | Searches | What people type on YouTube, from YouTube's own suggestions, without numbers |
 | What works | Videos on your linked channels with more views than usual. Needs at least five public videos |
+| Other channels | Up to eight public channels of others that you follow for a channel of yours: which of their videos do unusually well, which topics do well on several of them, and which of those you have not made |
 | Questions | What viewers ask, and things to check |
 
-The last four can each start a request to the AI for ideas on that subject.
+The last five can each start a request to the AI for ideas on that subject.
+
+**Other channels** needs no key and no sign-in, and the owners are not told. Choose channels of about your size, for the same viewers. A topic counts only when at least two of them share it, from the last 90 days. "Not made" means that no title of yours on that channel has the words, so the same word in another script or language counts as new. Take the subject, not the story: titles, pictures and scripts of others are theirs.
 
 - **Edit** an idea to change its topic, notes, channel or format. The notes are filled in under **Notes for the writer** when you choose **Make video**, and the AI reads them for the script.
 - **Show** switches between all ideas, saved ones, those made into a video and those you dismissed. **Bring back** returns a dismissed idea.
@@ -516,7 +519,7 @@ To put back files that are gone, run this. It never changes a file that exists. 
 npm run restore-files -w server -- studio-….archive.gz --yes
 ```
 
-Main collections in `server/src/core/models.js`: `Channel`, `Video` (with its scenes inside), `Job`, `Series`, `Character`, `VoiceSample`, `VoiceProfile`, `VoiceJob`, `VoiceSound`, `Idea`, `Plan`, `YtVideo`, `ViewCount` and `Settings`. AI studio's collections start with `movie_` and are in `movie/src/db.ts`.
+Main collections in `server/src/core/models.js`: `Channel`, `Video` (with its scenes inside), `Job`, `Series`, `Character`, `VoiceSample`, `VoiceProfile`, `VoiceJob`, `VoiceSound`, `Idea`, `Plan`, `YtVideo`, `ViewCount`, `Rival`, `RivalVideo` and `Settings`. AI studio's collections start with `movie_` and are in `movie/src/db.ts`.
 
 **Safe clean-up** deletes pictures, recordings and renders that nothing uses and that are more than a day old. An AI studio film can fill the disk through `projects/<slug>/renders/frames`. You can delete that folder once the film is finished.
 

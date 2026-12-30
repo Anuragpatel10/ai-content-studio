@@ -3,7 +3,7 @@
  * the channel's feed gives its latest 15 public videos, a video's page and thumbnail give its length and look, and oEmbed confirms that a pasted video link works.
  * Only addresses built here are ever fetched, whatever the user typed.
  */
-import { Channel, Video, ViewCount, YtVideo } from '../core/models.js';
+import { Channel, Rival, RivalVideo, Video, ViewCount, YtVideo } from '../core/models.js';
 import { dayKey } from '../core/lib.js';
 import { ffmpeg } from './speech/audio.js';
 
@@ -129,6 +129,18 @@ export async function syncChannel(channel, now = new Date()) {
   return Channel.findOneAndUpdate(linked, { $set: { lastSync: now, 'youtube.title': feed.title }, $unset: { 'youtube.error': 1 } }, { returnDocument: 'after' });
 }
 
+/** Refresh one followed channel. On failure the old numbers stay and the reason is stored. */
+export async function syncRival(rival, now = new Date()) {
+  let feed;
+  try { feed = await readFeed(rival.youtube.id); } catch (e) {
+    if (!(e instanceof YouTubeError)) throw e;
+    return Rival.findByIdAndUpdate(rival._id, { $set: { error: e.message } }, { returnDocument: 'after' });
+  }
+  if (!(await Rival.exists({ _id: rival._id }))) return null; // removed meanwhile
+  if (feed.videos.length) await RivalVideo.bulkWrite(feed.videos.map((v) => ({ updateOne: { filter: { rival: rival._id, ytId: v.ytId }, update: { $set: { ...v, seenAt: now } }, upsert: true } })));
+  return Rival.findByIdAndUpdate(rival._id, { $set: { lastSync: now, title: feed.title }, $unset: { error: 1 } }, { returnDocument: 'after' });
+}
+
 const LENGTH = /itemprop="duration" content="PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/;
 async function readLength(ytId) {
   const { status, text } = await read(`/watch?v=${ytId}`, LENGTH); const m = text.match(LENGTH);
@@ -169,11 +181,12 @@ export async function learnDetails(channel, now = new Date()) {
   } finally { learning.delete(key); }
 }
 
-/** Refresh every linked channel, one after another. */
+/** Refresh every linked and every followed channel, one after another. */
 export async function syncAll() {
   for (const c of await Channel.find({ connected: true, 'youtube.id': { $exists: true } })) {
     try { await syncChannel(c); await learnDetails(c); } catch (e) { console.error('[youtube]', e); }
   }
+  for (const x of await Rival.find()) { try { await syncRival(x); } catch (e) { console.error('[youtube]', e); } }
 }
 
 function videoId(input) {

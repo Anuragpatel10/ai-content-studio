@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router';
 import { CalendarDays, Lightbulb, Search } from 'lucide-react';
 import { fmt, num, useAct, useGet } from '../api.js';
+import OtherChannels from './OtherChannels.jsx';
 import { Area, Art, Btn, Confirm, Empty, Field, Input, Load, Modal, NeedChannel, Page, Select, Tabs, Text, toast } from '../ui.jsx';
 
-const TABS = { inbox: 'Ideas', calendar: 'Festivals and dates', searches: 'Searches', 'what-works': 'What works', research: 'Questions' };
+const TABS = { inbox: 'Ideas', calendar: 'Festivals and dates', searches: 'Searches', 'what-works': 'What works', channels: 'Other channels', research: 'Questions' };
 const AI = ['Claude', 'Codex', 'AI'];
 /** Opens the Ideas tab with the question to the AI filled in. */
-const askLink = (about, channel) => `/ideas?${new URLSearchParams({ about: about.slice(0, 200), ...(channel && { channel }) })}`;
+export const askLink = (about, channel) => `/ideas?${new URLSearchParams({ about: about.slice(0, 200), ...(channel && { channel }) })}`;
 const makeLink = (i) => `/videos/new?${new URLSearchParams({ title: i.topic ?? i.title, ...(i.why && i.source !== 'YouTube search' && { why: i.why }), format: i.format ?? 'long', ...(i.channel && { channel: i.channel._id ?? i.channel }), ...(i.kind === 'idea' && i._id && { idea: i._id }) })}`;
 
 function Schedule({ run, onClose }) {
@@ -205,7 +206,7 @@ export default function Ideas() {
   if (tab === 'trends') return <Navigate to="/ideas/searches" replace />;
   if (tab === 'bank') return <Navigate to="/ideas?show=saved" replace />;
   if (!TABS[tab]) return <Navigate to="/ideas" replace />;
-  const View = { calendar: Calendar, searches: Searches, 'what-works': Works, research: Research }[tab];
+  const View = { calendar: Calendar, searches: Searches, 'what-works': Works, channels: OtherChannels, research: Research }[tab];
   return (
     <Page crumb={`Ideas / ${TABS[tab]}`} eyebrow="Plan / Story discovery" title="Ideas" sub="Find your next topic. Say what you want, or start from a festival, a search or a viewer’s question.">
       <Tabs items={Object.entries(TABS).map(([k, l]) => [k === 'inbox' ? '/ideas' : `/ideas/${k}`, l, k === tab])} />

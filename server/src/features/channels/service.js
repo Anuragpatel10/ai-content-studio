@@ -1,5 +1,5 @@
 /** Channels: the rules and the data behind them. Knows nothing about web requests; routes.js calls it. */
-import { Channel, Idea, Plan, Series, Video, ViewCount, YtVideo } from '../../core/models.js';
+import { Channel, Idea, Plan, Rival, RivalVideo, Series, Video, ViewCount, YtVideo } from '../../core/models.js';
 import { HttpError, dayKey, must, pick } from '../../core/lib.js';
 import { viaAi } from '../../engines/ai.js';
 import { writeBrief } from '../../engines/writer.js';
@@ -66,7 +66,8 @@ export async function deleteChannel(id) {
   const n = await Video.countDocuments({ channel: c._id });
   if (n) throw new HttpError(409, `${c.name} still has ${n} ${n === 1 ? 'video' : 'videos'}. Delete them first.`);
   const own = { channel: c._id };
-  await Promise.all([Plan.deleteMany(own), Series.deleteMany(own), forget(c), Idea.updateMany(own, { $unset: { channel: 1 } })]);
+  await RivalVideo.deleteMany({ rival: { $in: await Rival.find(own).distinct('_id') } });
+  await Promise.all([Rival.deleteMany(own), Plan.deleteMany(own), Series.deleteMany(own), forget(c), Idea.updateMany(own, { $unset: { channel: 1 } })]);
   await c.deleteOne();
 }
 

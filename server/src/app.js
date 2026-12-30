@@ -11,6 +11,7 @@ import voiceStudio from './features/voice-studio/routes.js';
 import uploads from './features/uploads/routes.js';
 import channels from './features/channels/routes.js';
 import ideas from './features/ideas/routes.js';
+import rivals from './features/rivals/routes.js';
 import plans from './features/plans/routes.js';
 import overnight from './features/overnight/routes.js';
 import analytics from './features/analytics/routes.js';
@@ -41,7 +42,7 @@ export function createApp({ movies } = {}) {
   }
   app.use('/api/videos', videos);
   app.use('/api/voice-studio', voiceStudio);
-  app.use('/api', series, characters, voices, uploads, channels, ideas, plans, overnight, analytics, settings, system, assets);
+  app.use('/api', series, characters, voices, uploads, channels, ideas, rivals, plans, overnight, analytics, settings, system, assets);
   app.use('/api', (req, res, next) => next(new HttpError(404, 'Not found')));
 
   const dist = path.join(ROOT, '..', 'client', 'dist');

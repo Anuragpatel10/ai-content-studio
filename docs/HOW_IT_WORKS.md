@@ -252,7 +252,7 @@ It uses only public pages, without a key: the channel page to find the channel, 
 | **Channels** | Name, brief, look, and defaults for new videos. The AI can draft the brief. Only a channel without videos can be deleted |
 | **Characters** | Name, other spellings, look, portrait and voice. Optional: figure, height, body, face, clothes, colours, manner and up to 8 reference pictures. Videos and films read the same record. A name in the script is recognised in either spelling, and that character then has its own voice |
 | **Series** | Ordered episodes and a regular cast. The writer gets all earlier titles, the text of the last three episodes and the last look. The AI can suggest the next episode |
-| **Ideas** | 1 to 6 ideas per channel, never repeated. You can also add your own. A daily run is off until you turn it on (07:30) |
+| **Ideas** | 1 to 6 ideas per channel, never repeated. You can also add your own. A daily run is off until you turn it on (07:30). The tab **Other channels** (`features/rivals`) follows up to eight public channels per channel, read with your own every six hours. Each video is measured against its own channel with the rules of `works.js`; topics must be shared by two channels |
 | **Festivals** | 15 festivals. Those that follow the moon have dates for 2027 only |
 | **Searches** | YouTube's own search suggestions, without numbers, kept for an hour |
 | **Launch plan** | Four weeks of upload slots per channel that can be filled, moved and emptied. A change made in an old tab is refused |
@@ -501,6 +501,7 @@ MongoDB, database `content_studio` on this computer unless `MONGODB_URI` says ot
 | `Job` | Scripts and productions that wait, run or ended |
 | `Idea`, `Plan` | Ideas and launch plans |
 | `YtVideo`, `ViewCount` | Public YouTube videos and their counted views |
+| `Rival`, `RivalVideo` | Followed channels of others and their public videos, kept apart from your own numbers |
 | `VoiceSample`, `VoiceProfile`, `VoiceJob`, `VoiceSound` | Voices, voice jobs, music and effects |
 | `Settings` | One document with all studio settings |
 

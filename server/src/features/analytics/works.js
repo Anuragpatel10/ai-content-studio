@@ -7,10 +7,10 @@ import { TRIES } from '../../engines/youtube.js';
 
 const DAY = 864e5;
 /** So many videos before anything is compared, so many on each side of a comparison, and the days before a video is counted. */
-export const NEED = 8; const SIDE = 3; const YOUNG = 2; const LATEST = 120;
+export const NEED = 8; export const SIDE = 3; export const YOUNG = 2; const LATEST = 120;
 const sum = (l) => l.reduce((a, b) => a + b, 0);
-const middle = (l) => { const s = [...l].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-const one = (n) => Math.round(n * 10) / 10;
+export const middle = (l) => { const s = [...l].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+export const one = (n) => Math.round(n * 10) / 10;
 
 /** How each video did: 1 is usual for its age, 2 twice as much. A straight line through the logarithms, found with medians, so that one hit does not bend it. */
 export function measure(videos) {
@@ -21,10 +21,11 @@ export function measure(videos) {
   return p.map(([x, y]) => Math.exp(y - slope * x - base));
 }
 
-/** The chance of a difference this big, either way, when the two groups are really alike (exact rank test of Mann and Whitney). */
+/** The chance of a difference this big, either way, when the two groups are really alike (rank test of Mann and Whitney). Exact, or with the normal curve when counting every order would take too long. */
 export function chance(a, b) {
-  const [n, m] = [a.length, b.length]; if (!n || !m) return 1;
+  const [n, m] = [a.length, b.length]; if (!n || !m) return 1; if (n > m) return chance(b, a);
   const u = sum(a.flatMap((x) => b.map((y) => (x > y ? 1 : x === y ? 0.5 : 0)))); const far = Math.floor(Math.max(u, n * m - u));
+  if (n * n * m * (n + m) > 3e6) { const z = Math.max(0, far - 0.5 - (n * m) / 2) / Math.sqrt((n * m * (n + m + 1)) / 12); const t = 1 / (1 + 0.3275911 * (z / Math.SQRT2)); return Math.min(1, t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp((-z * z) / 2)); }
   // ways[i][k]: how often i of the values seen so far beat k others.
   let ways = Array.from({ length: n + 1 }, (_, i) => (i ? [] : [1]));
   for (let seen = 1; seen <= n + m; seen++) {
@@ -40,15 +41,15 @@ export function chance(a, b) {
 const COMMON = new Set(`the and for with from this that are was his her our your you all how what why who when where can not one new let lets its into out about video videos official full short shorts watch
 के का की को में से है हैं और एक यह वह पर ने तो भी कि जो इस उस हो था थी थे कर नहीं क्या कैसे अपने लिए साथ वाला वाली वाले`.split(/\s+/));
 const EMOJI = /\p{Extended_Pictographic}/u;
+/** The words of a title that say what it is about. */
+export const wordsOf = (t) => new Set((String(t ?? '').toLowerCase().match(/[\p{L}\p{M}][\p{L}\p{M}\p{N}'’-]*/gu) ?? []).map((x) => x.replace(/['’]s$|['’-]+$/g, '')).filter((w) => [...w].length >= 3 && !COMMON.has(w)));
 /** Words that several titles share. Words that always come together are one topic. */
-export function topics(titles) {
+export function topics(titles, most = 12) {
   const where = new Map();
-  for (const [i, t] of titles.entries()) for (const w of new Set((t.toLowerCase().match(/[\p{L}\p{M}][\p{L}\p{M}\p{N}'’-]*/gu) ?? []).map((x) => x.replace(/['’]s$|['’-]+$/g, '')))) {
-    if ([...w].length >= 3 && !COMMON.has(w)) where.set(w, [...(where.get(w) ?? []), i]);
-  }
+  for (const [i, t] of titles.entries()) for (const w of wordsOf(t)) where.set(w, [...(where.get(w) ?? []), i]);
   const groups = new Map();
   for (const [w, at] of where) if (at.length >= SIDE && at.length <= titles.length - SIDE) { const k = at.join(); groups.set(k, { words: [...(groups.get(k)?.words ?? []), w], at }); }
-  return [...groups.values()].sort((a, b) => b.at.length - a.at.length).slice(0, 12).map((g) => ({ words: g.words.slice(0, 3).join(' '), at: new Set(g.at) }));
+  return [...groups.values()].sort((a, b) => b.at.length - a.at.length).slice(0, most).map((g) => ({ words: g.words.slice(0, 3).join(' '), at: new Set(g.at) }));
 }
 
 const clock = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}`) + `:${String(Math.round(s) % 60).padStart(2, '0')}`;
@@ -74,21 +75,33 @@ function questions(l, types) {
   return out;
 }
 
+/** The latest videos that are old enough to count, and how each did. Shorts collect views in their own way, so they are measured against Shorts as soon as there are enough of both. */
+export function scored(videos) {
+  const l = videos.filter((v) => v.seenAt - v.publishedAt >= YOUNG * DAY).sort((a, b) => b.publishedAt - a.publishedAt).slice(0, LATEST); const all = measure(l);
+  const kinds = [true, false].map((s) => l.filter((v) => (v.short ?? false) === s)); const scores = new Map(l.map((v, i) => [v, all[i]]));
+  if (l.length >= NEED && kinds.every((k) => k.length >= SIDE + 2)) for (const k of kinds) { const s = measure(k); k.forEach((v, i) => scores.set(v, s[i])); }
+  return { l, all, scores };
+}
+/** How sure a difference is when `asked` things are compared at once: some differ by luck, and "clear" allows for that. */
+export function judge(yes, no, asked) {
+  const times = middle(yes) / Math.max(1e-6, middle(no)); const p = chance(yes, no); const big = times >= 1.25 || times <= 0.8;
+  return { times, sure: big && p * asked < 0.05 ? 'clear' : big && p < 0.05 ? 'hint' : 'none' };
+}
+/** The public list holds the latest videos. One that is missing between them was deleted or hidden; an older one only dropped out, and its last numbers count. `every`: newest first. */
+export function stillPublic(every, lastSync) {
+  const listed = every.filter((v) => +v.seenAt === +(lastSync ?? 0)); const oldest = listed.at(-1)?.publishedAt ?? Infinity;
+  return { listed, kept: every.filter((v) => +v.seenAt === +(lastSync ?? 0) || v.publishedAt < oldest) };
+}
+
 /** The comparison for one channel. `types` says what kind of video the studio made, by YouTube id. */
 export function compare(videos, types = new Map()) {
-  const l = videos.filter((v) => v.seenAt - v.publishedAt >= YOUNG * DAY).sort((a, b) => b.publishedAt - a.publishedAt).slice(0, LATEST);
-  const all = measure(l); if (l.length < NEED) return { measured: l.length, traits: [], best: [] };
-  // Shorts collect views in their own way, so they are measured against Shorts as soon as there are enough of both.
-  const kinds = [true, false].map((s) => l.filter((v) => (v.short ?? false) === s)); const scores = new Map(l.map((v, i) => [v, all[i]]));
-  if (kinds.every((k) => k.length >= SIDE + 2)) for (const k of kinds) { const s = measure(k); k.forEach((v, i) => scores.set(v, s[i])); }
+  const { l, all, scores } = scored(videos); if (l.length < NEED) return { measured: l.length, traits: [], best: [] };
   const asked = questions(l, types).map((q) => {
     const score = (v, i) => (q.scores === 'all' ? all[i] : scores.get(v)); const side = (is) => l.map((v, i) => [v, score(v, i), q.has[i]]).filter((x) => x[2] === is);
     return { ...q, yes: side(true), no: side(false) };
   }).filter((q) => q.yes.length >= SIDE && q.no.length >= SIDE);
   const traits = asked.map(({ group, key, label, other, yes, no }) => {
-    const [a, b] = [yes.map((x) => x[1]), no.map((x) => x[1])]; const times = middle(a) / Math.max(1e-6, middle(b)); const p = chance(a, b); const big = times >= 1.25 || times <= 0.8;
-    // Many things are compared at once, and some differ by luck. "Clear" allows for that.
-    const sure = big && p * asked.length < 0.05 ? 'clear' : big && p < 0.05 ? 'hint' : 'none';
+    const { times, sure } = judge(yes.map((x) => x[1]), no.map((x) => x[1]), asked.length);
     return { group, key, label, other, videos: yes.length, others: no.length, times: one(times), sure, examples: [...yes].sort((x, y) => (times >= 1 ? y[1] - x[1] : x[1] - y[1])).slice(0, 3).map(([v, s]) => ({ ytId: v.ytId, title: v.title, times: one(s) })) };
   });
   const rank = { clear: 0, hint: 1, none: 2 }; traits.sort((a, b) => rank[a.sure] - rank[b.sure] || Math.abs(Math.log(b.times || 0.01)) - Math.abs(Math.log(a.times || 0.01)));
@@ -102,8 +115,7 @@ export async function works(id) {
   const chosen = typeof id === 'string' && id ? linked.filter((c) => String(c._id) === id) : linked;
   return { connected: chosen.length > 0, need: NEED, young: YOUNG, channels: await Promise.all(chosen.map(async (c) => {
     const every = await YtVideo.find({ channel: c._id }).sort('-publishedAt').lean();
-    // The public list holds the latest videos. One that is missing between them was deleted or hidden; an older one only dropped out, and its last numbers count.
-    const listed = every.filter((v) => +v.seenAt === +(c.lastSync ?? 0)); const oldest = listed.at(-1)?.publishedAt ?? Infinity; const kept = every.filter((v) => +v.seenAt === +(c.lastSync ?? 0) || v.publishedAt < oldest);
+    const { listed, kept } = stillPublic(every, c.lastSync);
     const own = await Video.find({ 'youtube.id': { $in: kept.map((v) => v.ytId) } }).select('youtube.id type').lean();
     const waiting = listed.filter((v) => (!v.durationSec || !v.look) && (v.tries ?? 0) < TRIES).length;
     return { channel: { _id: c._id, name: c.name }, checkedAt: c.lastSync ?? null, known: kept.length, waiting, ...compare(kept, new Map(own.map((v) => [v.youtube.id, v.type]))) };

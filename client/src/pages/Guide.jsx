@@ -85,6 +85,7 @@ const TOPICS = [
     ['What works', 'Compares topics, titles, thumbnails and lengths of your public videos, and says how sure each difference is. It needs eight videos. A new film can use the lessons.', '/analytics/what-works', 'Open What works'],
     ['Public views', 'Your latest 15 videos, checked every six hours while the studio runs. Views per day appear from the second day.', '/analytics', 'Open Analytics'],
     ['What works', 'Your videos that got more views than usual. Needs at least five public videos.', '/ideas/what-works', 'Open What works'],
+    ['Other channels', 'Follow public channels like yours. See what does well there now, and which topics you have not made.', '/ideas/channels', 'Open Other channels'],
     ['Watch time and subscribers', 'Not available here. See them in YouTube Studio.'],
   ] },
   { tab: 'help', title: 'Something stopped', rows: [
