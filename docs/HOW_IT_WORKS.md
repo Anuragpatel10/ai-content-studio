@@ -494,7 +494,7 @@ The routes are in [main.jsx](../client/src/main.jsx), and the frame around the p
 | Menu | Pages |
 |---|---|
 | **Home** | What needs your attention, and what is running |
-| **Make** | Videos, AI studio, AI Voice Studio, Series, Characters |
+| **Make** | Videos, AI studio, AI Voice Studio, Series, Characters, Files |
 | **Plan** | Ideas, Launch plan, Overnight |
 | **Grow** | Channels, Network, Analytics |
 | **Studio** | System, Guide, Theme |
@@ -520,6 +520,7 @@ MongoDB, database `content_studio` on this computer unless `MONGODB_URI` says ot
 | `YtVideo`, `ViewCount` | Public YouTube videos and their counted views |
 | `Rival`, `RivalVideo` | Followed channels of others and their public videos, kept apart from your own numbers |
 | `VoiceSample`, `VoiceProfile`, `VoiceJob`, `VoiceSound` | Voices, voice jobs, music and effects |
+| `AssetTag` | Your tags for files and characters |
 | `Settings` | One document with all studio settings |
 
 The AI studio has its own collections, which begin with `movie_`: projects, tasks, agents, render jobs, approvals, logs, repairs, memory, library, locks, and one for each group of results, such as scripts, scenes and videos. The models are in [server/src/core/models.js](../server/src/core/models.js) and [movie/src/db.ts](../movie/src/db.ts).

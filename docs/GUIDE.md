@@ -32,6 +32,7 @@ The menu on the left:
 | | **AI Voice Studio** | Voices with feeling, copied voices and dialogue |
 | | **Series** | Episodes in order, written to fit the ones before them |
 | | **Characters** | People and animals who return in your stories |
+| | **Files** | Every picture, clip, sound, model and character in one list, with tags and where it is used |
 | Plan | **Ideas** | Topics, festival dates, YouTube searches and research |
 | | **Launch plan** | Which video comes out on which day, four weeks ahead |
 | | **Overnight** | Videos to make while you sleep |
@@ -158,7 +159,7 @@ A character has a name, a look and a voice, so that they look and sound alike in
 - **Identical copies** have exactly the same content. Pictures that only look alike are not found.
 - Of each film file you see the newest version. Voice samples and cloned voices are private, so they are not in the list.
 
-The page changes and deletes no files. To remove unused uploads, go to **System > Storage**.
+The page changes and deletes no files. To remove unused uploads, go to **System > Storage & backups**.
 
 ### Series
 
@@ -411,7 +412,7 @@ To put back files that are gone, run this. It never changes a file that exists. 
 npm run restore-files -w server -- studio-….archive.gz --yes
 ```
 
-**Safe clean-up** deletes pictures, recordings and renders that nothing uses and that are more than a day old. An AI studio film can fill the disk through `projects/<slug>/renders/frames`. You can delete that folder once the film is finished.
+**Delete unused files** under **System > Storage & backups** deletes pictures, recordings and renders that nothing uses and that are more than a day old. An AI studio film can fill the disk through `projects/<slug>/renders/frames`. You can delete that folder once the film is finished.
 
 ## Privacy and security
 

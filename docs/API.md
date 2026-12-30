@@ -18,6 +18,7 @@ A route reads the request and sends the answer. The rules and the database work 
 | `/api/voice-studio` | `features/voice-studio/` | AI Voice Studio |
 | `/api/uploads` | `features/uploads/` | Receiving pictures |
 | `/api/ideas`, `/searches` | `features/ideas/` | Ideas. `finder.js` asks the AI and YouTube |
+| `/api/rivals` | `features/rivals/` | Followed channels of others |
 | `/api/plans` | `features/plans/` | Launch plan |
 | `/api/assets` | `features/assets/` | The list of all files, and tags |
 | `/api/overnight`, `/overnight/queue` | `features/overnight/` | Night queue |
@@ -53,13 +54,14 @@ Files are served from `/uploads`, `/audio` and `/movie-files`.
 | Characters | `GET, POST /characters` · `POST /characters/draw` · `GET, PATCH, DELETE /characters/:id` |
 | Series | `GET, POST /series` · `PATCH, DELETE /series/:id` · `GET /series/:id/suggest` |
 | Ideas | `GET, POST /ideas` · `POST /ideas/run` · `PATCH, DELETE /ideas/:id` · `GET /searches` |
+| Other channels | `GET /rivals?channel=`, `POST /rivals` · `POST /rivals/check` · `DELETE /rivals/:id` |
 | Launch plan | `GET, PUT /plans/:channel` · `POST …/fill`, `…/slots` · `PATCH, DELETE …/slots/:slot` |
 | Overnight | `GET, PUT /overnight` · `PUT /overnight/queue` · `DELETE /overnight/queue/:id` |
 | Analytics | `GET /analytics`, `/patterns`, `/what-works` |
 | Simple voices | `GET, POST /voices` · `DELETE /voices/:id` · `POST /speech` |
 | Files | `GET /assets?q=&kind=&tag=&only=unused\|copies\|tagged&page=` · `PUT /assets/tags`. The list is worked out from the records each time; only tags are stored (`AssetTag`) |
 | Settings and AI | `GET, PATCH /settings` · `GET /ai` · `POST /ai/test` |
-| System | `GET /summary`, `/system`, `/system/storage`, `/system/backups/:file` · `POST /system/voices`, `/system/backup`, `/system/backups/:file/check`, `/system/cleanup` |
+| System | `GET /summary`, `/system`, `/system/storage`, `/system/backups/:file` · `POST /system/voices`, `/system/timing` (download the voices, the word timing), `/system/backup`, `/system/backups/:file/check`, `/system/cleanup` |
 | Uploads | `POST /uploads` |
 
 ## Films: `/api/movies`
@@ -76,7 +78,7 @@ Files are served from `/uploads`, `/audio` and `/movie-files`.
 | `GET /:id/logs`, `/:id/movie` | Log, and the film's scene data |
 | `POST /route` | Which mode fits a request |
 | `GET /agents`, `/modes`, `/specialists`, `/providers` | What the studio has |
-| `GET, POST /library` · `GET /library/:item/:name` · `DELETE /library/:item` | Library |
+| `GET, POST /library` · `GET /library/:item/:name` · `PUT /library/:item/character` · `DELETE /library/:item` | Library |
 | `GET /memory` · `DELETE /memory/times`, `/memory/:item` | Memory |
 
 ### Fields and answers
@@ -85,16 +87,17 @@ Shapes of the requests and answers. The types are in `movie/src/contracts.ts`, `
 
 - `GET /` → `{projects:[{_id,slug,title,prompt,status,auto,progress(0-100),stages:{[Stage]:"pending|running|waiting|done|failed"},cost:{usd,credits,calls},elapsedMs,error,updatedAt,video:null|{url,sec}}], totals:{active,completed,failedTasks,rendering,cost:{usd,credits,calls}}}`
 - `POST /` body `{title,prompt,language,durationSec,auto,fps,height}` → project (draft). `DELETE /:id` removes the records; files stay on disk.
-- `GET /agents` → `{agents:[{id,name,responsibilities:[str],tools:[str],lane,actions:[str],retry:{attempts,backoffMs}, status:"idle|working|waiting|failed", current:null|{taskId,projectId,projectTitle,action,startedAt}, done, failed, avgMs}], lanes:{[Lane]:{limit,running,queued}}, gpu:null|{name,totalGb,freeGb,reserved}, providers:[{kind:"llm|image|model3d|voice|blender|browser|ffmpeg|queue",name,ready,note}]}`
-- `GET /:id` → `{project, tasks:[Task], approvals:[{_id,gate,taskId,status:"pending|approved|rejected",note,by:"person|automatic",at,createdAt}], artifacts:[Artifact], renders:[{sceneId,done,total,status}], report:null|{ok,checks:[{name,ok,detail,severity}]}}`
+- `GET /agents` → `{agents:[{id,name,responsibilities:[str],tools:[str],lane,actions:[str],retry:{attempts,backoffMs}, status:"idle|working|waiting|failed", current:null|{taskId,projectId,projectTitle,action,startedAt}, done, failed, avgMs}], lanes:{[Lane]:{limit,running,queued}}, gpu:null|{name,totalGb,freeGb,temp,reserved}, providers:[{kind:"llm|image|model3d|voice|blender|ffmpeg|queue",name,ready,note}]}`
+- `GET /:id` → `{project, versions:[{_id,title,status,version,change,createdAt}], tasks:[Task], approvals:[{_id,gate,taskId,status:"pending|approved|rejected",note,by:"person|automatic",at,createdAt}], artifacts:[Artifact], renders:[{sceneId,done,total,status}], report:null|{ok,checks:[{name,ok,detail,severity}]}}`
   Task `{taskId,agentId,action,title,stage,status,gate|null,dependencies:[taskId],input,output,error,attempts,maxAttempts,progress(0-1),note,startedAt,finishedAt,elapsedMs}`
-  Artifact `{_id,kind:"brief|script|storyboard|character|environment|image|model|animation|scene|movie|audio|subtitles|video|report",name,version,file,url,approved,provider,procedural,label,meta,createdAt,taskId}` (`label` is the honest one-line origin, always show it)
+  Artifact `{_id,kind:"brief|script|storyboard|shot|character|environment|image|model|animation|scene|movie|audio|subtitles|video|report",name,version,file,url,approved,provider,procedural,label,meta,createdAt,taskId}` (`label` is the honest one-line origin, always show it)
 - `GET /:id/tasks/:taskId/runs` → `{runs:[{_id,attempt,status,error,lane,waitMs,startedAt,finishedAt,ms,providers,tool:{category,id,why}|null,gpuWaitMs,vram:{peakGb,totalGb}|null,cost}]}`, newest first, at most 50. `status`: running, done, failed, interrupted, cancelled
 - `GET /:id/logs?after=` → `{logs:[{_id,at,level,agentId,taskId,message}]}`
+- `POST /:id/version` body `{change?, voice?, start?}` → 201 with the new film. It starts at once unless `start` is `false`.
 - `POST /:id/start|pause|resume|cancel`; `POST /:id/tasks/:taskId/retry` body `{force?}` (force = redo a completed or approved result; the server answers 409 with a reason when force is needed); `POST /:id/tasks/:taskId/cancel`
 - `POST /:id/approvals/:approvalId` body `{approve:bool, note?, brief?}` (`brief`: a changed `Brief` from `src/brief.ts`, only with `approve:true` at the gate `creative-brief`; it is checked, saved as a new version and approved in one step; 400 with the reason when it cannot be made); `PATCH /:id` body `{auto?,title?,autonomy?,limits?}`
 - `GET /:id/movie` → Movie JSON (404 until the timeline exists)
-- `POST /` also takes `mode` (a `Mode` or `"auto"`, default auto), `autonomy`, `limits` (partial `Limits`).
+- `POST /` also takes `mode` (a `Mode` or `"auto"`, default auto), `autonomy`, `limits` (partial `Limits`), `voice` (`studio` or `ai-voice`) and `lessons` (at most 12, each `{ key, text, sure }`).
 - Project summary adds `steps: null|{version,newest}` (the production steps the film began with; null for a draft).
 - Project summary adds `mode, modeReason, autonomy, limits, repairs: { used, max }, usage: { usd, credits, calls, minutes }`.
 - `GET /modes` → `{ modes: [{ id, name, description, engine, ready, note }] }`. `POST /route { prompt }` → `{ mode, reason, by: 'claude' | 'rules' }`.

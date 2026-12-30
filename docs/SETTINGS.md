@@ -14,6 +14,9 @@ Most settings are in the app: under **System**, **Overnight**, **Ideas**, **AI V
 | `CLAUDE_BIN`, `CODEX_BIN` | found automatically | Where the AI commands are |
 | `RENDER_SIZE` | `1080` | Short side of **Videos**. `720` renders faster |
 | `BACKUPS_DIR` | `server/backups` | Where backups go, for example a folder on another drive |
+| `UPLOADS_DIR`, `AUDIO_DIR`, `RENDERS_DIR`, `VOICE_SAMPLES_DIR` | folders in `server/` | Where these files are kept. Move the files yourself first |
+| `VOICE_THREADS` | `4` | Processor threads of the simple voices |
+| `CODEX_HOME` | `~/.codex` | Folder of Codex, read for its list of models |
 
 ## AI Voice Studio
 
@@ -196,6 +199,7 @@ Effects, ambience and music are made by code. There is no provider for them.
 | Setting | Default | |
 |---|---|---|
 | `MOVIE_PROJECTS_DIR` | `projects` | Where films are kept |
+| `MOVIE_LIBRARY_DIR` | `library`, beside the films folder | Characters and places kept for other films |
 | `RABBITMQ_URL` | empty | Empty: the queue runs in the server |
 | `MOVIE_LANE_LLM`, `_CPU`, `_GPU`, `_BLENDER`, `_RENDER` | 3, 3, 1, 1, 1 | Tasks at once, per process |
 | `MOVIE_VRAM_RESERVE_GB` | 0.7 | |
