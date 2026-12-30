@@ -232,6 +232,10 @@ input[type='range'] { width: 100%; accent-color: var(--sec); }
 .table th, .table td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); } .table tr:last-child td { border: 0; }
 .table .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .scroll { overflow-x: auto; } .table .btn { padding: 0; min-height: 0; text-align: left; } .table tr > :last-child { padding-right: 0; }
 .yt-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.net-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.ticks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ticks a { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px dashed var(--line); border-radius: 6px; font-size: 12px; color: var(--muted); } .ticks a:hover { border-color: var(--link); color: var(--text); }
+.ticks .ok { border-style: solid; color: var(--text); } .ticks .ok svg { color: var(--ok); }
 .yt-row .bar { margin-top: 8px; } .yt-row .acts { display: flex; gap: 10px; }
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
 .day { border: 1px solid var(--line); border-radius: 12px; padding: 8px; min-height: 90px; }
@@ -307,6 +311,8 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
   .clip { padding: 0 2px; }
   .clip img { display: none; }
   .with-art { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .word-acts { flex-basis: 100%; margin-left: -12px; }
+  .net-row { grid-template-columns: 84px minmax(0, 1fr); align-items: start; } .net-row > .btn { grid-column: 1 / -1; justify-self: start; } .ticks a { padding: 8px 11px; }
   .yt-row { grid-template-columns: 96px minmax(0, 1fr); align-items: start; } .yt-row .acts { grid-column: 1 / -1; margin-left: -12px; }
   .table .wide { display: none; }
 }

@@ -43,7 +43,7 @@ export const nextStep = (c) => {
   if (!c.connected) return ['Not linked to YouTube', 'Link YouTube', page];
   return ['Nothing right now', 'Open', page];
 };
-const planned = (n) => (n ? `${day(n.date)}, ${n.time} · ${n.title}` : 'Nothing planned');
+export const planned = (n) => (n ? `${day(n.date)}, ${n.time} · ${n.title}` : 'Nothing planned');
 
 export function Channels() {
   const q = useGet('/channels');

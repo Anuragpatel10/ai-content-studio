@@ -32,7 +32,7 @@ const TOPICS = [
     ['Music', 'These videos have voice only. Add music in a video editor or YouTube Studio.'],
     ['AI voice note', 'The description says the voice is made by AI. The voice licence asks for this, so keep the line.'],
     ['Characters', 'Save a name, a look and a voice. Choose who is in a video, or let the AI use them when the topic fits.', '/characters', 'Open Characters'],
-    ['Words said wrongly', 'Add the word under Shared pronunciation and write how it sounds in Hindi letters.', '/network', 'Open Network'],
+    ['Words said wrongly', 'Add the word on the Network page and write how it sounds in Hindi letters. You can listen to it first.', '/network', 'Open Network'],
   ] },
   { tab: 'studio', title: 'Kinds of film', sub: 'Describe the film in one sentence. You can choose the kind, or let the studio choose.', rows: [
     ['3D animation', 'Stories with characters. Needs Blender.'],

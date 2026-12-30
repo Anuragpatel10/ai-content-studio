@@ -48,7 +48,7 @@ Narration is recorded on this computer with [Supertonic 3](https://huggingface.c
 The model (145 MB) is downloaded once, on first use, to `server/.data/voices`. Recordings are kept in `server/.data/audio`.
 
 - Asha, Mohan and Neel speak Hindi and English. Other languages stop with a message.
-- Numbers are read as Hindi words. Fix other words under **Network > Shared pronunciation**, written in Devanagari.
+- Numbers are read as Hindi words. Fix other words under **Network > Words the voices say wrongly**, written in Devanagari.
 - **Video & YouTube > Download voice track** gives one WAV timed to the scenes, for any video editor.
 - The model's licence (OpenRAIL-M) allows commercial use, but you must tell viewers the voice is machine-made. The studio adds a line to the video description. Keep it.
 - Voice samples under **Characters** are only stored. Voice cloning is not built.

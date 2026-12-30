@@ -41,7 +41,7 @@ The menu on the left:
 | | **Launch plan** | Which video comes out on which day, four weeks ahead |
 | | **Overnight** | Videos to make while you sleep |
 | Grow | **Channels** | Your channels, their briefs and YouTube links |
-| | **Network** | All channels together, your brand name and pronunciation |
+| | **Network** | What every channel still needs, words the voices say wrongly, and the studio name |
 | | **Analytics** | Public views of your YouTube videos, what stands out and what to make next. You can link a channel here |
 | Studio | **System** | Computer health, engines, limits and backups |
 | | **Guide** | First steps, short explanations and fixes, with a search box |
@@ -140,7 +140,7 @@ A series keeps the episodes of one channel in order. Say under **What ties it to
 - **Suggest next** gives you a topic that follows from the earlier episodes.
 - **Order matters.** Only episodes above the new one count. Changing the order does not rewrite scripts you already have.
 
-If a word is spoken wrongly, add it under **Network > Edit brand > Shared pronunciation** and write how it sounds in Hindi letters. It applies to every video made after that.
+If a word is spoken wrongly, add it under **Network > Words the voices say wrongly** and write how it sounds in Hindi letters. Press **Listen** to hear it first. It applies to every video made after that.
 
 ## AI studio
 
