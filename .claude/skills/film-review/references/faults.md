@@ -6,7 +6,7 @@
 
 | Look for | Checked | Where to begin in `movie/` |
 |---|---|---|
-| A movement of the script is missing, or another is shown | Actions of the script, exact phrases only | `src/agents/story.ts`: `NAMED`, `missingMoves` |
+| A movement of the script is missing, or another is shown | Actions of the script, without sad, surprised and jump | `src/agents/story.ts`: `NAMED`, `greeting`, `missingMoves` |
 | Someone who feels, greets or speaks has their back to the viewer | no | `src/cinematography.ts`: `settle` |
 | Two who talk or greet do not look at each other | Facing | `src/cinematography.ts`: `turnedAway`, `facing` |
 | A thing on the ground is elsewhere in the next shot or scene | no | `src/agents/story.ts`: `keepStanding`; `src/cinematography.ts`: `stay` |

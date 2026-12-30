@@ -56,7 +56,7 @@ Each is a small task of its own. Smallest first; P2-11 is the largest. The code 
 
 | Id | Task | Status | Needs | Done when |
 |---|---|---|---|---|
-| P2-8 | The report misses a movement when the script words it in another way, such as "waves in a friendly way" (`NAMED` in `agents/story.ts`) | ⬜ | – | The missing wave of this film is found, and "the waves of the river" still is not |
+| P2-8 | The report misses a movement when the script words it in another way, such as "waves in a friendly way" (`missingMoves` in `agents/story.ts`). *Tested with sentences. Left: see the wave in a new film* | 🧪 | – | The missing wave of this film is found, and "the waves of the river" still is not |
 | P2-9 | Someone sad or surprised can have their back to the viewer. At a river the storyboard rules make characters face the water (`agents/story.ts`, `settle` in `cinematography.ts`) | ⬜ | – | Whoever shows a feeling is turned at least partly to the viewer, and the report finds who is not |
 | P2-10 | A small thing on the ground, such as a ball, jumps to another place between two scenes. Only trees and rocks stay (`STANDS`, `keepStanding` and `stay`) | ⬜ | – | It lies in the same place until somebody takes it |
 | P2-11 | Characters cannot hold things: a ball that is picked up sits on the mouse's head | ⬜ | P2-10 | A small thing is held before the body and moves along, for a small and a big character. Until then the script asks nobody to pick things up |

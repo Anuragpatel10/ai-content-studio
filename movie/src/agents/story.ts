@@ -289,12 +289,37 @@ const checkBoards = (s: Script) => (b: z.infer<typeof Boards>) => {
   }
   return bad;
 };
-/** Words in the action of a scene, and the movement that shows them. */
-const NAMED: Partial<Record<Clip, RegExp>> = { wave: /\bwav(es?|ing) (a |one |her |his |its |their |the )?(\w+ )?(at|to|paws?|hands?|arms?|hello|goodbye|back)\b|\b(and|then) waves?\b/i, point: /\bpoint(s|ing)?\b(?! of)/i, clap: /\bclap(s|ping)?\b/i, cheer: /\bcheer(s|ing)?\b/i, laugh: /\b(laugh(s|ing)?|giggl(es?|ing))\b/i, sleep: /\b(sleep(s|ing)?|asleep)\b/i, dance: /\bdanc(es?|ing)\b/i, nod: /\bnod(s|ding)?\b/i };
-/** Movements that the script names and no shot of the scene has. */
-export function missingMoves(sc: Script['scenes'][number], shots: { actors: { animation: string }[] }[]): string[] {
+/** Words in the action of a scene, and the movement that shows them. Waving is not here: a river has waves too. */
+const NAMED: Partial<Record<Clip, RegExp>> = { point: /\bpoint(s|ed|ing)?\b(?! of)/gi, clap: /\bclap(s|ped|ping)?\b/gi, cheer: /\bcheer(s|ed|ing)?\b(?!( \w+)? up\b)/gi, laugh: /\b(laugh(s|ed|ing)?|giggl(es?|ed|ing))\b/gi, sleep: /\b(sleep(s|ing)?|slept|asleep)\b/gi, dance: /\bdanc(es?|ed|ing)\b/gi, nod: /\bnod(s|ded|ding)?\b/gi };
+/** The words before say that it does not happen. */
+const NOT = /(\b(not|never|without|nobody|no one|stops?|stopped)|n[\u2019']t)( \w+ly)? $/i;
+/** What water does. */
+const WATER = /^( \w+ly)? (of|in the (river|sea|water|lake)|(are|is|were|was|carr(y|ies|ied)|(lap|roll|crash|splash|break|sparkl|glitter|shin|rippl|wash|reach|ris|rock|touch|foam|mov)(e|p?ed|p?ing)?s?))\b/i;
+const SOMEBODY = 'he|she|they|who|both|friends?|everyone|everybody|all|each|two|three|others?|and|then|to';
+/** The first place where somebody waves. `people` are the words for the characters. */
+function greeting(action: string, people: string[]): string | null {
+  const who = new RegExp(`(^|[^\\p{L}\\p{M}])(${[...people.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), SOMEBODY].join('|')})$`, 'iu');
+  for (const m of action.matchAll(/\bwav(e|es|ed|ing)\b/gi)) {
+    const before = action.slice(0, m.index); const after = action.slice(m.index + m[0].length);
+    if (NOT.test(before)) continue;
+    const near = before.replace(/( (\w+ly|also|still|just|again|back))+ $/i, ' ').trimEnd(); // "she happily waves"
+    if (/\b(grass|grasses|flowers?|leaves|branch(es)?|trees?|reeds?|flags?|plants?)$/i.test(near)) continue;
+    if (/^wav(ed|ing)$/i.test(m[0])) return m[0];
+    if (/^wave$/i.test(m[0]) && /\b(gives?|gave|giving|with) (him |her |them )?(a|one|another)( \w+){0,2}$/i.test(near)) return m[0]; // "gives a friendly wave"
+    if (WATER.test(after) && !/^ in the \w+ way\b/i.test(after)) continue;
+    if (/\b(the|these|those|small|big|little|gentle|soft|high|blue)$/i.test(near)) continue;
+    if (/^ (a |one |both |her |his |its |their )?(\w+ )?(paws?|hands?|arms?|hello|goodbye|farewell|back)\b/i.test(after)) return m[0];
+    if (/\b(wind|water|sea|sand|foam|spray|sun|rocks) and$/i.test(near) || (/\bto$/i.test(near) && /^waves$/i.test(m[0]))) continue; // "the wind and waves"
+    if (/,$/.test(near) || who.test(near)) return m[0];
+  }
+  return null;
+}
+/** Movements that the script names and no shot of the scene has. `cast` gives the names by which the action calls the characters. */
+export function missingMoves(sc: Script['scenes'][number], shots: { actors: { animation: string }[] }[], cast: Pick<Script['cast'][number], 'id' | 'name' | 'species'>[] = []): string[] {
   if (!sc.cast.length) return []; const has = new Set(shots.flatMap((x) => x.actors.map((a) => a.animation)));
-  return Object.entries(NAMED).flatMap(([clip, re]) => { const hit = sc.action.match(re!); return hit && !has.has(clip) ? [`${sc.id}: the script says "${hit[0]}", and nobody has the movement "${clip}"`] : []; });
+  const people = [...sc.cast, ...cast.flatMap((c) => [c.id, c.name, c.species])].flatMap((x) => [x, x.split(/[-\s]+/).at(-1)!]).filter(Boolean);
+  const named = Object.entries(NAMED).map(([clip, re]) => [clip, [...sc.action.matchAll(re!)].find((m) => !NOT.test(sc.action.slice(0, m.index)))?.[0]]);
+  return [['wave', greeting(sc.action, people)], ...named].flatMap(([clip, hit]) => (hit && !has.has(clip!) ? [`${sc.id}: the script says "${hit}", and nobody has the movement "${clip}"`] : []));
 }
 export function ruleBoards(s: Script): z.infer<typeof Boards> {
   return {
@@ -323,7 +348,7 @@ export const storyboard: Agent = {
         ctx.progress(0.1, 'Planning shots');
         const before = await ctx.recall(); const right = checkBoards(script); let first = true;
         // Said once: a word can also mean something else, and then the board stays as it is.
-        const check = (b: z.infer<typeof Boards>) => { const bad = right(b); if (first) bad.push(...script.scenes.flatMap((sc) => missingMoves(sc, b.scenes.find((x) => x.sceneId === sc.id)?.shots ?? []).map((x) => `${x}. Give it to whoever does it, in a shot of its own if need be`))); first = false; return bad; };
+        const check = (b: z.infer<typeof Boards>) => { const bad = right(b); if (first) bad.push(...script.scenes.flatMap((sc) => missingMoves(sc, b.scenes.find((x) => x.sceneId === sc.id)?.shots ?? [], script.cast).map((x) => `${x}. Give it to whoever does it, in a shot of its own if need be`))); first = false; return bad; };
         const { value, ai } = await thinkOr(ctx, () => think({
           schema: Boards, signal: ctx.signal, check,
           system: `You are a storyboard artist for 3D animated films. You place characters on a stage and choose shots; the camera position is worked out for you from the shot type, movement and subject.

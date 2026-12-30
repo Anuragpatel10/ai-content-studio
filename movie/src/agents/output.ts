@@ -258,7 +258,7 @@ export const qualityAssurance: Agent = {
         add('Paths', through, 'Nobody walks through anybody or anything', 'warning', [{ key: 'storyboard', note: `Keep the paths apart: ${through.slice(0, 3).join('; ')}` }]);
         const behind = movie.scenes.flatMap((s) => s.shots.flatMap((x) => outOfSight(x, sizes)));
         add('In sight', behind, 'Nobody hides another who does something', 'warning', [{ key: 'storyboard', note: `Put them side by side, not one before the other: ${behind.slice(0, 3).join('; ')}` }]);
-        add('Actions of the script', script.scenes.flatMap((sc) => missingMoves(sc, movie.scenes.find((x) => x.sceneId === sc.id)?.shots ?? [])), 'Every movement that the script names is in the film', 'warning');
+        add('Actions of the script', script.scenes.flatMap((sc) => missingMoves(sc, movie.scenes.find((x) => x.sceneId === sc.id)?.shots ?? [], script.cast)), 'Every movement that the script names is in the film', 'warning');
         add('Things of the script', missingThings(script), 'Every single thing that the script names is in its scene', 'warning');
         add('Scene changes', movie.scenes.flatMap((s) => s.shots.filter((x) => x.transition.duration > (x.end - x.start)).map((x) => `${x.shotId}: the transition is longer than the shot`)), 'Every transition fits its shot', 'warning');
 
