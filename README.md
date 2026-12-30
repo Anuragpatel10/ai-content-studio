@@ -1,6 +1,6 @@
 # Content Studio
 
-A local studio for planning, writing and making Hindi videos, built from the screens in `Design/`.
+A local studio for planning, writing and making Hindi videos.
 MongoDB, Express, React and Node.js.
 
 New here? [docs/GUIDE.md](docs/GUIDE.md) explains how the whole application works.
