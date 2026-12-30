@@ -5,8 +5,8 @@ import path from 'node:path';
 
 const A = `UC${'a'.repeat(22)}`; const B = `UC${'b'.repeat(22)}`; const EMPTY = `UC${'c'.repeat(22)}`;
 const vid = (n) => `video${String(n).padStart(6, '0')}`;
-let feedDown = false; let list; const asked = [];
-const entry = (v) => `<entry><yt:videoId>${v.id}</yt:videoId><title>${v.title}</title><published>${v.at}</published><media:group><media:title>${v.title}</media:title><media:thumbnail url="https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" width="480"/><media:community><media:starRating count="${v.likes}" average="5.00"/><media:statistics views="${v.views}"/></media:community></media:group></entry>`;
+const lengths = {}; let picture; let slowDown = false; let feedDown = false; let list; const asked = [];
+const entry = (v) => `<entry><yt:videoId>${v.id}</yt:videoId><title>${v.title}</title>${v.short === undefined ? '' : `<link rel="alternate" href="https://www.youtube.com/${v.short ? 'shorts/' : 'watch?v='}${v.id}"/>`}<published>${v.at}</published><media:group><media:title>${v.title}</media:title><media:thumbnail url="https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" width="480"/><media:community><media:starRating count="${v.likes}" average="5.00"/><media:statistics views="${v.views}"/></media:community></media:group></entry>`;
 const yt = http.createServer((req, res) => {
   asked.push(req.url);
   const u = new URL(req.url, 'http://x');
@@ -18,6 +18,9 @@ const yt = http.createServer((req, res) => {
     if (feedDown || id === B) return send(500, 'no');
     return send(200, `<feed><title>Kahani &amp; Co</title>${id === EMPTY ? '' : list.map(entry).join('')}</feed>`);
   }
+  if (u.pathname === '/watch' && slowDown) return send(429, 'x');
+  if (u.pathname === '/watch') return send(200, `<html>${'x'.repeat(70_000)}<meta itemprop="duration" content="PT${lengths[u.searchParams.get('v')] ?? '0S'}"></html>`);
+  if (u.pathname.startsWith('/vi/') && picture) return send(200, picture);
   if (u.pathname === '/oembed') {
     const id = new URL(u.searchParams.get('url')).searchParams.get('v');
     if (id === vid(1)) return send(200, JSON.stringify({ title: 'Real', author_url: 'https://www.youtube.com/@kahani' }));
@@ -35,6 +38,8 @@ const M = await import('../src/core/models.js');
 const { default: channels } = await import('../src/features/channels/routes.js');
 const { default: grow } = await import('../src/features/analytics/routes.js');
 const { gains } = await import('../src/features/analytics/service.js');
+const W = await import('../src/features/analytics/works.js');
+const { ffmpeg } = await import('../src/engines/speech/audio.js');
 
 let db; let server; let base;
 before(async () => {
@@ -135,4 +140,41 @@ test('gains compare only what was counted', () => {
   const n = (ytId, day, views) => ({ ytId, day, views });
   const videos = [{ ytId: 'a', publishedAt: new Date(2026, 0, 1) }, { ytId: 'new', publishedAt: new Date(2026, 5, 3) }, { ytId: 'old', publishedAt: new Date(2026, 0, 2) }];
   assert.deepEqual(gains([n('a', '2026-06-01', 10), n('a', '2026-06-04', 15), n('new', '2026-06-04', 7), n('old', '2026-06-04', 900)], videos), [{ from: '2026-06-01', to: '2026-06-04', views: 12 }]);
+});
+
+const NOW = new Date('2026-12-30T12:00:00Z'); const DAYS = 864e5;
+/** Views that grow with age, times what the video itself is worth. */
+const made = (count, more) => Array.from({ length: count }, (_, i) => { const age = 3 + i * 4; const m = more(i); return { ytId: vid(i), title: `Story ${'abcdefghijklmnopqrstuvwxyz'[i]}`, seenAt: NOW, publishedAt: new Date(NOW - age * DAYS), ...m, views: Math.round(1000 * age ** 0.6 * (m.worth ?? 1) * (1 + ((i * 7) % 5) / 40)) }; });
+
+test('a video is measured against the usual for its age', () => {
+  const even = W.measure(made(20, () => ({}))); assert.ok(even.every((x) => x > 0.85 && x < 1.15), String(even));
+  const hit = W.measure(made(20, (i) => ({ worth: i === 0 ? 5 : 1 }))); assert.ok(hit[0] > 4 && hit[19] < 1.2, 'the newest can be the best, although older ones have more views');
+  assert.deepEqual(W.measure([]), []); assert.deepEqual(W.measure([{ views: 0, seenAt: NOW, publishedAt: NOW }]), [1]);
+});
+test('the chance of a difference is exact', () => {
+  assert.equal(W.chance([5, 6, 7], [1, 2, 3, 4]), 2 / 35); assert.equal(W.chance([1, 1], [1, 1]), 1); assert.equal(W.chance([], [1]), 1);
+  const pick = (l, k) => (k ? l.flatMap((x, i) => pick(l.slice(i + 1), k - 1).map((r) => [x, ...r])) : [[]]); const l = [1, 2, 3, 4, 5, 6, 7, 8, 9]; const u = (a) => a.reduce((s, x) => s + l.filter((y) => !a.includes(y) && y < x).length, 0);
+  const a = [2, 7, 8, 9]; const all = pick(l, 4); const far = Math.max(u(a), 20 - u(a)); assert.ok(Math.abs(W.chance(a, l.filter((x) => !a.includes(x))) - Math.min(1, (2 * all.filter((x) => u(x) >= far).length) / all.length)) < 1e-12);
+});
+test('topics are words that some titles share, in any script', () => {
+  const t = W.topics(['The Moon Rabbit', 'Moon rabbit returns', 'My moon rabbit!', 'चाँद की कहानी', 'चाँद और तारे', 'नीला चाँद', 'The bus', 'The car']);
+  assert.deepEqual(t.map((x) => [x.words, x.at.size]).sort(), [['moon rabbit', 3], ['चाँद', 3]].sort());
+});
+test('what goes with more views is found, and nothing is claimed without enough or without a difference', () => {
+  const moon = W.compare(made(16, (i) => ({ title: i % 2 ? `Moon tale ${'abcdefgh'[i >> 1]}?` : `Bus ride ${'abcdefgh'[i >> 1]}`, worth: i % 2 ? 3 : 1, short: false, durationSec: 100 + ((i * 37) % 50) })));
+  const top = moon.traits[0]; assert.equal(moon.measured, 16); assert.equal(top.sure, 'clear'); assert.ok(moon.traits.find((x) => x.key === 'question').times > 2.5); assert.equal(moon.traits.find((x) => x.key === 'word:bus ride').sure, 'clear'); assert.ok(moon.traits.find((x) => x.key === 'word:bus ride').times < 0.5);
+  assert.equal(moon.traits.find((x) => x.key === 'long-sec').sure, 'none'); assert.equal(moon.best[0].times > 1.5, true); assert.ok(moon.traits.every((x) => x.examples.length));
+  const same = W.compare(made(16, (i) => ({ title: i % 2 ? `Moon tale ${i}` : 'Bus ride' }))); assert.ok(same.traits.length && same.traits.every((x) => x.sure === 'none'));
+  assert.deepEqual(W.compare(made(7, () => ({}))), { measured: 7, traits: [], best: [] }); assert.equal(W.compare(made(9, (i) => ({ publishedAt: i < 3 ? new Date(NOW - 1000) : new Date(NOW - 9 * DAYS) }))).measured, 6, 'very new videos do not count');
+  const kinds = W.compare(made(16, (i) => ({ short: i % 2 === 0, worth: i % 2 ? 1 : 4, title: i % 2 ? 'Bus ride' : 'Moon tale' }))); assert.equal(kinds.traits.find((x) => x.key === 'short').sure, 'clear'); assert.equal(kinds.traits.find((x) => x.key === 'word:moon tale').sure, 'none', 'a Short is measured against Shorts');
+});
+test('lengths and looks are read once, a deleted video does not count, and a busy YouTube is left alone', async () => {
+  picture = (await ffmpeg(['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=320x180', '-frames:v', '1', '-f', 'mjpeg', 'pipe:1'])).out;
+  const at = (d) => new Date(Date.now() - d * DAYS).toISOString(); list = Array.from({ length: 10 }, (_, i) => ({ id: vid(100 + i), title: `Tale ${i}`, at: at(3 + i), views: 100, likes: 1, short: i < 4 })); list.forEach((v, i) => { lengths[v.id] = i ? `${i}M5S` : '1H2M3S'; });
+  const id = `UC${'d'.repeat(22)}`; const c = await M.Channel.create({ name: 'Tales', connected: true, youtube: { id } });
+  slowDown = true; await Y.syncAll(); assert.equal(await M.YtVideo.countDocuments({ channel: c._id, durationSec: { $gt: 0 } }), 0); assert.equal(await M.YtVideo.countDocuments({ channel: c._id, tries: { $gt: 0 } }), 0, 'that was not the fault of the video');
+  slowDown = false; await Y.syncAll(); const first = await M.YtVideo.findOne({ channel: c._id, ytId: vid(100) }).lean(); assert.equal(first.durationSec, 3723); assert.equal(first.short, true); assert.ok(first.look.warm > 0.9 && first.look.colour > 0.9 && first.look.light < 0.35, JSON.stringify(first.look));
+  const before = asked.filter((x) => /^\/(watch|vi)/.test(x)).length; await Y.syncAll(); assert.equal(asked.filter((x) => /^\/(watch|vi)/.test(x)).length, before, 'only once');
+  list = list.filter((_, i) => i !== 5); await Y.syncAll(); const w = (await call('GET', `/what-works?channel=${c._id}`)).body; assert.equal(w.connected, true); assert.equal(w.channels[0].known, 9); assert.equal(w.channels[0].measured, 9); assert.equal(w.channels[0].waiting, 0); assert.ok(w.channels[0].traits.some((x) => x.key === 'short'));
+  assert.equal((await call('GET', '/what-works?channel=nope')).body.connected, false);
 });

@@ -278,6 +278,9 @@ export const YtVideo = model('YtVideo', new Schema({
   views: { type: Number, default: 0 },
   likes: Number,
   seenAt: Date,
+  /** Read once from the public page and the thumbnail (engines/youtube.js). Missing: not known yet. Light, colour and warmth go from 0 to 1, warmth from -1. */
+  short: Boolean, durationSec: Number, look: { type: new Schema({ light: Number, colour: Number, warm: Number, at: Date }, { _id: false }), default: undefined },
+  tries: Number,
 }, opts).index({ channel: 1, ytId: 1 }, { unique: true }));
 
 /** Public view count of one video at the last check of each day; differences give views per day. */

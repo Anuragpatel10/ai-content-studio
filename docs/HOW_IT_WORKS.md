@@ -257,7 +257,7 @@ It uses only public pages, without a key: the channel page to find the channel, 
 | **Searches** | YouTube's own search suggestions, without numbers, kept for an hour |
 | **Launch plan** | Four weeks of upload slots per channel that can be filled, moved and emptied. A change made in an old tab is refused |
 | **Overnight** | A queue that runs only in a time window (22:30 to 06:00 at first). Results wait for your decision in the morning |
-| **Analytics** | Views and gains from the public numbers. "What works" compares the videos of your linked channels and needs at least five |
+| **Analytics** | Views and gains from the public numbers. "What works" compares the videos of your linked channels and needs at least five. The tab **What works** (`features/analytics/works.js`) compares topics, titles, thumbnails and lengths from eight videos on: each video is measured against the usual views for its age, and an exact rank test decides between clear, only a hint and no real difference. Lengths and thumbnails are read once from the public pages |
 
 ## 7. AI Voice Studio
 
@@ -551,7 +551,7 @@ Everything is JSON under `http://127.0.0.1:4000/api`. An error is `{ "error": "m
 | Ideas | `GET, POST /ideas` · `POST /ideas/run` · `PATCH, DELETE /ideas/:id` · `GET /searches` |
 | Launch plan | `GET, PUT /plans/:channel` · `POST …/fill`, `…/slots` · `PATCH, DELETE …/slots/:slot` |
 | Overnight | `GET, PUT /overnight` · `PUT /overnight/queue` · `DELETE /overnight/queue/:id` |
-| Analytics | `GET /analytics`, `/patterns` |
+| Analytics | `GET /analytics`, `/patterns`, `/what-works` |
 | Simple voices | `GET, POST /voices` · `DELETE /voices/:id` · `POST /speech` |
 | Files | `GET /assets?q=&kind=&tag=&only=unused\|copies\|tagged&page=` · `PUT /assets/tags`. The list is worked out from the records each time; only tags are stored (`AssetTag`) |
 | Settings and AI | `GET, PATCH /settings` · `GET /ai` · `POST /ai/test` |

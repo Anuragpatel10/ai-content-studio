@@ -3,9 +3,10 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { ChartColumn, Lightbulb, TrendingUp, CalendarDays } from 'lucide-react';
 import { DAYS, api, num, short, useAct, useGet, when } from '../api.js';
+import WhatWorks from './WhatWorks.jsx';
 import { Banner, Bar, Btn, Empty, Field, Input, Load, Page, Select, Tabs, Text, Thumb, toast } from '../ui.jsx';
 
-const TABS = { overview: 'Overview', videos: 'Videos' };
+const TABS = { overview: 'Overview', videos: 'Videos', 'what-works': 'What works' };
 const DAY = 864e5;
 const day = (d) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -194,7 +195,7 @@ function Numbers({ tab, at }) {
           <span className="muted sm">{a.channels.length === 1 && `${a.channels[0].name} · `}{a.checkedAt ? `Checked ${when(a.checkedAt, true).toLowerCase()}` : 'Not checked yet'} · latest 15 public videos{a.perChannel.length > 1 && ' of each channel'}</span>
         </div>
         {!a.videos.length ? <Empty icon={ChartColumn} title="No public videos yet" sub="Numbers appear here after the first public video. Private and unlisted videos are not counted."><Btn kind="primary" to={`/videos?status=ready${channel && `&channel=${channel}`}`}>Videos ready to publish</Btn></Empty>
-          : tab === 'videos' ? <VideoList a={a} /> : <Overview a={a} channel={channel} at={at} />}
+          : tab === 'videos' ? <VideoList a={a} /> : tab === 'what-works' ? <WhatWorks channel={channel} /> : <Overview a={a} channel={channel} at={at} />}
         <section className="card row wrap"><Text title="Watch time, subscribers and comments" sub="YouTube shows these only to you, after you sign in." /><a className="btn" href="https://studio.youtube.com/" target="_blank" rel="noreferrer">Open YouTube Studio</a></section>
       </div>
     );

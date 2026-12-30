@@ -3,7 +3,7 @@ import { Channel, Idea, Plan, Series, Video, ViewCount, YtVideo } from '../../co
 import { HttpError, dayKey, must, pick } from '../../core/lib.js';
 import { viaAi } from '../../engines/ai.js';
 import { writeBrief } from '../../engines/writer.js';
-import { YouTubeError, resolveChannel, syncChannel } from '../../engines/youtube.js';
+import { YouTubeError, learnDetails, resolveChannel, syncChannel } from '../../engines/youtube.js';
 
 /** What the user may change. */
 const FIELDS = ['name', 'handle', 'blurb', 'art', 'brief', 'defaultType', 'defaultStyle', 'defaultVoice', 'look', 'defaultVisibility', 'madeForKids'];
@@ -77,6 +77,9 @@ export async function draftBrief(id, input, { signal } = {}) {
   return { brief: await viaAi(writeBrief({ ...c.toObject(), ...pick(input, ['name', 'blurb', 'brief', 'defaultType', 'madeForKids']), titles, signal })) };
 }
 
+/** Lengths and thumbnails take longer than anyone should wait for, so they arrive afterwards. */
+const details = (c) => { learnDetails(c).catch((e) => console.error('[youtube]', e.message)); };
+
 /** Link a public YouTube channel and read its numbers. Nothing on YouTube changes. */
 export async function linkYouTube(id, url) {
   const c = await load(id);
@@ -94,6 +97,7 @@ export async function linkYouTube(id, url) {
     await Channel.updateOne({ _id: c._id }, { $set: { connected: false }, $unset: { youtube: 1, lastSync: 1 } });
     throw new HttpError(502, out.youtube.error);
   }
+  details(c);
   return out;
 }
 
@@ -103,6 +107,7 @@ export async function checkYouTube(id) {
   if (!c.connected) throw new HttpError(409, `Link ${c.name} to YouTube first`);
   const out = must(await syncChannel(c), 'Channel');
   if (out.youtube?.error) throw new HttpError(502, out.youtube.error);
+  details(c);
   return out;
 }
 

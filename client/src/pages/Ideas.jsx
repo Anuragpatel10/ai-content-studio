@@ -169,7 +169,7 @@ function Works() {
   const q = useGet('/patterns', { retry: false });
   const link = <Empty title="Link a YouTube channel to see what works" sub="The studio compares the public view counts of your latest videos. Nothing is shown until there are real numbers."><Btn kind="primary" to="/channels">Open channels</Btn></Empty>;
   return <Load q={q}>{(p) => (!p.connected ? link : (
-    <div className="stack">{p.channels.map(({ channel, basedOn, median, top }) => (
+    <div className="stack"><p className="muted sm">Which topics, titles, thumbnails and lengths do better? <Btn kind="link" to="/analytics/what-works">Compare them in Analytics</Btn></p>{p.channels.map(({ channel, basedOn, median, top }) => (
       <section className="card" key={channel._id}><h2>{channel.name}</h2>
         {top.length ? <>
           <p className="muted sm" style={{ margin: '6px 0 10px' }}>Videos above this channel’s usual {num(median)} views, from its latest {basedOn} public videos. Older videos have had more time to collect views.</p>

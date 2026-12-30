@@ -43,7 +43,7 @@ The menu on the left:
 | | **Overnight** | Videos to make while you sleep |
 | Grow | **Channels** | Your channels, their briefs and YouTube links |
 | | **Network** | What every channel still needs, words the voices say wrongly, and the studio name |
-| | **Analytics** | Public views of your YouTube videos, what stands out and what to make next. You can link a channel here |
+| | **Analytics** | Public views of your YouTube videos, what stands out and what to make next. **What works** compares topics, titles, thumbnails and lengths. You can link a channel here |
 | Studio | **System** | Computer health, engines, limits and backups |
 | | **Guide** | First steps, short explanations and fixes, what is wrong right now, and a search that understands questions |
 | | **Theme** | Light or dark, and the main colour |
@@ -543,7 +543,7 @@ The server in `server/src` has three folders:
 | `/api/plans` | `features/plans/` | Launch plan |
 | `/api/assets` | `features/assets/` | The list of all files, and tags |
 | `/api/overnight`, `/overnight/queue` | `features/overnight/` | Night queue |
-| `/api/analytics`, `/patterns` | `features/analytics/` | Public numbers |
+| `/api/analytics`, `/patterns`, `/what-works` | `features/analytics/` | Public numbers |
 | `/api/settings`, `/ai` | `features/settings/` | Settings and the choice of AI |
 | `/api/summary`, `/system` | `features/system/` | Status, backups, clean-up |
 | `/api/movies` | `movie/src/routes.ts` | AI studio ([details](../movie/CONTRACTS.md)) |

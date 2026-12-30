@@ -1,10 +1,11 @@
 /**
  * Real public YouTube numbers, without an API key or sign-in: the public channel page gives the channel id,
- * the channel's feed gives its latest 15 public videos, and oEmbed confirms that a pasted video link works.
+ * the channel's feed gives its latest 15 public videos, a video's page and thumbnail give its length and look, and oEmbed confirms that a pasted video link works.
  * Only addresses built here are ever fetched, whatever the user typed.
  */
 import { Channel, Video, ViewCount, YtVideo } from '../core/models.js';
 import { dayKey } from '../core/lib.js';
+import { ffmpeg } from './speech/audio.js';
 
 const base = () => process.env.YOUTUBE_URL || 'https://www.youtube.com';
 const HOSTS = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'];
@@ -102,9 +103,10 @@ export async function readFeed(channelId) {
   const videos = entries.map((e) => {
     const views = attr(e, 'media:statistics', 'views');
     const likes = attr(e, 'media:starRating', 'count');
+    const page = attr(e, 'link', 'href');
     return {
       ytId: tag(e, 'yt:videoId'), title: tag(e, 'title'), thumb: attr(e, 'media:thumbnail', 'url'),
-      publishedAt: new Date(tag(e, 'published')), views: Number(views) || 0, likes: likes === '' ? undefined : Number(likes),
+      publishedAt: new Date(tag(e, 'published')), views: Number(views) || 0, likes: likes === '' ? undefined : Number(likes), ...(page && { short: page.includes('/shorts/') }),
     };
   }).filter((v) => VIDEO_ID.test(v.ytId) && !Number.isNaN(+v.publishedAt)).slice(0, 15);
   return { title: tag(head, 'title'), videos };
@@ -127,10 +129,50 @@ export async function syncChannel(channel, now = new Date()) {
   return Channel.findOneAndUpdate(linked, { $set: { lastSync: now, 'youtube.title': feed.title }, $unset: { 'youtube.error': 1 } }, { returnDocument: 'after' });
 }
 
+const LENGTH = /itemprop="duration" content="PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/;
+async function readLength(ytId) {
+  const { status, text } = await read(`/watch?v=${ytId}`, LENGTH); const m = text.match(LENGTH);
+  if (status === 429) throw new YouTubeError('YouTube asked the studio to slow down.');
+  return m ? (Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0) || undefined : undefined;
+}
+/** How light, how colourful and how warm a picture is on average. The upright picture of a Short stands between two bars, which do not count. */
+export async function readLook(picture, short = false) {
+  const { out } = await ffmpeg(['-loglevel', 'error', '-i', 'pipe:0', '-frames:v', '1', '-vf', `${short ? 'crop=ih*9/16:ih,' : ''}scale=32:18:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { input: picture, signal: AbortSignal.timeout(20_000) });
+  const n = Math.floor(out.length / 3); if (!n) return undefined; let light = 0; let colour = 0; let warm = 0;
+  for (let i = 0; i < n * 3; i += 3) { const [r, g, b] = [out[i], out[i + 1], out[i + 2]]; light += 0.2126 * r + 0.7152 * g + 0.0722 * b; colour += Math.max(r, g, b) - Math.min(r, g, b); warm += r - b; }
+  const share = (x) => Math.round((x / n / 255) * 1000) / 1000; return { light: share(light), colour: share(colour), warm: share(warm) };
+}
+async function thumbnail(ytId) {
+  const res = await fetch(new URL(`/vi/${ytId}/mqdefault.jpg`, process.env.YOUTUBE_URL || 'https://i.ytimg.com'), { redirect: 'error', signal: AbortSignal.timeout(20_000) });
+  if (!res.ok || Number(res.headers.get('content-length')) > 1024 * 1024) { await res.body?.cancel(); return undefined; }
+  return Buffer.from(await res.arrayBuffer());
+}
+const WEEK = 7 * 864e5; export const TRIES = 4;
+const learning = new Set();
+/** Read the length and the look of listed videos that do not have them yet, two at a time. Thumbnails are looked at again each week, because they can be changed. */
+export async function learnDetails(channel, now = new Date()) {
+  const key = String(channel._id); if (learning.has(key)) return; learning.add(key);
+  try {
+    const c = await Channel.findById(channel._id).select('lastSync').lean(); if (!c?.lastSync) return;
+    const list = await YtVideo.find({ channel: c._id, seenAt: c.lastSync, $or: [{ $and: [{ $or: [{ durationSec: null }, { look: null }] }, { $or: [{ tries: null }, { tries: { $lt: TRIES } }] }] }, { 'look.at': { $lt: new Date(now - WEEK) } }] }).lean();
+    let slow = false;
+    const worker = async () => {
+      for (let v = list.shift(); v && !slow; v = list.shift()) {
+        const failed = (e) => { if (/slow down/.test(e.message)) slow = true; console.error('[youtube]', v.ytId, e.message); };
+        const durationSec = v.durationSec ?? await readLength(v.ytId).catch(failed);
+        const picture = v.look && now - v.look.at < WEEK ? undefined : await thumbnail(v.ytId).then((p) => p && readLook(p, v.short)).catch(failed);
+        const missing = !durationSec || !(picture ?? v.look);
+        await YtVideo.updateOne({ _id: v._id }, { $set: { ...(durationSec && { durationSec }), ...(picture && { look: { ...picture, at: now } }) }, ...(missing && !slow && { $inc: { tries: 1 } }) });
+      }
+    };
+    await Promise.all([worker(), worker()]);
+  } finally { learning.delete(key); }
+}
+
 /** Refresh every linked channel, one after another. */
 export async function syncAll() {
   for (const c of await Channel.find({ connected: true, 'youtube.id': { $exists: true } })) {
-    try { await syncChannel(c); } catch (e) { console.error('[youtube]', e); }
+    try { await syncChannel(c); await learnDetails(c); } catch (e) { console.error('[youtube]', e); }
   }
 }
 

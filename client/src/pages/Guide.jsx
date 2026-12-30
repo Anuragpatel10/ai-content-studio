@@ -82,6 +82,7 @@ const TOPICS = [
     ['Link a channel', 'Type its handle, such as @yourchannel. No sign-in is needed. The studio reads only what YouTube shows to everyone.', '/analytics', 'Open Analytics'],
     ['What a channel still needs', 'See for every channel whether it has a brief, a look, a YouTube link and a next video.', '/network', 'Open Network'],
     ['Channel brief', 'The AI reads it for every script and idea, so say who watches and what tone you want.', '/channels', 'Open Channels'],
+    ['What works', 'Compares topics, titles, thumbnails and lengths of your public videos, and says how sure each difference is. It needs eight videos.', '/analytics/what-works', 'Open What works'],
     ['Public views', 'Your latest 15 videos, checked every six hours while the studio runs. Views per day appear from the second day.', '/analytics', 'Open Analytics'],
     ['What works', 'Your videos that got more views than usual. Needs at least five public videos.', '/ideas/what-works', 'Open What works'],
     ['Watch time and subscribers', 'Not available here. See them in YouTube Studio.'],
