@@ -3,7 +3,7 @@
 A local studio for planning, writing and making Hindi videos.
 MongoDB, Express, React and Node.js.
 
-New here? [docs/GUIDE.md](docs/GUIDE.md) explains how the whole application works.
+New here? [docs/GUIDE.md](docs/GUIDE.md) explains how to use the application. [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) describes everything that is built and how it works.
 
 ## Set it up on another computer
 
