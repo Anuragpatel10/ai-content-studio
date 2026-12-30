@@ -10,7 +10,7 @@ Settings go in `server/.env`; the server, the CLI and extra workers all read it.
 |---|---|---|
 | `MOVIE_IMAGE_PROVIDER` | ComfyUI if it runs, then Claude, then the colour card | `comfyui`, `claude`, `card` |
 | `MOVIE_MODEL3D_PROVIDER` | Hunyuan3D if it runs, then TRELLIS, then the kit | `hunyuan3d`, `trellis`, `procedural` |
-| `MOVIE_VOICE_PROVIDER` | (default `studio`) | `studio`, `ai-voice` (the AI Voice Studio, with feelings and a voice for each character), `command`, `none` |
+| `MOVIE_VOICE_PROVIDER` | (default `studio`; each film can choose `studio` or `ai-voice` itself) | `studio`, `ai-voice` (the AI Voice Studio, with feelings and a voice for each character), `command`, `none` |
 | `MOVIE_VIDEO_PROVIDER` | ComfyUI if it has the video model, else none | `comfyui`, `runway`, `gemini`, `none` |
 | `MOVIE_LLM` | (default `claude`) | `claude` (the AI chosen under **System > AI**, Claude or Codex), `off` |
 

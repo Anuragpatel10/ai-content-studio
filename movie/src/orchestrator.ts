@@ -28,7 +28,7 @@ const TICK = 2000;
 const LOST = 10 * 60_000;
 class Lost extends Error {}
 
-export interface NewProject { title: string; prompt: string; language?: string; durationSec?: number; auto?: boolean; fps?: 24 | 30; height?: number; mode?: Mode | null; autonomy?: Autonomy; limits?: Limits; library?: string[] }
+export interface NewProject { title: string; prompt: string; language?: string; durationSec?: number; auto?: boolean; fps?: 24 | 30; height?: number; mode?: Mode | null; autonomy?: Autonomy; limits?: Limits; library?: string[]; voice?: 'studio' | 'ai-voice' | null }
 
 /** Whether this film signs a checkpoint off by itself. Films made before the levels existed only have `auto`. */
 export const signsItself = (p: Pick<ProjectDoc, 'auto' | 'autonomy'>, gate: Gate) => (p.autonomy === 'supervised' ? !['script', 'final-video'].includes(gate) : p.autonomy === 'manual' ? false : p.autonomy === 'autonomous' || p.auto);

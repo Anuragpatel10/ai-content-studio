@@ -120,7 +120,7 @@ export async function sceneLines(videoId, { ai, only, signal } = {}) {
   const matched = matchVoices(felt.lines, await Character.find().lean(), s.narrator);
   return { video: { _id: video._id, title: video.title }, lines: matched.lines.map((l) => ({ ...l, hint: undefined })), unknown: matched.unknown, notes: [felt.note, matched.note] };
 }
-export async function createVideoVoices(videoId, input = {}) {
+export async function createVideoVoices(videoId, input = {}, extra = {}) {
   const video = must(await Video.findById(videoId).lean(), 'Video');
   const s = (await settings()).voiceStudio; const model = input.model || s.model;
   const lines = cleanLines(input.lines).map((l) => ({ pauseAfter: s.pause, ...l }));
@@ -128,7 +128,7 @@ export async function createVideoVoices(videoId, input = {}) {
   const scenes = video.scenes.map((x, i) => ({ scene: x._id, number: i + 1, text: x.narration })).filter((x) => ids.includes(String(x.scene)));
   if (scenes.length !== ids.length) throw new HttpError(409, 'The scenes of this video changed. Load them again.');
   await checkVoices(lines, model);
-  return add({ title: video.title, kind: 'video', video: video._id, model, lines, scenes, sendWhenDone: input.send === true });
+  return add({ title: video.title, kind: 'video', video: video._id, model, lines, scenes, sendWhenDone: input.send === true, ...extra });
 }
 
 const loadIdle = async (id) => {

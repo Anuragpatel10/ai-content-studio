@@ -40,7 +40,9 @@ A recording for a scene is a 44.1 kHz file `take-….wav` beside the studio voic
 
 ## Films in the AI studio
 
-`MOVIE_VOICE_PROVIDER=ai-voice` makes the audio agent call `speakForFilm` in `film.js`. A speaker gets the voice of the studio character with the same name, and everybody else the narrator's.
+**"Produce video"** calls `recordScenes` in `produce.js` when the video's `setup.speech` is `feeling`. It starts a normal voice job (`auto: true`) for the scenes without a recording, waits for it, and puts the takes into the scenes. After a restart or a cancelled production it goes on with the same job.
+
+A film whose `voice` is `ai-voice` makes the audio agent call `speakForFilm` in `film.js`. A speaker gets the voice of the studio character with the same name, and everybody else the narrator's.
 
 ## Safety
 

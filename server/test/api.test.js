@@ -9,6 +9,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-test-'));
 process.env.UPLOADS_DIR = path.join(tmp, 'uploads');
 process.env.BACKUPS_DIR = path.join(tmp, 'backups');
 process.env.AUDIO_DIR = path.join(tmp, 'audio');
+process.env.VOICE_MODELS_DIR = path.join(tmp, 'speech'); // no speech model, also where the real one is installed
 process.env.VOICE_ENGINE = 'silent';
 process.env.RENDERS_DIR = path.join(tmp, 'renders');
 process.env.RENDER_SIZE = '144'; // tiny, but really encoded

@@ -7,6 +7,7 @@ import path from 'node:path';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-ideas-'));
 process.env.UPLOADS_DIR = path.join(tmp, 'uploads');
 process.env.AUDIO_DIR = path.join(tmp, 'audio');
+process.env.VOICE_MODELS_DIR = path.join(tmp, 'speech'); // no speech model, also where the real one is installed
 process.env.VOICE_ENGINE = 'demo';
 // A stand-in for the claude command. It keeps what it was asked and answers with whatever reply.json holds.
 process.env.CLAUDE_BIN = path.join(tmp, 'claude');

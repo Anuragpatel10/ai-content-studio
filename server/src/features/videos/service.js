@@ -7,6 +7,7 @@ import { pickCast } from '../characters/cast.js';
 import { changeSlot, freeSlot } from '../plans/service.js';
 import { startScript } from './production.js';
 import { describe } from '../../worker.js';
+import { usual } from '../voice-studio/service.js';
 import { CH, SCENE_KEYS, busy, load, str, view } from './shared.js';
 
 const PLAIN = ['title', 'description', 'tags', 'category', 'visibility', 'scheduledAt', 'audience', 'altTitles', 'social', 'thumbnails'];
@@ -68,6 +69,7 @@ export async function createVideo(input = {}) {
   const setup = {
     style: STYLES.includes(input.setup?.style) ? input.setup.style : ch.defaultStyle,
     voice: NARRATORS.includes(input.setup?.voice) ? input.setup.voice : ch.defaultVoice,
+    speech: ['simple', 'feeling'].includes(input.setup?.speech) ? input.setup.speech : (await usual()).forNew ? 'feeling' : 'simple',
   };
   const scenes = str(script)?.trim() ? splitScript(script).map((s) => ({ ...s, voice: setup.voice.split(' · ')[0] })) : [];
   const target = Math.min(3600, Math.max(5, Number(input.durationSec) || (format === 'short' ? 45 : 450)));
@@ -99,7 +101,7 @@ export async function joinShorts({ ids: chosen, title: name } = {}) {
   const [a] = list;
   const title = str(name)?.trim() || `${a.title} + ${list.length - 1}`;
   return Video.create({
-    title, channel: a.channel, type: a.type, art: a.art, format: 'long', scenes, stage: 2, audience: a.audience, thumbnails: a.thumbnails, tags: a.tags,
+    title, channel: a.channel, type: a.type, setup: { speech: a.setup.speech }, art: a.art, format: 'long', scenes, stage: 2, audience: a.audience, thumbnails: a.thumbnails, tags: a.tags,
     description: title, durationSec: scenes.reduce((n, s) => n + s.durationSec, 0),
     activity: [{ at: new Date(), title: 'Joined from Shorts', detail: list.map((v) => v.title).join(' · ') }],
   });
@@ -133,7 +135,7 @@ export async function changeVideo(id, body = {}) {
     if (JSON.stringify(video.get(k)) === JSON.stringify(value)) continue;
     const text = { type: 'Video type changed', format: 'Format changed', setup: 'Setup changed', mix: 'Sound mix changed' }[k];
     // The type and the art style only guide what is written or drawn next.
-    if (k === 'format' || k === 'mix' || (k === 'setup' && video.setup.captions !== value.captions)) stale ??= text;
+    if (k === 'format' || k === 'mix' || (k === 'setup' && (video.setup.captions !== value.captions || video.setup.speech !== value.speech))) stale ??= text;
     video.set(k, value);
     note ??= text;
   }

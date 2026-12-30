@@ -37,7 +37,7 @@ const TOPICS = [
     ['Another language', 'You get a copy to translate yourself. The voices speak Hindi and English.'],
     ['Music', 'These videos have voice only. Add music in a video editor or YouTube Studio.'],
     ['Cost of a video', 'Scripts and pictures use your own Claude or Codex plan and count towards its limits. Voices and the video file are made here, for free.', '/system/ai', 'Open AI settings'],
-    ['Voices with feeling', 'The AI Voice Studio speaks with feeling, copies a voice you may use, and gives each character its own. Choose Script to Voice to use it in a video.', '/voice-studio', 'Open AI Voice Studio'],
+    ['Voices with feeling', 'The AI Voice Studio speaks with feeling, copies a voice you may use, and gives each character its own. Choose “With feeling” under Voices when you make a video or a film.', '/voice-studio', 'Open AI Voice Studio'],
     ['AI voice note', 'The description says the voice is made by AI. The voice licence asks for this, so keep the line.'],
     ['Characters', 'Save a name, a look and a voice. Choose who is in a video, or let the AI use them when the topic fits.', '/characters', 'Open Characters'],
     ['Words said wrongly', 'Add the word on the Network page and write how it sounds in Hindi letters. You can listen to it first.', '/network', 'Open Network'],

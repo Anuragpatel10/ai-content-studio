@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { NARRATORS, STYLES, TYPE_NAMES, stylePic, typePic } from '../../looks.js';
 import { Art } from '../../ui.jsx';
+import VoiceChoice, { useUsual } from '../../VoiceChoice.jsx';
 
 const ROWS = [
   ['type', 'Video type', TYPE_NAMES, 'Used by the script writer'],
@@ -10,9 +11,14 @@ const ROWS = [
   ['format', 'Format', [['long', 'Landscape · 16:9'], ['short', 'Short · 9:16']], 'Pictures are cropped to fit'],
 ];
 
+/** Going back to simple voices also takes the recordings out of the scenes; otherwise they would still be heard. */
+const speechOf = (feeling) => (x) => ({ setup: { ...x.setup, speech: feeling ? 'feeling' : 'simple' }, ...(!feeling && { scenes: x.scenes.map((s) => ({ ...s, take: '', takeText: '' })) }) });
+
 export default function SetupTab({ d, edit, locked }) {
+  const usual = useUsual(); const feeling = d.setup.speech === 'feeling';
   const top = (k) => k === 'type' || k === 'format';
-  return ROWS.map(([key, label, options, hint]) => {
+  const voices = <section key="speech" className="card setup"><div><h3>Voices</h3><p className="muted sm">{feeling ? 'Producing the video records every scene that has no recording yet' : 'Scenes you recorded in the AI Voice Studio keep their recording'}</p></div><VoiceChoice label="" feeling={feeling} usual={usual} disabled={locked} simple="Quick and clear. Recordings from the AI Voice Studio are taken out of the scenes." onChange={(x) => x !== feeling && edit(speechOf(x))} /></section>;
+  const rows = ROWS.filter(([k]) => !(feeling && k === 'voice')).map(([key, label, options, hint]) => {
     const value = key === 'captions' ? (d.setup.captions === 'Off' ? 'Off' : 'On') : top(key) ? d[key] : d.setup[key];
     const known = options.map((o) => (Array.isArray(o) ? o : [o, o]));
     // A choice made on another screen still shows as the current one.
@@ -33,4 +39,5 @@ export default function SetupTab({ d, edit, locked }) {
       </section>
     );
   });
+  return rows.toSpliced(2, 0, voices);
 }

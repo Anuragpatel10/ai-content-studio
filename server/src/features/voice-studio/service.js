@@ -12,6 +12,7 @@ import { forgetMoods, ADAPTERS, gpuHolder, probeGpu } from '../../engines/speech
 import { installState, startInstall, stopInstall } from '../../engines/speech/install.js';
 import { MODELS, inside } from '../../engines/speech/paths.js';
 import { AGENTS } from './agents.js';
+import { filmStatus } from './film.js';
 import { open } from './jobs.js';
 import { STARTERS, sampleText } from './starters.js';
 
@@ -162,11 +163,18 @@ export async function unloadModel(id) {
 export const getSettings = async () => (await settings()).voiceStudio;
 export async function changeSettings(input = {}) {
   const s = await settings();
-  const patch = pick(input, ['model', 'narrator', 'steps', 'idleMin', 'pause', 'useAi']);
+  const patch = pick(input, ['model', 'narrator', 'steps', 'idleMin', 'pause', 'useAi', 'forNew']);
   if (patch.narrator) must(await VoiceProfile.findById(patch.narrator).select('_id'), 'Voice'); else if ('narrator' in patch) patch.narrator = undefined;
   for (const [k, v] of Object.entries(patch)) s.set(`voiceStudio.${k}`, v);
   await s.save();
   return s.voiceStudio;
+}
+
+/** Whether videos and films can use these voices, and whether new ones do so by themselves. */
+export async function usual() {
+  const [{ ready, note }, s] = await Promise.all([filmStatus(), settings()]);
+  const narrator = s.voiceStudio.narrator && (await VoiceProfile.findById(s.voiceStudio.narrator).select('name').lean());
+  return { ready, note, forNew: ready && s.voiceStudio.forNew, narrator: narrator?.name ?? null };
 }
 
 /** What can be chosen, for the forms. */

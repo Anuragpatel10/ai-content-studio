@@ -28,7 +28,7 @@ All are optional. Restart the app after a change.
 | `VOICE_STUDIO_DIR` | `server/.data/voice-studio` | Voices and recordings |
 | `VOICE_MODELS_DIR` | `server/.data/voice-models` | The model |
 | `VOICE_TOOLS_DIR` | `.tools/voice` | Python and PyTorch |
-| `MOVIE_VOICE_PROVIDER` | `studio` | `ai-voice` makes films in the AI studio speak with these voices |
+| `MOVIE_VOICE_PROVIDER` | `studio` | Only for films where nobody chose the voices. When it is set, new films use it unless you choose |
 | `MOVIE_VRAM_RESERVE_GB` | `0.7` | Video memory that all heavy jobs leave for the desktop |
 
 ## Add another speech model

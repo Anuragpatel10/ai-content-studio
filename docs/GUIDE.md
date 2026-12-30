@@ -114,7 +114,7 @@ Every video has six tabs. **Undo** and **Save** work across all of them.
 | Tab | What you do there |
 |---|---|
 | **Script** | **Whole script** shows every line, to read and correct. **Scene by scene** has everything about one scene: words, voice, picture, characters, place and order. Rewrite a line with AI, listen to it, or draw or upload a picture |
-| **Setup** | Video type, art style, narrator, captions and format |
+| **Setup** | Video type, art style, voices, narrator, captions and format |
 | **Timeline** | A timeline to split or trim scenes, and the voice volume |
 | **Video & YouTube** | Watch, download, choose a title and thumbnail, and add the YouTube link |
 | **Make copies** | Make a Short from chosen scenes, change the format, or make a copy for another language |
@@ -128,7 +128,7 @@ Good to know:
 - **A new art style affects only new pictures.** Pictures you already have stay as they are.
 - **Scene lengths follow the voice.** A scene that is too short for its line is made longer. On the first production, extra silence is removed.
 - **Another language is a copy, not a translation.** You replace the lines yourself. The voices speak Hindi and English.
-- **For voices with feeling**, or two people in one scene, use the [AI Voice Studio](#ai-voice-studio).
+- **Voices: with feeling or simple.** Choose it under **New video** or **Setup**. With feeling, producing the video records every scene in the [AI Voice Studio](#ai-voice-studio), and a scene can have several speakers. Simple voices are quicker.
 - **There is no music** in these videos. Add it in a video editor or in YouTube Studio.
 - **The description gets a line saying that the voice is AI-made.** The voice model's licence asks for this, so keep it.
 
@@ -236,9 +236,13 @@ Voices with feeling in Hindi and English, made on your own computer. Install the
 | **Audio Editor** | Cut, fade, move, change pauses, and add music |
 | **Model Manager, History, Settings** | Speech models, everything you made, and how it works |
 
-To give a video these voices: open **Script to Voice**, choose the video, press **Prepare the lines**, check them, and press **Speak all lines**. The recordings go into the video. Then produce it as usual. Use "Name: words" lines in a scene when two people talk in it.
+**Videos and films use these voices by themselves.** Choose **With feeling** under **Voices** when you make a video or a film in the AI studio. New ones start with it when the speech model is installed; turn that off under **Settings**. Videos and films you already have keep their voices until you change them.
 
-- **Listen before you publish.** The app notices silence, gaps and lines that are cut off, but not a wrong word or a wrong feeling. Press **Again** for another try.
+- **Narrator and characters.** The narrator from the Voice Library reads the story; without one, the app makes "Storyteller". Characters speak with the voice you gave them under **Characters**. The narrator reads for all others, and the video's activity tells you who they are.
+- **Two people in one scene:** write "Name: words" lines.
+- **To check or change single lines of a video:** open the recording under **History**, press **Again** on a line, then send it to the video. To check everything before producing, use **Script to Voice**: **Prepare the lines**, then **Speak all lines**.
+
+- **Listen before you publish.** The app notices silence, gaps and lines that are cut off, but not a wrong word, a wrong feeling or a hum before the first word. Press **Again** for another try.
 - **Changed words need a new recording.** Until then the scene uses its studio voice again.
 - **Voice or feeling?** A saved voice shows feelings only gently. Choose **A stronger feeling** under **More important** for a line or a character. It then sounds less like the saved voice, sometimes like another person.
 - **Whisper, shout, crying, laughing and singing** are only hinted at.

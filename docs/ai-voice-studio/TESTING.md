@@ -44,6 +44,8 @@ The words were checked with a speech recogniser (Whisper large-v3-turbo). The li
 
 In English, angry was measurable, but happy and sad were hardly different from neutral.
 
+**"Produce video" with feeling** was tested with the real model on 30 December 2026: a video with three scenes, one of them a dialogue, was finished in 35 seconds, 25 of them for loading the model and speaking. The recording step of a film was tested with three lines. In a check of 18 English takes, one began with a hum before the first word. The studio does not notice this.
+
 **A stronger feeling** was tested with a woman's and a man's voice, 28 takes with a feeling or neutral, and all words were right. Pitch and pace changed clearly: the man spoke at 148 Hz in neutral, 185 Hz when happy and 134 Hz when sad. The likeness fell to between 0.27 and 0.80, and it depends on the feeling: happy changed the woman's voice most. Two different voices gave 0.14.
 
 ## Not tested

@@ -32,16 +32,18 @@ export const audio: Agent = {
       async run(_, ctx) {
         const from = ctx.dep<{ script: Script | MotionScript }>('script').script;
         const script: Pick<Script, 'cast'> & { scenes: { id: string; lines: { speaker: string; text: string }[] }[] } = 'cast' in from ? from : { cast: [], scenes: from.scenes.map((x) => ({ id: x.id, lines: [{ speaker: 'narrator', text: x.narration }] })) };
-        const p = voiceProvider(); const who = castVoices(script); const lines: Line[] = [];
+        const p = voiceProvider(ctx.project.voice); const strangers = new Set<string>(); const who = castVoices(script); const lines: Line[] = [];
         const all = script.scenes.flatMap((s) => s.lines.filter((l) => l.text.trim()).map((l, index) => ({ ...l, sceneId: s.id, index })));
         if (p.id === 'none') ctx.log('Voices are turned off: the film gets subtitles only.', 'warn');
         for (const [i, l] of all.entries()) {
           ctx.progress(i / all.length, `Line ${i + 1} of ${all.length}`);
           if (p.id === 'none') { lines.push({ ...l, file: null, sec: Math.max(1, l.text.split(/\s+/).length / 2.2) }); continue; }
           const to = path.join(ctx.tmp, `${i}.wav`);
-          await p.speak({ text: l.text, voice: who[l.speaker], speaker: script.cast.find((c) => c.id === l.speaker)?.name ?? 'Narrator', to, signal: ctx.signal });
+          const speaker = script.cast.find((c) => c.id === l.speaker)?.name ?? 'Narrator';
+          const by = await p.speak({ text: l.text, voice: who[l.speaker], speaker, to, signal: ctx.signal });
+          if (by && !by.known && !strangers.has(speaker)) { strangers.add(speaker); ctx.log(`${speaker} has no voice in the AI Voice Studio yet, so the narrator speaks these lines`, 'warn'); }
           const { sec } = await readWav(to);
-          const a = await ctx.save({ kind: 'audio', name: `${l.sceneId}-line-${l.index + 1}`, folder: 'audio', ext: 'wav', from: to, provider: p.id, label: p.label, meta: { role: 'voice', speaker: l.speaker, voice: who[l.speaker], text: l.text, sec } });
+          const a = await ctx.save({ kind: 'audio', name: `${l.sceneId}-line-${l.index + 1}`, folder: 'audio', ext: 'wav', from: to, provider: p.id, label: p.label, meta: { role: 'voice', speaker: l.speaker, voice: by?.voice ?? who[l.speaker], text: l.text, sec } });
           lines.push({ sceneId: l.sceneId, index: l.index, speaker: l.speaker, text: l.text, file: a.file, sec });
         }
         return { lines, provider: p.id };

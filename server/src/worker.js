@@ -25,7 +25,7 @@ const STAGE = { Voice: 2, Visuals: 3, Render: 5 };
 
 /** What the UI shows for a job. `left` is only given when it can be worked out from real progress. `hold` is why it does not go on; a night video in the daytime waits for the night, not for that. */
 export function describe(job) {
-  const base = { _id: job._id, kind: job.kind, status: job.status, scenes: job.scenes, overnight: job.overnight, note: job.note };
+  const base = { _id: job._id, kind: job.kind, status: job.status, scenes: job.scenes, overnight: job.overnight, note: job.note, doing: job.doing };
   if (job.kind === 'script') {
     const p = job.durationMs ? Math.min(1, job.elapsedMs / job.durationMs) : 0;
     return { ...base, phase: 'Script', stage: 0, pct: Math.round(p * 100), left: Math.max(0, Math.round((job.durationMs - job.elapsedMs) / 1000)), scene: Math.min(job.scenes, Math.max(1, Math.round(p * job.scenes))), hold: null };
@@ -108,7 +108,7 @@ const sleep = (ms, signal) => new Promise((ok, no) => {
 /** Make one video: voices, then missing pictures, then the MP4. Finished lines and pictures are kept, so a stopped job picks up where it was. */
 async function make(job, signal) {
   const mine = { _id: job._id, status: 'running' };
-  const progress = (phase, part, scene, left) => Job.updateOne(mine, { $set: { phase, scene, pct: Math.min(99, START[phase] + part * ({ Voice: 8, Visuals: 72, Render: 20 }[phase])), left: left ?? null } });
+  const progress = (phase, part, scene, left, doing = '') => Job.updateOne(mine, { $set: { phase, scene, doing, pct: Math.min(99, START[phase] + part * ({ Voice: 8, Visuals: 72, Render: 20 }[phase])), left: left ?? null } });
   const go = async () => { // wait while renders are on hold, stop when the job was cancelled
     signal.throwIfAborted();
     while (hold) await sleep(1000, signal);
@@ -122,15 +122,22 @@ async function make(job, signal) {
 
     await at('Voice');
     const lines = video.scenes.filter((s) => plan({ text: s.narration, voice: s.voice }, words).say); // a line of only emoji stays silent
+    let felt = null;
+    if (video.setup.speech === 'feeling' && lines.length) {
+      await go();
+      const { recordScenes } = await import('./features/voice-studio/produce.js'); // loaded here, because the voice studio needs this file
+      felt = await recordScenes(job, video, lines, { signal, sleep, onStep: (part, scene, doing) => progress('Voice', part, scene, null, doing) });
+      video = await Video.findById(video._id);
+    }
     const longer = {}; const shorter = {};
-    for (const [i, s] of lines.entries()) {
+    for (const [i, s] of (felt ? video.scenes.filter((x) => lines.some((l) => l.id === x.id)) : lines).entries()) {
       await go();
       const { sec } = await record(lineOf(s), words);
       const need = Math.ceil(sec + 0.3);
       if (need > s.durationSec) longer[s.id] = need;
       // The script's times are guesses. On the first run, take out silence they left; later the times are the user's.
       else if (!video.output?.file && need < s.durationSec) shorter[s.id] = need;
-      await progress('Voice', (i + 1) / lines.length, i + 1);
+      if (!felt) await progress('Voice', (i + 1) / lines.length, i + 1);
     }
     signal.throwIfAborted();
     for (const [id, need] of Object.entries({ ...longer, ...shorter })) await Video.updateOne({ _id: video._id, 'scenes._id': id }, { 'scenes.$.durationSec': need });
@@ -139,7 +146,7 @@ async function make(job, signal) {
       const note = !silentVoices() && !video.description.includes(AI_NOTE);
       await Video.updateOne({ _id: video._id }, {
         $set: { durationSec: video.scenes.reduce((a, s) => a + s.durationSec, 0), ...(note && { description: `${video.description.slice(0, 4999 - AI_NOTE.length - 2)}\n\n${AI_NOTE}`.trim() }) },
-        $push: log('Voices recorded', `${count(lines.length, 'line')}.${Object.keys(longer).length ? ` ${count(Object.keys(longer).length, 'scene')} made longer to fit.` : ''}${Object.keys(shorter).length ? ` ${count(Object.keys(shorter).length, 'scene')} shortened to remove silence.` : ''}`),
+        $push: log('Voices recorded', `${count(lines.length, 'line')}.${Object.keys(longer).length ? ` ${count(Object.keys(longer).length, 'scene')} made longer to fit.` : ''}${Object.keys(shorter).length ? ` ${count(Object.keys(shorter).length, 'scene')} shortened to remove silence.` : ''}${felt?.made ? ` ${count(felt.made, 'scene')} spoken by the AI Voice Studio.` : ''}${felt?.unknown.length ? ` The narrator also speaks for ${felt.unknown.join(', ')}, who ${felt.unknown.length === 1 ? 'has' : 'have'} no voice there yet.` : ''}`),
       });
     }
 

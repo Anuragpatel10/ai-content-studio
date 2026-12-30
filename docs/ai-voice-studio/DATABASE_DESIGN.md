@@ -43,7 +43,10 @@ Everything is in the existing MongoDB database `content_studio`. The models are 
 |---|---|---|
 | `videos` | `scenes[].take`, `scenes[].takeText` | The recording of a scene, and the words it says. When the narration no longer equals `takeText`, the studio voice is used again |
 | `characters` | `speech` | The character's voice and habits |
-| `settings` | `voiceStudio` | Model, narrator, steps, idle time, pause, use of the AI |
+| `settings` | `voiceStudio` | Model, narrator, steps, idle time, pause, use of the AI, use for new videos and films (`forNew`) |
+| `videos` | `setup.speech` | `simple` or `feeling` |
+| `voicejobs` | `auto` | Started by "Produce video" |
+| `movie_projects` | `voice` | `studio`, `ai-voice`, or null for the provider from the settings file |
 
 Older documents without these fields work as before, so there is no migration. Going back to an older version of the app is safe too: it ignores the new fields.
 

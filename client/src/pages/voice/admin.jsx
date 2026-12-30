@@ -87,6 +87,7 @@ function Form({ s, voices, models }) {
         <Range label="Pause between lines" value={v.pause} onChange={set('pause')} max={3} step={0.05} show={(x) => `${x.toFixed(2)} s`} />
         <Range label="Keep the model in graphics memory" value={v.idleMin} onChange={set('idleMin')} max={30} show={(x) => (x ? `${x} min` : 'Not at all')} hint="After the last line. It leaves earlier when pictures, 3D or video clips need the card." />
         <label className="row" style={{ cursor: 'pointer' }}><input type="checkbox" checked={v.useAi} onChange={(e) => set('useAi')(e.target.checked)} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} /><Text title="Let the AI direct scripts" sub="It chooses speakers, feelings and pauses. Uses your AI plan." /></label>
+        <label className="row" style={{ cursor: 'pointer' }}><input type="checkbox" checked={v.forNew !== false} onChange={(e) => set('forNew')(e.target.checked)} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} /><Text title="Use these voices for new videos and films" sub="You can still choose for each one. Those you already have do not change." /></label>
       </div>
       <div><Btn kind="primary" disabled={!dirty || busy} onClick={() => act(`${VS}/settings`, { method: 'PATCH', body: v }, 'Settings saved')}>Save</Btn></div>
       <p className="muted sm">Pronunciations are shared with the studio voices. Change them under <Link className="lnk" to="/network">Network</Link>.</p>

@@ -12,7 +12,8 @@
 | Model Manager, Generation History, Voice Settings | Done |
 | 10 agents | Done. Two may ask the AI; their use with a real AI answer was only tested with prepared answers |
 | Videos to MP4 | Done and tested with the real model |
-| Films in the AI studio | Done and tested with the real model. Off until `MOVIE_VOICE_PROVIDER=ai-voice` |
+| Films in the AI studio | Done. Chosen for each film. The recording step was tested with the real model, not yet a whole film |
+| Voices as part of "Produce video" | Done and tested with the real model. Chosen for each video |
 
 ## Not possible with this model
 

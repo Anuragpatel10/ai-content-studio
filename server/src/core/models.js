@@ -66,6 +66,8 @@ const videoSchema = new Schema({
     style: { type: String, default: 'Storybook' },
     voice: { type: String, default: 'Asha · Hindi' },
     captions: { type: String, default: 'On' },
+    /** Who speaks: the simple studio voices, or the AI Voice Studio with feelings and a voice for each character. */
+    speech: { type: String, enum: ['simple', 'feeling'], default: 'simple' },
   },
   mix: {
     voice: { type: Number, default: 100, min: 0, max: 100 },
@@ -112,6 +114,8 @@ export const Job = model('Job', new Schema({
   /** What a render is doing now. */
   phase: { type: String, enum: ['Voice', 'Visuals', 'Render'] },
   scene: { type: Number, default: 0 },
+  /** What it waits for, in words. */
+  doing: String,
   note: String,
 }, opts));
 
@@ -208,6 +212,8 @@ export const VoiceJob = model('VoiceJob', new Schema({
   /** A video's scenes: one recording for each. */
   scenes: [{ _id: false, scene: Schema.Types.ObjectId, number: Number, text: String, file: String, sec: Number, sent: Date }],
   sendWhenDone: { type: Boolean, default: false },
+  /** Started by "Produce video", which waits for it. */
+  auto: { type: Boolean, default: false },
   priority: { type: Number, default: 0 },
   /** The same request while the first still waits gives the first one back. */
   key: { type: String, index: true },
@@ -297,6 +303,8 @@ export const Settings = model('Settings', new Schema({
     idleMin: { type: Number, default: 3, min: 0, max: 60 },
     pause: { type: Number, default: 0.35, min: 0, max: 3 },
     useAi: { type: Boolean, default: true },
+    /** New videos and films start with these voices, when the model is installed. */
+    forNew: { type: Boolean, default: true },
   },
   pronunciation: { type: [{ _id: false, word: String, say: String }], default: [] },
   protection: {

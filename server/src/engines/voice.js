@@ -55,7 +55,7 @@ const about = (file, bytes) => ({ url: `/audio/${file}`, sec: Math.round(((bytes
 /** Files the AI Voice Studio made for a scene. The name is checked, because the browser sends it back. */
 export const TAKE = /^take-[0-9a-f]{32}\.wav$/;
 /** The AI Voice Studio's recording of a line, as long as the line still says the same. */
-async function taken({ text, take, takeText }) {
+export async function ownTake({ text, take, takeText }) {
   if (!TAKE.test(take ?? '') || takeText?.trim() !== text.trim()) return null;
   const st = await fsp.stat(path.join(AUDIO, take)).catch(() => null);
   return st && about(take, st.size);
@@ -63,7 +63,7 @@ async function taken({ text, take, takeText }) {
 /** The finished recording for a line, or null. */
 export async function recorded(line, words) {
   if (!line.text?.trim()) return null;
-  const own = await taken(line);
+  const own = await ownTake(line);
   if (own) return own;
   const { file, say } = plan(line, words);
   if (!say) return null;

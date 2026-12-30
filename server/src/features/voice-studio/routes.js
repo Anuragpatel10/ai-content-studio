@@ -16,6 +16,8 @@ r.get('/options', (req, res) => res.json(studio.options()));
 r.get('/settings', async (req, res) => res.json(await studio.getSettings()));
 r.patch('/settings', async (req, res) => res.json(await studio.changeSettings(req.body)));
 
+r.get('/usual', async (req, res) => res.json(await studio.usual()));
+
 r.get('/models', async (req, res) => res.json(await studio.listModels()));
 r.post('/models/:id/install', async (req, res) => res.status(202).json(await studio.installModel(req.params.id, req.body)));
 r.post('/models/:id/install/cancel', async (req, res) => res.json(await studio.cancelInstall(req.params.id)));

@@ -8,7 +8,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'voice-studio-test-'));
 const at = (...p) => path.join(tmp, ...p);
 Object.assign(process.env, {
   UPLOADS_DIR: at('uploads'), BACKUPS_DIR: at('backups'), AUDIO_DIR: at('audio'), RENDERS_DIR: at('renders'), VOICE_STUDIO_DIR: at('studio'), VOICE_MODELS_DIR: at('models'), VOICE_TOOLS_DIR: at('tools'), VOICE_ENGINE: 'silent',
-  VOXCPM_PYTHON: at('python'), VOXCPM_WORKER: at('unused.py'), VOXCPM_VRAM_GB: '0.01', SPEECH_LOG: at('speech.log'), CLAUDE_BIN: at('claude'),
+  RENDER_SIZE: '144', VOXCPM_PYTHON: at('python'), VOXCPM_WORKER: at('unused.py'), VOXCPM_VRAM_GB: '0.01', SPEECH_LOG: at('speech.log'), CLAUDE_BIN: at('claude'),
 });
 // The stand-in ignores the arguments a real Python would get.
 fs.writeFileSync(at('python'), `#!/bin/sh\nexec "${process.execPath}" "${path.join(import.meta.dirname, 'helpers', 'speech-worker.mjs')}"\n`, { mode: 0o755 });
@@ -27,6 +27,7 @@ const agents = await import('../src/features/voice-studio/agents.js');
 const audio = await import('../src/engines/speech/audio.js');
 const text = await import('../src/engines/speech/text.js');
 const { instruction } = await import('../src/engines/speech/delivery.js');
+const { tick, stopMakers } = await import('../src/worker.js');
 const { recorded, lineOf } = await import('../src/engines/voice.js');
 const { orphans } = await import('../src/features/system/backup.js');
 const { Lock } = await import('../../movie/src/db.ts');
@@ -40,7 +41,7 @@ before(async () => {
   server = createApp().listen(0, '127.0.0.1'); await new Promise((ok) => server.once('listening', ok));
   base = `http://127.0.0.1:${server.address().port}/api/voice-studio`;
 });
-after(async () => { await runner.stopSpeech(); server?.close(); server?.closeAllConnections(); await mongoose.disconnect(); await db?.stop(); fs.rmSync(tmp, { recursive: true, force: true }); });
+after(async () => { await stopMakers(); await runner.stopSpeech(); server?.close(); server?.closeAllConnections(); await mongoose.disconnect(); await db?.stop(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 async function call(method, url, body) {
   const form = body instanceof FormData;
@@ -214,8 +215,45 @@ test('any recording can become a scene, and films use the same voices', async ()
   const narrator = await M.VoiceProfile.findById((await M.Settings.findOne()).voiceStudio.narrator);
   await film.speak({ speaker: 'Golu', text: 'I am so scared!', voice: 'Neel', to: at('film.wav'), signal }); await film.speak({ speaker: 'Narrator', text: 'The night was quiet.', voice: 'Asha', to: at('film2.wav'), signal });
   const [x, y] = spoken().slice(-2); assert.ok(x.reference.endsWith(own.file)); assert.match(x.instruction, /afraid|scared|fear/); assert.ok(y.reference.endsWith(narrator.file)); assert.ok(audio.secondsOf(await audio.decode(at('film.wav'))) > 0.3); assert.ok(!fs.existsSync(at('film.wav.raw.wav')));
-  await M.Settings.updateOne({}, { $unset: { 'voiceStudio.narrator': 1 } }); assert.match((await film.status()).note, /narrator/);
-  await assert.rejects(film.speak({ speaker: 'X', text: 'Hi', voice: '', to: at('no.wav'), signal }), FatalError); await M.Settings.updateOne({}, { 'voiceStudio.narrator': narrator._id });
+  await M.Settings.updateOne({}, { $unset: { 'voiceStudio.narrator': 1 } }); 
+  const first = await film.speak({ speaker: 'X', text: 'Hi there', voice: '', to: at('first.wav'), signal }); assert.equal(first.known, false, 'X has no voice, so the narrator speaks');
+  assert.equal(first.voice, (await M.VoiceProfile.findById((await M.Settings.findOne()).voiceStudio.narrator)).name, 'a narrator is made when there is none');
+  fs.renameSync(at('models', 'voxcpm2'), at('models', 'away')); assert.equal((await film.status()).ready, false); await assert.rejects(film.speak({ speaker: 'X', text: 'Hi', voice: '', to: at('no.wav'), signal }), FatalError); fs.renameSync(at('models', 'away'), at('models', 'voxcpm2'));
+  await M.Settings.updateOne({}, { 'voiceStudio.narrator': narrator._id });
+});
+
+/** The app's loop: the maker and the voice studio work next to each other. */
+const loops = async (done) => { let on = true; const go = async (f) => { while (on) { await f(); await new Promise((ok) => { setTimeout(ok, 15); }); } }; const all = Promise.all([go(() => tick(1000, new Date(2027, 0, 5, 12))), go(runner.tickVoices)]); try { await until(done); } finally { on = false; await all; } };
+const api = async (method, url, body) => { const res = await fetch(base.replace('/voice-studio', url), { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) }); return { status: res.status, body: await res.json() }; };
+const video = (id) => M.Video.findById(id);
+const picture = async (id) => { fs.mkdirSync(at('uploads'), { recursive: true }); fs.writeFileSync(at('uploads', 'p.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')); await M.Video.updateOne({ _id: id }, { $set: { 'scenes.$[].art': '/uploads/p.png' } }); };
+
+test('Produce video records its own voices with feeling', async () => {
+  const ch = await M.Channel.create({ name: 'By itself' });
+  const make = async (script, setup) => { const { body } = await api('POST', '/videos', { channel: ch.id, title: 'By itself', script, ...(setup && { setup }) }); await picture(body._id); return body; };
+  assert.deepEqual([(await call('GET', '/usual')).body.forNew, (await make('एक')).setup.speech, (await make('एक', { speech: 'simple' })).setup.speech], [true, 'feeling', 'simple']);
+  await call('PATCH', '/settings', { forNew: false }); assert.equal((await make('एक')).setup.speech, 'simple'); await call('PATCH', '/settings', { forNew: true });
+
+  const v = await make('वह बहुत डर गया।\n\nZoya: Hello my friend\nRavi: Good morning\n\n🙂'); const id = v._id;
+  assert.equal((await api('POST', `/videos/${id}/produce`, {})).status, 200); await loops(async () => (await video(id)).status !== 'working');
+  let now = await video(id); assert.equal(now.status, 'review', now.error?.detail); assert.ok(now.output.file);
+  assert.match(now.scenes[0].take, /^take-/); assert.match(now.scenes[1].take, /^take-/); assert.equal(now.scenes[2].take, '', 'a scene without words stays silent');
+  assert.match(now.activity.find((a) => a.title === 'Voices recorded').detail, /2 scenes spoken by the AI Voice Studio.*narrator also speaks for Zoya, Ravi, who have no voice/);
+  const jobs = () => M.VoiceJob.find({ video: id }).sort('createdAt'); assert.deepEqual((await jobs()).map((j) => [j.auto, j.state, j.scenes.every((s) => s.sent)]), [[true, 'completed', true]]);
+
+  // Only the scene with new words is spoken again.
+  const kept = now.scenes[0].take; await api('PATCH', `/videos/${id}`, { scenes: now.toObject().scenes.map((s, i) => (i === 1 ? { ...s, narration: 'BROKEN words' } : s)) });
+  await api('POST', `/videos/${id}/produce`, {}); await loops(async () => (await video(id)).status !== 'working');
+  now = await video(id); assert.equal(now.status, 'failed'); assert.equal(now.error.title, 'The voices were not made'); assert.match(now.error.detail, /not spoken/); assert.equal(now.scenes[0].take, kept);
+  assert.equal((await jobs()).at(-1).lines.length, 1);
+
+  // Cancelling the video stops the voices, and producing again goes on with the same recording.
+  await api('PATCH', `/videos/${id}`, { scenes: now.toObject().scenes.map((s, i) => (i === 1 ? { ...s, narration: 'This one is SLOW' } : s)) });
+  await api('POST', `/videos/${id}/produce`, {}); await loops(async () => (await jobs()).at(-1).state === 'generating');
+  await api('POST', `/videos/${id}/cancel`); await loops(async () => (await jobs()).at(-1).state === 'cancelled'); const n = (await jobs()).length;
+  await M.VoiceJob.updateOne({ _id: (await jobs()).at(-1)._id }, { 'lines.0.text': 'This one is quick' });
+  await api('POST', `/videos/${id}/produce`, {}); await loops(async () => (await video(id)).status !== 'working');
+  now = await video(id); assert.equal(now.status, 'review', now.error?.detail); assert.equal((await jobs()).length, n, 'no second recording'); assert.equal(now.scenes[0].take, kept);
 });
 
 test('the AI may divide and direct, but not change the words', async () => {

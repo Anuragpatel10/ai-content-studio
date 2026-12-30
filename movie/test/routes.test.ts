@@ -39,6 +39,10 @@ test('bad requests are refused with a reason', async () => {
   assert.equal((await api('/', 'POST', {})).status, 400); assert.equal((await api('/', 'POST', { prompt: 'x', durationSec: 9999 })).status, 400); assert.equal((await api('/', 'POST', { prompt: 'x', height: 5 })).status, 400);
   assert.equal((await api('/not-an-id')).status, 400); assert.equal((await api('/64b000000000000000000000')).status, 404);
   assert.equal((await api('/', 'POST', { prompt: 'x' }, { Origin: 'https://evil.example' })).status, 403);
+  // Who speaks is chosen for each film. Without the speech model, a new film uses the provider from the settings file.
+  assert.equal((await api('/', 'POST', { prompt: 'x', voice: 'command' })).status, 400);
+  for (const [voice, want] of [['ai-voice', 'ai-voice'], ['studio', 'studio'], [undefined, null]]) { const { _id } = (await api('/', 'POST', { prompt: 'x', voice })).body; assert.equal((await api(`/${_id}`)).body.project.voice, want); }
+  const { voiceProvider } = await import('../src/providers/voice.ts'); assert.deepEqual([voiceProvider('ai-voice').id, voiceProvider(null).id], ['ai-voice', 'studio']);
   assert.ok((await fetch(`${base}/movie-files/..%2f..%2fetc%2fpasswd`)).status >= 400);
 });
 test('the universal studio routes answer, validate and protect', async () => {

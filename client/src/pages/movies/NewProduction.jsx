@@ -5,6 +5,7 @@ import { api, useAct, useGet } from '../../api.js';
 import { Area, Art, Btn, Field, Input, Load, Opt, Page, Select } from '../../ui.jsx';
 import { FILM_PICS } from '../../looks.js';
 import LimitFields, { asText, fromText } from './Limits.jsx';
+import VoiceChoice, { useUsual } from '../../VoiceChoice.jsx';
 import { AUTONOMY, MODES, Pill, modeName, span } from './shared.jsx';
 
 const LENGTHS = [[10, '10 seconds'], [20, '20 seconds'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes']];
@@ -36,8 +37,9 @@ function Form({ films, like }) {
   const [reuse, setReuse] = useState(() => params.getAll('library'));
   const [f, setF] = useState(() => ({
     prompt: like?.prompt ?? params.get('prompt') ?? '', title: '', mode: like ? like.mode ?? (like.mode === null ? 'auto' : 'animation-3d') : params.get('mode') in MODES ? params.get('mode') : params.has('library') ? 'animation-3d' : 'auto',
-    autonomy: like?.autonomy ?? 'autonomous', language: like?.language ?? 'Hindi', durationSec: like?.durationSec ?? 20, height: like?.height ?? 1080, fps: like?.fps ?? 24,
+    autonomy: like?.autonomy ?? 'autonomous', language: like?.language ?? 'Hindi', durationSec: like?.durationSec ?? 20, height: like?.height ?? 1080, fps: like?.fps ?? 24, ...(like?.voice && { voice: like.voice }),
   }));
+  const usual = useUsual();
   const [lim, setLim] = useState(() => asText(like?.limits));
   const more = useRef(null);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
@@ -89,6 +91,7 @@ function Form({ films, like }) {
       <section className="card stack">
         <div className="field" role="group" aria-label="Length"><span>Length</span><div className="nv-opts len">{lengths.map(([n, text]) => <Opt key={n} on={f.durationSec === n} title={text} onClick={() => set('durationSec')(n)} />)}</div></div>
         <div className="field" role="group" aria-label="Language"><span>Language of the voices and text</span><div className="nv-opts two" style={{ maxWidth: 420 }}>{['Hindi', 'English'].map((l) => <Opt key={l} on={f.language === l} title={l} onClick={() => set('language')(l)} />)}</div></div>
+        <VoiceChoice usual={usual} feeling={f.voice ? f.voice === 'ai-voice' : usual?.forNew} onChange={(x) => set('voice')(x ? 'ai-voice' : 'studio')} />
         <div className="field" role="group" aria-label="How much do you want to decide?"><span>How much do you want to decide?</span><div className="nv-opts film-level">{Object.entries(AUTONOMY).map(([k, [title, sub]]) => <Opt key={k} on={f.autonomy === k} title={title} sub={sub} onClick={() => set('autonomy')(k)} />)}</div><small>The studio never publishes anything by itself.</small></div>
       </section>
 

@@ -100,7 +100,7 @@ function Approval({ a, d, p }) {
 function Finished({ d, p }) {
   const checks = d.report?.checks ?? [];
   const bad = checks.filter((c) => !c.ok).length;
-  const facts = [['Kind', modeName(p.mode === undefined ? 'animation-3d' : p.mode)], ['Length', p.video.sec > 0 && left(Math.round(p.video.sec))], ['Language', p.language], ['Made in', span(p.elapsedMs)], ['Cost', cost(p.cost)], ['Checks', checks.length > 0 && (bad ? `${bad} of ${checks.length} need a look` : `All ${checks.length} passed`)]].filter(([, v]) => v);
+  const facts = [['Kind', modeName(p.mode === undefined ? 'animation-3d' : p.mode)], ['Length', p.video.sec > 0 && left(Math.round(p.video.sec))], ['Language', p.language], ['Voices', p.voice === 'ai-voice' ? 'With feeling' : p.voice === 'studio' && 'Simple'], ['Made in', span(p.elapsedMs)], ['Cost', cost(p.cost)], ['Checks', checks.length > 0 && (bad ? `${bad} of ${checks.length} need a look` : `All ${checks.length} passed`)]].filter(([, v]) => v);
   return (
     <section className="card split collapse fm-done">
       <video className="film" controls preload="none" poster={p.art ?? undefined} src={p.video.url} aria-label={p.title} />

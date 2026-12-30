@@ -4,6 +4,7 @@ import { Check, ChevronDown, FileText, Lightbulb, Sparkles, Volume2 } from 'luci
 import { left, say, useAct, useGet, videoLink } from '../api.js';
 import { NARRATORS, STYLES, TYPES, stylePic } from '../looks.js';
 import CastPicker from '../CastPicker.jsx';
+import VoiceChoice, { useUsual } from '../VoiceChoice.jsx';
 import { Area, Art, Banner, Btn, Field, Input, Load, NeedChannel, Opt, Page, Select, Thumb, toast } from '../ui.jsx';
 
 const day = (key) => new Date(`${key}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -42,6 +43,7 @@ function Form({ channels }) {
   const [loud, setLoud] = useState(false);
   const [act, busy] = useAct();
   const go = useNavigate();
+  const usual = useUsual(); const feeling = f.feeling ?? usual?.forNew;
   const engines = useGet('/summary').data?.engines;
   const videos = useGet('/videos').data?.items ?? [];
   const ideas = (useGet('/ideas').data?.items ?? []).filter((i) => !i.channel || (i.channel._id ?? i.channel) === f.channel).slice(0, 4);
@@ -68,8 +70,8 @@ function Form({ channels }) {
   const submit = async (e) => {
     e.preventDefault();
     if (missing) return;
-    const { script, series: picked, slot, idea, cast: _, style, voice, note, ...rest } = f;
-    const v = await act('/videos', { body: { ...rest, setup: { style, voice }, characters: cast, ...(picked && { series: picked }), ...(slot && { slot }), ...(paste ? { script } : { note }) } });
+    const { script, series: picked, slot, idea, cast: _, style, voice, note, feeling: chosen, ...rest } = f;
+    const v = await act('/videos', { body: { ...rest, setup: { style, voice, ...(chosen !== undefined && { speech: chosen ? 'feeling' : 'simple' }) }, characters: cast, ...(picked && { series: picked }), ...(slot && { slot }), ...(paste ? { script } : { note }) } });
     if (!v) return;
     if (idea) await act(`/ideas/${idea}`, { method: 'PATCH', body: { status: 'used' } });
     go(`/videos/${v._id}/${v.status === 'writing' ? 'writing' : 'script'}`);
@@ -115,6 +117,8 @@ function Form({ channels }) {
         </div>
       </section>
 
+      <section className="card"><VoiceChoice feeling={feeling} usual={usual} onChange={(x) => set({ feeling: x })} /></section>
+
       <div className="field" role="group" aria-label="Video type">
         <h2 className="sect" style={{ margin: '0 0 6px' }}>Video type</h2>
         <div className="grid looks two-up">
@@ -128,12 +132,12 @@ function Form({ channels }) {
       </div>
 
       <details className="card nv-look">
-        <summary><Thumb art={stylePic(f.style)} label={f.style} size={66} /><span className="grow"><b>Art style and narrator</b><small>{f.style}, {f.voice.split(' · ')[0]}{f.style === defaults(channel).style && f.voice === defaults(channel).voice ? '. From your channel.' : '. For this video only.'}</small></span><ChevronDown size={17} aria-hidden /></summary>
+        <summary><Thumb art={stylePic(f.style)} label={f.style} size={66} /><span className="grow"><b>{feeling ? 'Art style' : 'Art style and narrator'}</b><small>{f.style}{!feeling && `, ${f.voice.split(' · ')[0]}`}{f.style === defaults(channel).style && f.voice === defaults(channel).voice ? '. From your channel.' : '. For this video only.'}</small></span><ChevronDown size={17} aria-hidden /></summary>
         <div className="stack tight">
           <div className="grid looks two-up" role="group" aria-label="Art style">
             {STYLES.map((s) => <button type="button" key={s} className={`pick ${f.style === s ? 'on' : ''}`} aria-pressed={f.style === s} onClick={() => set({ style: s })}><Art art={stylePic(s)} label={s} ratio="16/9" /><span className="row lbl" style={{ gap: 5 }}><b className="grow" style={{ fontSize: 13 }}>{s}</b>{f.style === s && <Check size={16} color="var(--red)" />}</span></button>)}
           </div>
-          <div className="row" style={{ alignItems: 'flex-end', maxWidth: 420 }}><div className="grow"><Field label="Narrator"><Select value={f.voice} onChange={(voice) => set({ voice })} options={NARRATORS} /></Field></div><Btn type="button" style={{ minHeight: 41 }} disabled={loud} onClick={hear}><Volume2 size={15} />{loud ? 'Getting the voice…' : 'Listen'}</Btn></div>
+          {!feeling && <div className="row" style={{ alignItems: 'flex-end', maxWidth: 420 }}><div className="grow"><Field label="Narrator"><Select value={f.voice} onChange={(voice) => set({ voice })} options={NARRATORS} /></Field></div><Btn type="button" style={{ minHeight: 41 }} disabled={loud} onClick={hear}><Volume2 size={15} />{loud ? 'Getting the voice…' : 'Listen'}</Btn></div>}
         </div>
       </details>
 

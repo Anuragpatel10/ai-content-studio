@@ -20,7 +20,7 @@ import { llmReady } from './providers/llm.ts';
 import { MODEL_PROVIDERS } from './providers/model3d.ts';
 import { providerList } from './providers/registry.ts';
 import { videoProvider } from './providers/video.ts';
-import { voiceProvider } from './providers/voice.ts';
+import { FILM_VOICES, usualVoice, voiceProvider } from './providers/voice.ts';
 import { chooseMode, MODE_INFO } from './router.ts';
 import { DEPARTMENTS } from './specialists.ts';
 import { saveArtifact } from './storage.ts';
@@ -41,7 +41,7 @@ const progressOf = (tasks: TaskDoc[]) => { let all = 0; let got = 0; for (const 
 const posterOf = async (p: ProjectDoc) => (await latest(p._id, 'image', 'poster')) ?? (await ARTIFACTS.image.findOne({ project: p._id, kind: 'image', file: { $ne: null } }).sort({ createdAt: -1 }).lean<ArtifactDoc>());
 async function summary(p: ProjectDoc) {
   const tasks = await Task.find({ project: p._id, superseded: false }).select('stage status progress').lean<TaskDoc[]>(); const [v, poster] = await Promise.all([latest(p._id, 'video', p.slug), posterOf(p)]);
-  return { _id: p._id, slug: p.slug, title: p.title, prompt: p.prompt, language: p.language, durationSec: p.durationSec, fps: p.fps, height: p.height, status: p.status, auto: p.auto, progress: p.status === 'completed' ? 100 : progressOf(tasks), stages: stagesOf(tasks), cost: p.cost, mode: p.mode, modeReason: p.modeReason, autonomy: p.autonomy ?? (p.auto ? 'autonomous' : 'manual'), limits: p.limits ?? null, repairs: { used: p.repairsUsed ?? 0, max: p.limits?.repairs ?? 0 }, usage: usageOf(p), elapsedMs: p.elapsedMs, error: p.error, updatedAt: p.updatedAt, createdAt: p.createdAt, art: poster ? urlOf(p, poster.file) : null, video: v ? { url: urlOf(p, v.file), sec: v.meta.sec } : null };
+  return { _id: p._id, slug: p.slug, title: p.title, prompt: p.prompt, language: p.language, durationSec: p.durationSec, fps: p.fps, height: p.height, status: p.status, auto: p.auto, progress: p.status === 'completed' ? 100 : progressOf(tasks), stages: stagesOf(tasks), cost: p.cost, mode: p.mode, modeReason: p.modeReason, autonomy: p.autonomy ?? (p.auto ? 'autonomous' : 'manual'), limits: p.limits ?? null, voice: p.voice ?? null, repairs: { used: p.repairsUsed ?? 0, max: p.limits?.repairs ?? 0 }, usage: usageOf(p), elapsedMs: p.elapsedMs, error: p.error, updatedAt: p.updatedAt, createdAt: p.createdAt, art: poster ? urlOf(p, poster.file) : null, video: v ? { url: urlOf(p, v.file), sec: v.meta.sec } : null };
 }
 const taskView = (t: TaskDoc) => ({ taskId: t.taskId, agentId: t.agentId, action: t.action, title: t.title, stage: t.stage, status: t.status, gate: t.gate, dependencies: t.dependencies, input: t.input, output: t.output, error: t.error, attempts: t.attempts, maxAttempts: t.maxAttempts, progress: t.progress, note: t.note, startedAt: t.startedAt, finishedAt: t.finishedAt, elapsedMs: t.elapsedMs + (t.status === 'running' && t.startedAt ? Date.now() - t.startedAt.getTime() : 0) });
 
@@ -71,15 +71,16 @@ export function movieRoutes(o: Orchestrator) {
     s.json({ projects: list, totals: { active: list.filter((p) => ['running', 'waiting_for_approval', 'paused'].includes(p.status)).length, completed: list.filter((p) => p.status === 'completed').length, failedTasks, rendering, cost: list.reduce((a, p) => ({ usd: a.usd + p.cost.usd, credits: a.credits + p.cost.credits, calls: a.calls + p.cost.calls }), { usd: 0, credits: 0, calls: 0 }) } });
   });
   r.post('/', async (q, s) => {
-    const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library } = q.body ?? {};
+    const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library, voice } = q.body ?? {};
     if (!String(prompt ?? '').trim()) throw new MovieError(400, 'Describe the film first');
     if (mode !== undefined && mode !== 'auto' && !MODES.includes(mode)) throw new MovieError(400, `Unknown mode. Use auto or one of: ${MODES.join(', ')}`);
     if (autonomy !== undefined && !AUTONOMY.includes(autonomy)) throw new MovieError(400, `Unknown autonomy. Use one of: ${AUTONOMY.join(', ')}`);
+    if (voice != null && !FILM_VOICES.includes(voice)) throw new MovieError(400, `Unknown voice. Use one of: ${FILM_VOICES.join(', ')}`);
     const max = Limits.safeParse({ ...DEFAULT_LIMITS, ...(limits ?? {}) }); if (!max.success) throw new MovieError(400, `The limits are not valid: ${max.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
     const kept: string[] = Array.isArray(library) ? library.map(String) : []; if (kept.some((x) => !/^[0-9a-f]{24}$/.test(x)) || (await LibraryItem.countDocuments({ _id: { $in: kept } })) !== new Set(kept).size) throw new MovieError(400, 'A chosen library item does not exist');
     // Without a word about it the studio works by itself; `auto` is the older way to say so.
     const level = autonomy ?? (typeof auto === 'boolean' ? (auto ? 'autonomous' : 'manual') : 'autonomous');
-    s.status(201).json(await o.create({ title: String(title ?? '').trim() || String(prompt).trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 80), prompt, language, durationSec, auto: level === 'autonomous', autonomy: level, fps, height, mode: kept.length ? 'animation-3d' : mode === undefined || mode === 'auto' ? null : mode, limits: max.data, library: kept }));
+    s.status(201).json(await o.create({ title: String(title ?? '').trim() || String(prompt).trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 80), prompt, language, durationSec, auto: level === 'autonomous', autonomy: level, fps, height, mode: kept.length ? 'animation-3d' : mode === undefined || mode === 'auto' ? null : mode, limits: max.data, library: kept, voice: voice === undefined ? await usualVoice() : voice }));
   });
   r.get('/agents', async (_q, s) => {
     const [records, busy, waiting, failed, gpu, holder, tools] = await Promise.all([AgentRecord.find().lean(), Task.find({ status: 'running' }).lean<TaskDoc[]>(), Task.find({ status: { $in: ['queued', 'waiting_for_approval'] } }).lean<TaskDoc[]>(), Task.distinct('agentId', { status: 'failed', superseded: false }), probeGpu(), gpuHolder(), providers(o)]);

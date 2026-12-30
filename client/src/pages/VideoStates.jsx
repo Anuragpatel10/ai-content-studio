@@ -79,7 +79,7 @@ export function Producing() {
     const waiting = j.status === 'waiting';
     const count = j.scene ? ` ${j.scene} of ${j.scenes}` : '';
     const line = waiting ? 'Waiting' : j.phase ? `${NOW[j.phase] ?? j.phase}${count}` : 'Starting';
-    const under = j.hold ? `Paused · ${j.hold}` : waiting ? (j.overnight ? 'Starts in tonight’s window' : j.behind ? `Starts after ${j.behind}` : 'Starting soon') : [`${j.pct}% complete`, j.left != null && `about ${left(j.left)} left`].filter(Boolean).join(' · ');
+    const under = j.hold ? `Paused · ${j.hold}` : waiting ? (j.overnight ? 'Starts in tonight’s window' : j.behind ? `Starts after ${j.behind}` : 'Starting soon') : [j.doing, `${j.pct}% complete`, j.left != null && `about ${left(j.left)} left`].filter(Boolean).join(' · ');
     const step = waiting ? -1 : Math.max(0, PHASES.findIndex(([k]) => k === j.phase));
     const shown = v.scenes[Math.max(0, (j.scene || 1) - 1)]?.art || v.scenes.findLast((s) => s.art)?.art;
     return (

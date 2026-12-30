@@ -9,7 +9,8 @@ All addresses start with `/api/voice-studio`. Requests and answers are JSON unle
 | `GET /` | Numbers and latest jobs for the dashboard |
 | `GET /health` | State of the models, the graphics card and the queue |
 | `GET /options` | Feelings, styles, starter voices and agents |
-| `GET /settings`, `PATCH /settings` | `model`, `narrator`, `steps` (4–30), `idleMin` (0–60), `pause` (0–3), `useAi` |
+| `GET /settings`, `PATCH /settings` | `model`, `narrator`, `steps` (4–30), `idleMin` (0–60), `pause` (0–3), `useAi`, `forNew` |
+| `GET /usual` | Whether videos and films can use these voices, whether new ones do, and the narrator's name |
 
 ## Models
 
