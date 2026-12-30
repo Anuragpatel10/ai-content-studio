@@ -33,8 +33,9 @@ export async function recover() {
 export async function tickVoices() {
   if (stopping) return;
   const rest = async () => gpu.rest({ idleMs: (await settings()).voiceStudio.idleMin * 60_000 });
-  if (running) {
-    if (!(await VoiceJob.exists({ _id: running.id, state: { $in: ACTIVE } }))) running.stop.abort();
+  const now = running; // the job can end while the database is asked
+  if (now) {
+    if (!(await VoiceJob.exists({ _id: now.id, state: { $in: ACTIVE } }))) now.stop.abort();
     await rest(); // a job that waits for the card must not keep the memory that the other one needs
     return;
   }
