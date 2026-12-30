@@ -223,7 +223,7 @@ Claude judges the pages, so open the source of anything that matters. Stories in
 |---|---|
 | **Overview** | While it is made: what is happening now, progress, limits and anything waiting for your approval. When it is done: the film, and buttons to download it, edit it or make a similar one |
 | **Video** | The finished film, its quality checks, your exports and earlier versions |
-| **Editor** | Cut, reorder and fade scenes, change subtitles and volume, and export 16:9, 9:16 or 1:1 |
+| **Editor** | Cut, reorder and fade scenes, change subtitles and volume, choose a colour mood, and export 16:9, 9:16 or 1:1 |
 | **Assets** | The script, characters, pictures, voices and sound. Save a character or place to the library here. Technical files are under **Working files** |
 | **Scene preview** | The scenes in the browser before they are rendered. Only for 3D films |
 | **Tasks** | Every task, grouped by step. Finished steps are folded. Retry a failed task, or redo a finished one |
@@ -232,6 +232,7 @@ Claude judges the pages, so open the source of anything that matters. Stories in
 - If you **reject** something, the step that caused it runs again with your note, and so does everything built on it.
 - **Redo** also repeats the later steps. Older versions of files are kept.
 - The editor makes a new version. It never changes the original film.
+- **Colour mood** gives all scenes the same feeling: warm, cool, bright and colourful, soft, cinema, old photo, or black and white, as strong as you like. The preview shows the colours of the export. Subtitles keep their colours; text that is part of the picture changes too. For a normal video, choose it under **Setup**; captions, your pictures and the thumbnails are not changed. It changes every scene in the same way, so a scene that is much darker than the others stays darker.
 - **Remove** takes a film out of the app, but its files stay in `projects/`.
 
 **Library** keeps 3D characters and places, so that they look the same in every film. Choose one or more, then **Make a film with these**. Select a picture to turn the model around, read its description and see which films used it. Saving the same character again keeps the earlier version too.

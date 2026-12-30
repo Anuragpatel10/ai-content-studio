@@ -126,7 +126,7 @@ export default function YouTubeTab({ v, d, edit, act, busy, dirty }) {
         </section>
         {v.stage >= 3 && !v.job && <section className="card stack tight"><Text title="Voice track" sub="The narration as one WAV, timed to the scenes, for a video editor." /><div><Btn onClick={() => download(`/api/videos/${v._id}/voice.wav`, 'The voice track could not be downloaded')}>Download voice track</Btn></div></section>}
       </div>
-      {open && <Player title={d.title} scenes={d.scenes} art={v.art} durationSec={v.durationSec} format={d.format} captions={d.setup.captions !== 'Off'} volume={d.mix.voice / 100} onClose={() => setOpen(false)} />}
+      {open && <Player title={d.title} scenes={d.scenes} art={v.art} durationSec={v.durationSec} format={d.format} captions={d.setup.captions !== 'Off'} grade={d.setup.grade} volume={d.mix.voice / 100} onClose={() => setOpen(false)} />}
     </div>
   );
 }

@@ -132,7 +132,7 @@ export function movieRoutes(o: Orchestrator) {
   r.delete('/memory/:item', async (q, s) => { const x = await Memory.deleteOne({ _id: q.params.item }); if (!x.deletedCount) throw new MovieError(404, 'Not found'); did(s); });
 
   const editable = async (q: Request) => { const p = await find(q); const film = (await latest(p._id, 'movie'))?.data; if (!film || !(await latest(p._id, 'video', p.slug))) throw new MovieError(404, 'The film is not finished yet'); return { p, film }; };
-  const firstEdit = (film: any): Edit => ({ clips: film.scenes.map((x: any, i: number) => ({ sceneId: x.sceneId, from: 0, to: x.duration, gain: 1, transition: { type: i ? 'cut' : 'fade', duration: 0 } })), subtitles: { show: true, cues: null }, music: { gain: 1 }, shape: '16:9', note: '' });
+  const firstEdit = (film: any): Edit => ({ clips: film.scenes.map((x: any, i: number) => ({ sceneId: x.sceneId, from: 0, to: x.duration, gain: 1, transition: { type: i ? 'cut' : 'fade', duration: 0 } })), subtitles: { show: true, cues: null }, music: { gain: 1 }, grade: { mood: 'none', amount: 1 }, shape: '16:9', note: '' });
   /** An edit made for an older version of the film may name scenes that are gone. */
   const fits = (e: Edit, film: any) => e.clips.flatMap((c) => { const sc = film.scenes.find((x: any) => x.sceneId === c.sceneId); return !sc ? [`${c.sceneId} is not in the film`] : c.to > sc.duration + 0.05 ? [`${c.sceneId} is only ${sc.duration} seconds long`] : c.to - c.from < 0.2 ? [`${c.sceneId} is cut too short`] : []; });
   r.get('/:id/edit', async (q, s) => {

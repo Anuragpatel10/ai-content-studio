@@ -139,7 +139,7 @@ export async function changeVideo(id, body = {}) {
     if (JSON.stringify(video.get(k)) === JSON.stringify(value)) continue;
     const text = { type: 'Video type changed', format: 'Format changed', setup: 'Setup changed', mix: 'Sound mix changed' }[k];
     // The type and the art style only guide what is written or drawn next.
-    if (k === 'format' || k === 'mix' || (k === 'setup' && (video.setup.captions !== value.captions || video.setup.speech !== value.speech))) stale ??= text;
+    if (k === 'format' || k === 'mix' || (k === 'setup' && (video.setup.captions !== value.captions || video.setup.speech !== value.speech || video.setup.grade !== value.grade))) stale ??= text;
     video.set(k, value);
     note ??= text;
   }

@@ -21,7 +21,7 @@ export function open(film, edit) {
     return { ...whole(s), ...c, from: r3(clamp(c.from ?? 0, 0, Math.max(0, to - SHORTEST))), to };
   });
   const shape = edit?.shape ?? (film.height > film.width ? '9:16' : film.height === film.width ? '1:1' : '16:9');
-  return { clips: (clips.length ? clips : film.scenes.map(whole)).map(keyed), subtitles: { show: edit?.subtitles?.show ?? true, cues: edit?.subtitles?.cues ?? null }, music: { gain: edit?.music?.gain ?? 1 }, shape, note: edit?.note ?? '' };
+  return { clips: (clips.length ? clips : film.scenes.map(whole)).map(keyed), subtitles: { show: edit?.subtitles?.show ?? true, cues: edit?.subtitles?.cues ?? null }, music: { gain: edit?.music?.gain ?? 1 }, grade: { mood: edit?.grade?.mood ?? 'none', amount: edit?.grade?.amount ?? 1 }, shape, note: edit?.note ?? '' };
 }
 /** What the server stores. */
 export const plain = (e) => ({ ...e, clips: e.clips.map(({ k, ...c }) => c), subtitles: { ...e.subtitles, cues: e.subtitles.cues && [...e.subtitles.cues].sort((a, b) => a.start - b.start) } });

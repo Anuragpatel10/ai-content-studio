@@ -68,7 +68,7 @@ export default function EditTab({ scene, d, edit, undo, redo, canUndo, canRedo, 
         <h3>Playhead at {mmss(pos)}</h3><p className="muted sm">Scene {two(i + 1)} starts at {mmss(starts[i])}.{!locked && !canCut && ' Move the playhead inside a scene to split or trim it.'}</p>
         <input type="range" aria-label="Playhead" min="0" max={total} value={pos} onChange={(e) => setAt(Number(e.target.value))} />
       </section>
-      {player && <Player volume={d.mix.voice / 100} title={d.title} scenes={d.scenes} format={d.format} captions={d.setup.captions !== 'Off'} start={i} onClose={() => setPlayer(false)} />}
+      {player && <Player volume={d.mix.voice / 100} title={d.title} scenes={d.scenes} format={d.format} captions={d.setup.captions !== 'Off'} grade={d.setup.grade} start={i} onClose={() => setPlayer(false)} />}
     </>
   );
 }

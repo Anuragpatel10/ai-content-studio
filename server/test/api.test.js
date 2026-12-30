@@ -583,6 +583,16 @@ test('character details: checked, followed by scripts and pictures, and kept by 
   assert.equal((await call('PATCH', `/api/characters/${c._id}`, { dna: {} })).body.dna, undefined, 'empty details are removed'); await call('DELETE', `/api/characters/${c._id}`);
 });
 
+test('the colour mood of a video: in the file, a reason to make it again, and only known ones', async () => {
+  const kids = await M.Channel.findOne({ name: 'Kahani Kids' }); const { rasterize } = await import('../../movie/src/raster.ts'); const { render } = await import('../src/engines/render.js'); const { apply, gradeOf } = await import('../../movie/src/grade.ts');
+  const [png] = await rasterize(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="#c8783c"/></svg>'], 640); fs.mkdirSync(process.env.UPLOADS_DIR, { recursive: true }); const pic = path.join(process.env.UPLOADS_DIR, 'mood.png'); fs.writeFileSync(pic, png);
+  const v = await M.Video.create({ title: 'Mood', channel: kids._id, status: 'review', stage: 6, durationSec: 1, scenes: [{ title: 'S', narration: '', art: '/uploads/mood.png', durationSec: 1 }] }); assert.equal(v.setup.grade, 'none'); const { default: bin } = await import('ffmpeg-static');
+  const middle = async (grade) => { v.setup.grade = grade; const { file } = await render(v, [], { name: `mood-${grade}` }); const out = path.join(process.env.RENDERS_DIR, file); const c = [...spawnSync(bin, ['-loglevel', 'error', '-i', out, '-frames:v', '1', '-vf', 'scale=1:1:flags=area,format=rgb24', '-f', 'rawvideo', '-']).stdout]; fs.rmSync(out); return c; };
+  const [none, mono] = [await middle('none'), await middle('mono')]; const want = apply(gradeOf('mono'), [200 / 255, 120 / 255, 60 / 255]).map((x) => x * 255); assert.ok(none[0] - none[2] > 100, `${none}`); assert.ok(mono.every((x, i) => Math.abs(x - want[i]) < 12), `${mono} is not ${want}`);
+  const set = (grade) => call('PATCH', `/api/videos/${v._id}`, { setup: { grade } }); let r = await set('none'); assert.equal(r.body.changed, false); r = await set('warm'); assert.deepEqual([r.status, r.body.setup.grade, r.body.setup.captions, r.body.changed], [200, 'warm', 'On', true]); assert.equal((await set('nice')).status, 400); assert.equal((await get(v._id)).setup.grade, 'warm');
+  await M.Video.deleteOne({ _id: v._id }); fs.rmSync(pic);
+});
+
 test('the same looks: only when asked, scored by code, and old after a change', async () => {
   const kids = await M.Channel.findOne({ name: 'Kahani Kids' }); const answers = (...x) => fs.writeFileSync(path.join(tmp, 'looks.json'), JSON.stringify(x)); const looked = () => JSON.parse(fs.readFileSync(path.join(tmp, 'looked.json'), 'utf8')); fs.rmSync(path.join(tmp, 'looked.json'), { force: true });
   const { rasterize } = await import('../../movie/src/raster.ts'); const [png] = await rasterize(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="#c63"/></svg>'], 1600); fs.mkdirSync(process.env.UPLOADS_DIR, { recursive: true }); for (const f of ['a', 'b', 'c', 'ref']) fs.writeFileSync(path.join(process.env.UPLOADS_DIR, `${f}.png`), png);

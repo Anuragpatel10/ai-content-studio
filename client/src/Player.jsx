@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { api, mmss, src } from './api.js';
 import { Art, Btn, Modal } from './ui.jsx';
+import Grade from './Grade.jsx';
 
 /** The rendered MP4 still matches the scenes. */
 export const isFresh = (v) => !!v.output?.file && !v.changed;
@@ -28,7 +29,7 @@ export function Watch({ v, onStoryboard, ratio = '742/306' }) {
 const speech = (s) => api('/speech', { method: 'POST', body: { text: s.narration, voice: s.voice, take: s.take, takeText: s.takeText } });
 
 /** Plays the storyboard: pictures, captions and the studio voices. A scene waits for its line to finish. */
-export default function Player({ title, scenes, art, durationSec = 10, format, start = 0, only = false, captions = true, volume = 1, onClose }) {
+export default function Player({ title, scenes, art, durationSec = 10, format, start = 0, only = false, captions = true, grade, volume = 1, onClose }) {
   const list = scenes?.length ? scenes : [{ art, narration: title, durationSec }];
   const starts = list.reduce((a, s) => [...a, a.at(-1) + s.durationSec], [0]);
   const first = only ? starts[start] : 0;
@@ -99,7 +100,7 @@ export default function Player({ title, scenes, art, durationSec = 10, format, s
   return (
     <Modal title={title} onClose={onClose} wide>
       <div className={`stage ${format === 'short' ? 'v' : ''}`}>
-        {scene.art || art ? <img key={at} src={src(scene.art || art)} alt={scene.shows || ''} style={on ? undefined : { animationPlayState: 'paused' }} /> : <div role="img" aria-label="No picture yet" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'linear-gradient(135deg, #17305a, #11182b)', color: '#b4c0d4', fontSize: 13 }}>No picture yet</div>}
+        {scene.art || art ? <Grade id="grade-player" mood={grade}>{(look) => <img key={at} src={src(scene.art || art)} alt={scene.shows || ''} style={{ ...look, ...(!on && { animationPlayState: 'paused' }) }} />}</Grade> : <div role="img" aria-label="No picture yet" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'linear-gradient(135deg, #17305a, #11182b)', color: '#b4c0d4', fontSize: 13 }}>No picture yet</div>}
         {captions && scene.narration && <p><span>{scene.narration}</span></p>}
       </div>
       <input type="range" aria-label="Position" min={first} max={end} step="0.1" value={t} onChange={(e) => seek(Number(e.target.value))} />

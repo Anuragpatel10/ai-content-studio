@@ -1,9 +1,10 @@
 /**
  * Contract of the universal studio: production modes, autonomy, limits, and the 2D/hybrid ("motion") film.
- * Runs in Node and in the browser: import only zod and contracts here. 3D films keep using `Movie` in contracts.ts.
+ * Runs in Node and in the browser: import only zod, contracts and grade here. 3D films keep using `Movie` in contracts.ts.
  */
 import { z } from 'zod';
 import { Continuity, Cue } from './contracts.ts';
+import { MOODS } from './grade.ts';
 
 export const MODES = ['animation-3d', 'explainer', 'advert', 'animation-2d', 'realistic'] as const;
 export type Mode = (typeof MODES)[number];
@@ -99,6 +100,9 @@ export const Edit = z.object({
   /** In playing order; a scene that is not listed is left out. Seconds from the start of the rendered scene. */
   clips: z.array(z.object({ sceneId: id, from: z.number().min(0), to: z.number().positive(), gain: z.number().min(0).max(2).default(1), transition: z.object({ type: z.enum(['cut', 'fade']), duration: z.number().min(0).max(2) }) })).min(1).max(60),
   subtitles: z.object({ show: z.boolean(), cues: z.array(Cue).nullable().describe('null = the film\'s own') }),
-  music: z.object({ gain: z.number().min(0).max(2) }), shape: z.enum(['16:9', '9:16', '1:1']), note: z.string().max(300).default(''),
+  music: z.object({ gain: z.number().min(0).max(2) }),
+  /** The colour mood of the whole film. Edits from before it existed keep the colours. */
+  grade: z.object({ mood: z.enum(MOODS), amount: z.number().min(0).max(1) }).default({ mood: 'none', amount: 1 }),
+  shape: z.enum(['16:9', '9:16', '1:1']), note: z.string().max(300).default(''),
 });
 export type Edit = z.infer<typeof Edit>;

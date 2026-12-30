@@ -5,6 +5,7 @@ import fsp from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { cube, gradeOf } from '../../../movie/src/grade.ts';
 import { ROOT, UPLOADS } from '../core/lib.js';
 import { cues, timing } from './speech/timing.js';
 import { AUDIO, lineOf, recorded, track } from './voice.js';
@@ -106,6 +107,8 @@ export async function render(video, words, { name, signal, pause, onProgress }) 
   const total = scenes.reduce((a, s) => a + s.durationSec, 0);
   try {
     await fsp.copyFile(FONT, path.join(dir, 'font.ttf'));
+    const grade = gradeOf(video.setup?.grade);
+    if (grade) await fsp.writeFile(path.join(dir, 'grade.cube'), cube(grade));
     let done = 0;
     for (const [i, s] of scenes.entries()) {
       await pause?.();
@@ -113,7 +116,7 @@ export async function render(video, words, { name, signal, pause, onProgress }) 
       if (!fs.existsSync(picture)) throw new RenderError(`The picture for scene ${i + 1} is missing. Make a new one or upload it again.`);
       const frames = Math.round(s.durationSec * FPS);
       const voice = await recorded(lineOf(s), words);
-      const chain = [`scale=${w * 2}:${h * 2}:force_original_aspect_ratio=increase`, `crop=${w * 2}:${h * 2}`, 'setsar=1', move(i, frames, dim)];
+      const chain = [...(grade ? ['format=gbrp', 'lut3d=file=grade.cube'] : []), `scale=${w * 2}:${h * 2}:force_original_aspect_ratio=increase`, `crop=${w * 2}:${h * 2}`, 'setsar=1', move(i, frames, dim)];
       if (video.setup?.captions !== 'Off' && s.narration.trim()) {
         const timed = voice && await timing(path.join(AUDIO, path.basename(voice.url)), plain(s.narration), { rules: words, signal });
         const list = captions(s.narration, Math.min(s.durationSec, voice?.sec ?? s.durationSec), vertical ? 28 : 56, timed);

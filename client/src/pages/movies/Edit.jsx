@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Download, Plus, Redo2, Scissors, Undo2 } from 'l
 import { mmss, useAct, useGet, when } from '../../api.js';
 import { Area, Bar, Btn, Confirm, Empty, Field, Input, Load, Select } from '../../ui.jsx';
 import { State, latest } from './shared.jsx';
+import { moods } from '../../Grade.jsx';
 import EditStage from './EditStage.jsx';
 import EditTracks from './EditTracks.jsx';
 import { SHAPES, SHORTEST, clamp, clipAt, cueSpan, history, keyed, layout, open, plain, r3, start, toFilm } from './timeline.js';
@@ -170,6 +171,8 @@ function Editor({ data, d, p }) {
         <ClipCard key={lay.clips[i].k} c={lay.clips[i]} i={i} n={lay.clips.length} change={change} trim={trim} move={move} drop={drop} done={done} />
         <section className="card stack"><h2>Whole film</h2>
           <Field label="Shape"><Select options={SHAPES} value={edit.shape} onChange={(shape) => set((e) => ({ ...e, shape }))} /></Field>
+          <Field label="Colour mood" hint="For every scene, also for text that is part of a picture. Subtitles keep their colours."><Select options={moods.map((m) => [m.id, `${m.name}. ${m.hint}`])} value={edit.grade.mood} onChange={(mood) => set((e) => ({ ...e, grade: { ...e.grade, mood } }))} /></Field>
+          {edit.grade.mood !== 'none' && <Field label={<>Strength of the mood <span className="mono muted">{Math.round(edit.grade.amount * 100)}%</span></>}><input type="range" min={0} max={1} step={0.05} value={edit.grade.amount} aria-label="Strength of the mood" aria-valuetext={`${Math.round(edit.grade.amount * 100)}%`} onChange={(ev) => { const amount = +ev.target.value; set((e) => ({ ...e, grade: { ...e.grade, amount } }), 'grade'); }} onBlur={done} onPointerUp={done} /></Field>}
           <Volume label="Music volume" hint="You hear this only in the exported film. The preview plays the finished mix." value={edit.music.gain} set={(gain) => set((e) => ({ ...e, music: { gain } }), 'music')} done={done} />
           <Field label="Note for this version"><Input value={edit.note} maxLength={300} onChange={(note) => set((e) => ({ ...e, note }), 'note')} onBlur={done} placeholder="Shorter, for Reels" /></Field>
         </section>

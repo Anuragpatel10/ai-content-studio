@@ -173,7 +173,7 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
           {d.scenes.length > 1 && !locked && <div><Btn kind="danger" disabled={!!busy} onClick={remove}>Remove this scene</Btn></div>}
         </section>
       </div>}
-      {player && <Player volume={d.mix.voice / 100} title={d.title} scenes={d.scenes} format={d.format} captions={d.setup.captions !== 'Off'} {...player} onClose={() => setPlayer(null)} />}
+      {player && <Player volume={d.mix.voice / 100} title={d.title} scenes={d.scenes} format={d.format} captions={d.setup.captions !== 'Off'} grade={d.setup.grade} {...player} onClose={() => setPlayer(null)} />}
     </>
   );
 }

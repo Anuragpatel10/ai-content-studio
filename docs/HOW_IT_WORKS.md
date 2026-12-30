@@ -463,7 +463,7 @@ Quality Assurance measures things: the length, codec and size, black or frozen p
 
 ### After the film
 
-- **Editor:** reorder, trim and fade scenes, change volumes, music and subtitles, or export upright or square. It uses the finished frames, and the original film stays. If something cannot be done exactly, it says so.
+- **Editor:** reorder, trim and fade scenes, change volumes, music, subtitles and the colour mood, or export upright or square. The moods are in [grade.ts](../movie/src/grade.ts): the export turns them into a colour table for ffmpeg, and the browser shows them with the same numbers. Videos use the same file (`setup.grade`). It uses the finished frames, and the original film stays. If something cannot be done exactly, it says so.
 - **Library:** keep a finished character or place and use it in other films.
 - **Regenerate:** a new version. The writer gets the old script and your change.
 - **Memory:** decisions and lessons stay with their own film. Only the times that tools needed are shared.

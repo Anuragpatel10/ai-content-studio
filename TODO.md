@@ -46,7 +46,7 @@ The roadmap asks for these, and the code has them: a task graph in MongoDB with 
 | P2-2 | Lip-sync and faces in 3D films: mouths follow the sounds, eyes blink, beaks open. *Left: models made from pictures (with P2-3), facial expressions* | ✅ | P2-1 |
 | P2-3 | Image-to-3D with a real model, and quality limits for it | 🔑 | P0-5, P0-6 |
 | P2-4 | Consistency score for characters in pictures and clips. *In Videos with a button; in films opt-in, with repair. The chosen AI judges, code makes the score. Left: a run with real AI video clips (needs a video model)* | ✅ | P1-2 |
-| P2-5 | Colour grading step | ⬜ | – |
+| P2-5 | Colour grading: one colour mood for a whole film (Edit tab, on export) or video (Setup tab). *Left: evening out scenes that differ from each other, own colour tables* | ✅ | – |
 | P2-6 | Asset search, tags, duplicates and "used in" | 🔨 | P1-2 |
 | P2-7 | More movements and camera choices | 🔨 | – |
 

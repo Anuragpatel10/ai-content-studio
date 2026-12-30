@@ -16,6 +16,7 @@ import { config } from './config.ts';
 import { withGpu } from './gpu.ts';
 import { frameCount, movieDuration, sceneFrames, type Cue, type Movie } from './contracts.ts';
 import { buildEngine, type EngineKind } from './build-engine.ts';
+import { cube, type Grade } from './grade.ts';
 import { ffmpeg, probe } from './ffmpeg.ts';
 import type { MotionFilm } from './media.ts';
 
@@ -371,6 +372,8 @@ export interface SequenceOptions extends Track {
   framesDir: string; out: string; fps: number; count: number; width: number; height: number; subtitles: Cue[];
   /** Cut this much from the middle of every frame and scale it to the new size. Subtitles are drawn afterwards. */
   reframe?: { crop: { width: number; height: number }; width: number; height: number } | null;
+  /** A colour mood for every frame. Subtitles keep their own colours. */
+  grade?: Grade | null;
 }
 
 /** Join the frames and the sound into an H.264 MP4. Refuses to make a video with holes in it. */
@@ -378,7 +381,7 @@ export const encode = ({ movie, subtitles = movie.subtitles, ...o }: EncodeOptio
   encodeSequence({ ...o, subtitles, fps: movie.fps, width: movie.width, height: movie.height, count: frameCount(movie) }, movieDuration(movie));
 
 /** The same for any folder with frames 0 to count - 1. */
-export async function encodeSequence({ framesDir, out, fps, count, width, height, audio, subtitles, softSubtitles = [], reframe = null, crf = 18, signal, onProgress }: SequenceOptions, length = count / fps) {
+export async function encodeSequence({ framesDir, out, fps, count, width, height, audio, subtitles, softSubtitles = [], reframe = null, grade = null, crf = 18, signal, onProgress }: SequenceOptions, length = count / fps) {
   const total = count / fps; const size = reframe ?? { width, height };
   const missing = missingFrames(framesDir, 0, count, { width, height });
   if (missing.length) throw new RenderError(`${missing.length} of ${count} frames are missing or damaged, starting with ${missing.slice(0, 5).join(', ')}. Render them first.`);
@@ -391,6 +394,7 @@ export async function encodeSequence({ framesDir, out, fps, count, width, height
     if (soft) { await fsp.writeFile(path.join(dir, 's.srt'), srt(softSubtitles)); args.push('-i', 's.srt'); }
     const filters: string[] = [];
     if (reframe) filters.push(`crop=${reframe.crop.width}:${reframe.crop.height}`, `scale=${size.width}:${size.height}:flags=lanczos`, 'setsar=1');
+    if (grade) { await fsp.writeFile(path.join(dir, 'grade.cube'), cube(grade)); filters.push('format=gbrp', 'lut3d=file=grade.cube'); }
     if (subtitles.length) {
       await fsp.copyFile(createRequire(import.meta.url).resolve('@expo-google-fonts/noto-sans-devanagari/700Bold/NotoSansDevanagari_700Bold.ttf'), path.join(dir, 'font.ttf'));
       await fsp.writeFile(path.join(dir, 's.ass'), ass(subtitles, size.width, size.height));

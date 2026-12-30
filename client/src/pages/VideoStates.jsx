@@ -8,7 +8,7 @@ const EYE = 'Make / Video workspace';
 const VIS = { private: 'Private', date: 'Scheduled', unlisted: 'Unlisted', public: 'Public' };
 const YouTube = ({ v, kind = '' }) => v.youtube?.url && <a className={`btn ${kind}`} href={v.youtube.url} target="_blank" rel="noreferrer">Open on YouTube</a>;
 export const metaLine = (v) => [v.channel?.name, fmt(v.format), v.format === 'short' ? '9:16' : '16:9', mmss(v.durationSec)].join('  ·  ');
-const play = (v, close) => <Player title={v.title} scenes={v.scenes} art={v.art} durationSec={v.durationSec} format={v.format} captions={v.setup?.captions !== 'Off'} volume={(v.mix?.voice ?? 100) / 100} onClose={close} />;
+const play = (v, close) => <Player title={v.title} scenes={v.scenes} art={v.art} durationSec={v.durationSec} format={v.format} captions={v.setup?.captions !== 'Off'} grade={v.setup?.grade} volume={(v.mix?.voice ?? 100) / 100} onClose={close} />;
 
 export function Preview() {
   const { id } = useParams();

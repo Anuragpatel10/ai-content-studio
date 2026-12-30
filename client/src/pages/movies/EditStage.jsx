@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, SkipBack, StepBack, StepForward } from 'lucide-react';
 import { mmss } from '../../api.js';
 import { Btn } from '../../ui.jsx';
+import Grade from '../../Grade.jsx';
 import { clamp, clipAt, fadeAt, frameAt, toFilm } from './timeline.js';
 
 const RATIO = { '16:9': 16 / 9, '9:16': 9 / 16, '1:1': 1 };
@@ -105,7 +106,7 @@ export default function EditStage({ film, lay, edit, t, setT, playing, setPlayin
   return (
     <section className="card stack">
       <div className="stage edit-stage" style={{ aspectRatio: tall, width: `min(100%, ${52 * tall}dvh)` }}>
-        <canvas ref={canvas} className="stage-canvas" width={w} height={Math.round(w / tall)} role="img" aria-label={`Picture at ${t.toFixed(1)} seconds, ${clipAt(lay, t).scene.title}`} />
+        <Grade id="grade-stage" mood={edit.grade.mood} amount={edit.grade.amount}>{(look) => <canvas ref={canvas} style={look} className="stage-canvas" width={w} height={Math.round(w / tall)} role="img" aria-label={`Picture at ${t.toFixed(1)} seconds, ${clipAt(lay, t).scene.title}`} />}</Grade>
         {cue && (!lost || edit.subtitles.cues) && <p><span>{cue}</span></p>}
       </div>
       {src && <video ref={media} src={src} muted={mute} preload="auto" playsInline hidden onSeeked={() => { if (now.current.lost && !now.current.playing) paint(media.current); }} onLoadedData={() => { if (now.current.lost) { media.current.currentTime = toFilm(now.current.lay, now.current.t); } }} />}

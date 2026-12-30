@@ -6,6 +6,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { sceneFrames, type Cue } from './contracts.ts';
 import { ffmpeg, type Probe } from './ffmpeg.ts';
+import { gradeOf } from './grade.ts';
 import type { Edit } from './media.ts';
 import { encodeSequence, frameName, missingFrames, RenderError, type Film } from './render.ts';
 import { RATE, wavBytes } from './sound.ts';
@@ -123,7 +124,7 @@ export async function exportEdit({ film, edit, framesDir, audio, projectDir, out
     }
     const cues = edit.subtitles.show ? moveCues(edit.subtitles.cues ?? film.subtitles, cuts, fps) : [];
     const made = path.join(dir, 'out.mp4');
-    const info = await encodeSequence({ framesDir: dir, out: made, fps, count, width, height, audio: sound, subtitles: cues, reframe: reframe(width, height, edit.shape), signal, onProgress });
+    const info = await encodeSequence({ framesDir: dir, out: made, fps, count, width, height, audio: sound, subtitles: cues, reframe: reframe(width, height, edit.shape), grade: gradeOf(edit.grade?.mood, edit.grade?.amount), signal, onProgress });
     if (audio && !info.audio) throw new RenderError('The exported video has no sound');
     await fsp.rename(made, target);
     return { ...info, notes, cues };

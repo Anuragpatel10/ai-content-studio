@@ -158,7 +158,7 @@ export default function Overnight() {
         </div>
       )}</Load>
       {player?.output?.file && <Modal title={player.title} wide onClose={() => setPlayer(null)}><div className={`stage ${player.format === 'short' ? 'v' : ''}`}><video controls autoPlay src={`/api/videos/${player._id}/video.mp4`} style={{ width: '100%', height: '100%' }} /></div></Modal>}
-      {player && !player.output?.file && <Player title={player.title} scenes={player.scenes} art={player.art} durationSec={player.durationSec} format={player.format} onClose={() => setPlayer(null)} />}
+      {player && !player.output?.file && <Player title={player.title} scenes={player.scenes} art={player.art} durationSec={player.durationSec} format={player.format} grade={player.setup?.grade} onClose={() => setPlayer(null)} />}
       {reject && <Modal title="Why reject it?" onClose={() => setReject(null)}><Field label="Reason (optional)"><Input value={reason} onChange={setReason} maxLength={200} placeholder="Audio too quiet" /></Field><div><Btn kind="danger" disabled={busy} onClick={() => decide(reject, false, reason)}>Reject video</Btn></div></Modal>}
     </Page>
   );

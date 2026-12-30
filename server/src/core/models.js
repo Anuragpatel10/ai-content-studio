@@ -1,3 +1,4 @@
+import { MOODS } from '../../../movie/src/grade.ts';
 import mongoose from 'mongoose';
 import { NARRATORS, STYLES } from './catalog.js';
 import { dnaFields } from './dna.js';
@@ -69,6 +70,8 @@ const videoSchema = new Schema({
     style: { type: String, default: 'Storybook' },
     voice: { type: String, default: 'Asha · Hindi' },
     captions: { type: String, default: 'On' },
+    /** The colour mood of the finished video. */
+    grade: { type: String, enum: [...MOODS], default: 'none' },
     /** Who speaks: the simple studio voices, or the AI Voice Studio with feelings and a voice for each character. */
     speech: { type: String, enum: ['simple', 'feeling'], default: 'simple' },
   },
