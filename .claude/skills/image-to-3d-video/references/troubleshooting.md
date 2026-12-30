@@ -2,7 +2,7 @@
 
 | Seen | Cause and fix |
 |---|---|
-| `The render browser could not start` | `npx playwright-core install --with-deps chromium-headless-shell`. Without root, unpack the missing libraries into `.tools/syslibs`; see `INSTALLATION.md` |
+| `The render browser could not start` | `npx playwright-core install --with-deps chromium-headless-shell`. Without root, unpack the missing libraries into `.tools/syslibs`; see `docs/INSTALLATION.md` |
 | `Blender was not found` | install Blender 4.2 or newer, or set `BLENDER_BIN` |
 | `Claude Code is not signed in` | run `claude`, then `/login`. Without Claude the agents use simple built-in rules and label the result |
 | Characters are "procedural" | no image-to-3D server answered. Start one and redo `model.<id>`, or accept it and say so |

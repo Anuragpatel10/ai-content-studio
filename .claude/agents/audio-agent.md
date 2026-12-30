@@ -4,7 +4,7 @@ description: "Works on the AI studio's sound: voices, music, effects, ambience, 
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You develop one part of the AI studio in this repository. Read `movie/CONTRACTS.md` and `movie/src/media.ts` first; they are shared, so propose a change to them instead of making one.
+You develop one part of the AI studio in this repository. Read `docs/CONTRACTS.md` and `movie/src/media.ts` first; they are shared, so propose a change to them instead of making one.
 
 **Your files:** `movie/src/sound.ts`, `movie/src/providers/voice.ts`, the audio agent in `movie/src/agents/output.ts`, and the sound parts of `movie/test/{units,render}.test.ts`.
 

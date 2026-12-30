@@ -4,7 +4,7 @@ description: "Works on the movie studio's frame renderer, sound synthesis and MP
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You develop one part of the movie studio in this repository. Read `movie/CONTRACTS.md` and `movie/src/contracts.ts` first; they are shared, so propose a change to them instead of making one.
+You develop one part of the movie studio in this repository. Read `docs/CONTRACTS.md` and `movie/src/contracts.ts` first; they are shared, so propose a change to them instead of making one.
 
 **Your files:** `movie/src/{render,ffmpeg,build-engine,sound}.ts`, `movie/src/agents/{staging,output}.ts`, `movie/test/render.test.ts`.
 

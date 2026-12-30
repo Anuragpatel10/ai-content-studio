@@ -15,7 +15,7 @@ Start `claude` in the repository folder. Claude Code finds project skills by the
 
 ## Before you run the scripts
 
-You need Node, Python 3 and the npm packages, plus Chromium for rendering and Blender for `process-model.py`. See [INSTALLATION.md](INSTALLATION.md) and [BLENDER_SETUP.md](BLENDER_SETUP.md). The Python scripts use only the standard library.
+You need Node, Python 3 and the npm packages, plus Chromium for rendering and Blender for `process-model.py`. See [INSTALLATION.md](INSTALLATION.md). The Python scripts use only the standard library.
 
 Run the examples from the repository folder, after:
 
@@ -82,6 +82,6 @@ Checks the models used by the newest scene and film files, every GLB, gaps in ve
 
 ## Skill or app
 
-The scripts do single steps on files. They do not create tasks, ask for approval or record versions in the database. Use the app or its API for a whole film with script, pictures, voices, approvals and quality checks; see [README.md](README.md).
+The scripts do single steps on files. They do not create tasks, ask for approval or record versions in the database. Use the app or its API for a whole film with script, pictures, voices, approvals and quality checks; see [FILMS.md](FILMS.md).
 
 `studio.py` and `render-glue.mjs` are helpers for the other scripts, not commands.

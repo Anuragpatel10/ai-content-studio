@@ -2,6 +2,7 @@
 
 This is the technical reference for the whole repository, as the code was on 30 December 2026.
 To learn how to *use* the app, read [GUIDE.md](GUIDE.md). To install it, read the [README](../README.md).
+More detail on one part: [films](FILMS.md), [voices](VOICES.md), [API](API.md), [settings](SETTINGS.md), [graphics card](GPU.md).
 
 **Contents**
 
@@ -104,6 +105,8 @@ It is one repository with three npm workspaces:
 | `server/` | The API, the database models, the worker and the engines: Express and Mongoose |
 | `movie/` | The AI studio: orchestrator, agents, Blender scripts, 3D and motion engines, in TypeScript that Node runs directly |
 
+The documents are in `docs/`. `.claude/` holds agents and skills for working on this repository with Claude Code.
+
 The main ideas behind the design:
 
 - **One process.** [server/src/index.js](../server/src/index.js) connects to MongoDB, then starts the worker, the orchestrator and the API. If the AI studio cannot start, the rest still works.
@@ -125,6 +128,18 @@ server/src/
 ```
 
 Each feature has `routes.js` (HTTP only) and `service.js` (data and rules). [structure.test.js](../server/test/structure.test.js) fails if a route file touches the database.
+
+### Background work
+
+`worker.js` runs three loops while the server is on:
+
+| How often | What it does |
+|---|---|
+| Every second | Checks the protection limits, starts waiting jobs, stops cancelled ones, frees videos left behind by a crash |
+| Every 5 seconds | Measures the graphics card, processor, memory, disk and battery |
+| Every 20 seconds | Checks whether it is time for daily ideas, the backup or the six-hourly YouTube check |
+
+Daily ideas start only in the exact minute you set. If the app is off then, that day's run is skipped. A missed backup is made as soon as the app runs again.
 
 ## 4. How a video is made
 
@@ -149,12 +164,12 @@ stateDiagram-v2
 
 A finished video can also be produced again at any time. Stopping a job returns the video to `draft`.
 
-A video also stores `stage`, how many of seven steps are done: 2 when the script is ready, 6 when the MP4 is made, 7 when it is published. An edit that affects a finished file moves it back to 3 and marks the video as changed, so that you know to produce it again.
+A video also stores `stage`, how many of seven steps are done: 2 when the script is ready, 6 when the MP4 is made, 7 when it is published. An edit that affects a finished file moves it back to 3 and marks the video as changed. It must be produced again before it can be published.
 
 ### Step by step
 
 1. **Create.** You choose the channel, topic, format, length, style, voice and characters. The channel's defaults are filled in. You can also paste a finished script, which is split into scenes.
-2. **Write.** The worker asks the AI for a script in a fixed JSON format: scenes with narration, speaker and a description of the picture, plus the look of the video, a description, tags and other titles. Up to two scripts are written at once.
+2. **Write.** The worker asks the AI for a script in a fixed JSON format: scenes with narration, speaker and a description of the picture, plus the look of the video, a description, tags and other titles. It gets up to 20 characters. Each scene gets time in proportion to its words. Up to two scripts are written at once.
 3. **Read.** You read and change the script. A single line can be rewritten by the AI.
 4. **Produce.** One video is made at a time, in three phases:
 
@@ -261,7 +276,7 @@ It uses only public pages, without a key: the channel page to find the channel, 
 
 ## 7. AI Voice Studio
 
-Code: [features/voice-studio](../server/src/features/voice-studio) and [engines/speech](../server/src/engines/speech). Full documents: [ai-voice-studio](ai-voice-studio/ARCHITECTURE.md).
+Code: [features/voice-studio](../server/src/features/voice-studio) and [engines/speech](../server/src/engines/speech). More detail: [VOICES.md](VOICES.md).
 
 ### What it can do
 
@@ -297,7 +312,7 @@ You must confirm that you have permission, and the date is stored. At least 3 se
 
 ### Its known limit
 
-With a saved voice, feelings are weak: written instructions change almost nothing, and mood samples change the sound only a little. **A stronger feeling** is clearer, but the voice sounds less like itself. The measurements are in [TESTING.md](ai-voice-studio/TESTING.md).
+With a saved voice, feelings are weak: written instructions change almost nothing, and mood samples change the sound only a little. **A stronger feeling** is clearer, but the voice sounds less like itself. The measurements are in [VOICES.md](VOICES.md#measured-with-the-real-model).
 
 ### Use in the other parts
 
@@ -306,7 +321,7 @@ With a saved voice, feelings are weak: written instructions change almost nothin
 
 ## 8. AI studio (films)
 
-Code: [movie/](../movie). More detail: [ARCHITECTURE.md](../movie/ARCHITECTURE.md) and [AGENT_ARCHITECTURE.md](../movie/AGENT_ARCHITECTURE.md).
+Code: [movie/](../movie). More detail: [FILMS.md](FILMS.md).
 
 ### Five kinds of film
 
@@ -428,7 +443,7 @@ The **Team** page shows 52 specialist roles that are mapped to these agents. It 
 | Video clips | Wan 2.2 in ComfyUI | A still picture with a slow camera move |
 | Text | Claude or Codex | Built-in rules |
 
-Measurements can change this order. A tool that failed twice in a row, or needs more memory than the card has, is passed over. Hunyuan3D and TRELLIS count as equal, so heat, free memory and past speed decide between them. A film keeps the tool it began with. A tool you named is never replaced, and the last resort is only used when nothing better is ready. The rules are in [PROVIDER_CONFIGURATION.md](../movie/PROVIDER_CONFIGURATION.md).
+Measurements can change this order. A tool that failed twice in a row, or needs more memory than the card has, is passed over. Hunyuan3D and TRELLIS count as equal, so heat, free memory and past speed decide between them. A film keeps the tool it began with. A tool you named is never replaced, and the last resort is only used when nothing better is ready. The rules are in [SETTINGS.md](SETTINGS.md#how-auto-chooses).
 
 Every file stores who made it, and results from code are labelled as such. They are never presented as AI work. The **Providers** page shows what is ready and what a film would use now.
 
@@ -511,78 +526,11 @@ The AI studio has its own collections, which begin with `movie_`: projects, task
 
 ### Folders
 
-None of these are in git.
-
-| Folder | Contents |
-|---|---|
-| `server/uploads/` | Uploaded and drawn pictures |
-| `server/.data/audio/` | Recorded lines |
-| `server/.data/renders/` | Finished videos, newest version only |
-| `server/.data/voice-studio/`, `voice-samples/` | Private recordings and results of the Voice Studio |
-| `server/.data/voices/`, `voice-models/` | Speech models |
-| `server/backups/` | Backups of the database and the files |
-| `projects/<film>/` | All files of a film. A new result gets a new version number and never overwrites an old one |
-| `library/` | Characters and places kept for other films |
-| `.tools/` | Blender, the Python for voices, and system libraries |
+What each folder holds, and whether the backup has it, is in the [guide](GUIDE.md#data-and-files). Inside a film: [FILMS.md](FILMS.md#files). A new result gets a new version number and never overwrites an old one.
 
 ## 11. HTTP API
 
-Everything is JSON under `http://127.0.0.1:4000/api`. An error is `{ "error": "message" }` with a fitting status.
-
-### Videos: `/api/videos`
-
-| Method and path | Purpose |
-|---|---|
-| `GET /`, `POST /` | List with search and filters, create |
-| `GET`, `PATCH`, `DELETE /:id` | Read, change, delete |
-| `POST /join` | Join Shorts into one long video |
-| `POST /:id/derive`, `/:id/version` | Make a copy, make a new version |
-| `POST /:id/write`, `/:id/produce`, `/:id/cancel` | Write the script, make the video, stop |
-| `POST /:id/first` | Make this waiting video now. The running one waits and continues later |
-| `POST /:id/decide` | Approve or reject a video made at night |
-| `POST /:id/scenes/suggest`, `/:id/scenes/:scene/picture` | Rewrite a line, draw a picture |
-| `POST /:id/continuity` | Look for contradictions in the saved script |
-| `POST /:id/likeness` | Compare the characters in the saved pictures |
-| `POST /:id/publish` | Save the YouTube link |
-| `GET /:id/voice.wav`, `/:id/video.mp4` | Download |
-
-### Studio: `/api`
-
-| Area | Paths |
-|---|---|
-| Channels | `GET, POST /channels` · `GET, PATCH, DELETE /channels/:id` · `POST …/brief`, `…/youtube`, `…/sync` · `DELETE …/youtube` |
-| Characters | `GET, POST /characters` · `POST /characters/draw` · `GET, PATCH, DELETE /characters/:id` |
-| Series | `GET, POST /series` · `PATCH, DELETE /series/:id` · `GET /series/:id/suggest` |
-| Ideas | `GET, POST /ideas` · `POST /ideas/run` · `PATCH, DELETE /ideas/:id` · `GET /searches` |
-| Launch plan | `GET, PUT /plans/:channel` · `POST …/fill`, `…/slots` · `PATCH, DELETE …/slots/:slot` |
-| Overnight | `GET, PUT /overnight` · `PUT /overnight/queue` · `DELETE /overnight/queue/:id` |
-| Analytics | `GET /analytics`, `/patterns`, `/what-works` |
-| Simple voices | `GET, POST /voices` · `DELETE /voices/:id` · `POST /speech` |
-| Files | `GET /assets?q=&kind=&tag=&only=unused\|copies\|tagged&page=` · `PUT /assets/tags`. The list is worked out from the records each time; only tags are stored (`AssetTag`) |
-| Settings and AI | `GET, PATCH /settings` · `GET /ai` · `POST /ai/test` |
-| System | `GET /summary`, `/system`, `/system/storage`, `/system/backups/:file` · `POST /system/voices`, `/system/backup`, `/system/backups/:file/check`, `/system/cleanup` |
-| Uploads | `POST /uploads` |
-
-### Films: `/api/movies`
-
-| Method and path | Purpose |
-|---|---|
-| `GET /`, `POST /` | List, create |
-| `GET`, `PATCH`, `DELETE /:id` | Read, change, delete |
-| `POST /:id/start`, `/pause`, `/resume`, `/cancel`, `/version` | Control a film, make a new version |
-| `POST /:id/tasks/:taskId/retry`, `/cancel` | Control one task |
-| `POST /:id/approvals/:approvalId` | Approve or reject |
-| `GET, PUT /:id/edit` · `POST /:id/edit/export` | Editor |
-| `GET /:id/tasks/:taskId/runs` | Every run of one task: wait, duration, provider and why it was chosen, attempt, peak video memory, cost, error |
-| `GET /:id/logs`, `/:id/movie` | Log, and the film's scene data |
-| `POST /route` | Which mode fits a request |
-| `GET /agents`, `/modes`, `/specialists`, `/providers` | What the studio has |
-| `GET, POST /library` · `GET /library/:item/:name` · `DELETE /library/:item` | Library |
-| `GET /memory` · `DELETE /memory/times`, `/memory/:item` | Memory |
-
-### Voice Studio: `/api/voice-studio`
-
-See [API_REFERENCE.md](ai-voice-studio/API_REFERENCE.md).
+Every address, with the code behind it, is in [API.md](API.md).
 
 ## 12. Safety and recovery
 
@@ -619,24 +567,7 @@ See [API_REFERENCE.md](ai-voice-studio/API_REFERENCE.md).
 
 ## 13. Settings
 
-Most settings are in the app, under **System**, **Overnight**, **Ideas** and the Voice Studio. The file `server/.env` is only needed for special cases. Copy it from [.env.example](../server/.env.example), which explains every line.
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `MONGODB_URI` | This computer | Another database |
-| `PORT`, `HOST` | `4000`, `127.0.0.1` | Address. Add a login before changing `HOST` |
-| `CLAUDE_MODEL` | `claude-opus-5-6` | Default model of Claude |
-| `CLAUDE_BIN`, `CODEX_BIN` | Found automatically | Paths to the AI commands |
-| `RENDER_SIZE` | `1080` | Short side of videos, or `720` |
-| `MOVIE_LLM` | `claude` | `off` makes films with built-in rules. `claude` means the AI chosen in the app |
-| `MOVIE_IMAGE_PROVIDER`, `MOVIE_MODEL3D_PROVIDER`, `MOVIE_VIDEO_PROVIDER` | `auto` | Fixed choice of a tool |
-| `MOVIE_VOICE_PROVIDER` | Each film chooses | One voice engine for all films |
-| `MOVIE_LANE_*`, `MOVIE_RENDER_WORKERS` | See above | How much runs at once |
-| `RABBITMQ_URL` | Empty | Extra workers |
-| `COMFYUI_*`, `HUNYUAN3D_*`, `TRELLIS_*` | Local addresses | Local AI servers |
-| `RUNWAYML_API_SECRET`, `GEMINI_API_KEY` | Empty | Paid video services |
-
-More: [PROVIDER_CONFIGURATION.md](../movie/PROVIDER_CONFIGURATION.md) for films and [CONFIGURATION.md](ai-voice-studio/CONFIGURATION.md) for voices.
+Most settings are in the app, under **System**, **Overnight**, **Ideas** and the Voice Studio. The file `server/.env` is only needed for special cases. Every variable is in [SETTINGS.md](SETTINGS.md).
 
 ## 14. Commands and tests
 
@@ -651,14 +582,14 @@ More: [PROVIDER_CONFIGURATION.md](../movie/PROVIDER_CONFIGURATION.md) for films 
 | `npm run movie -- list`, `resume <film>`, `demo` | List films, continue one, make the example |
 | `npm run worker -w movie -- render,blender` | Extra worker, needs RabbitMQ and `MONGODB_URI` |
 | `npm run typecheck -w movie` | Check the TypeScript |
-| `npm test` | All tests, on a temporary database |
+| `npm test` | All tests, on a temporary database. `-w server` or `-w movie` runs one part |
 
 Result on 30 December 2026:
 
 | Tests | Passed | Skipped | Failed |
 |---|---|---|---|
-| Server | 67 | 0 | 0 |
-| AI studio | 99 | 7 | 0 |
+| Server | 100 | 0 | 0 |
+| AI studio | 198 | 7 | 0 |
 
 The seven skipped tests need a running RabbitMQ (`RABBITMQ_TEST_URL`). Tests use stand-ins for the AI, the voice model and outside services, so they show that the program works, not how good a film or voice is.
 
@@ -669,6 +600,10 @@ The seven skipped tests need a running RabbitMQ (`RABBITMQ_TEST_URL`). Tests use
 | How scripts are written | [server/src/engines/writer.js](../server/src/engines/writer.js) |
 | How scene pictures are drawn | [server/src/engines/pictures.js](../server/src/engines/pictures.js) |
 | When words are spoken, sounds and mouth shapes | [server/src/engines/speech/timing.js](../server/src/engines/speech/timing.js), [sounds.js](../server/src/engines/speech/sounds.js) |
+| Which AIs can be chosen | `ENGINES` in [server/src/engines/ai.js](../server/src/engines/ai.js) |
+| Festival dates. Add new ones every year | [server/src/core/festivals.js](../server/src/core/festivals.js) |
+| The menu, and the addresses of pages | [client/src/Shell.jsx](../client/src/Shell.jsx), [client/src/main.jsx](../client/src/main.jsx) |
+| The Guide page. Change [GUIDE.md](GUIDE.md) with it | [client/src/pages/Guide.jsx](../client/src/pages/Guide.jsx) |
 | Captions, camera moves, video quality | [server/src/engines/render.js](../server/src/engines/render.js) |
 | Order and limits of background work | [server/src/worker.js](../server/src/worker.js) |
 | How Hindi numbers and words are read | [server/src/engines/hindi.js](../server/src/engines/hindi.js) |

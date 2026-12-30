@@ -16,4 +16,4 @@
 - Both engines draw a frame from a time only, so any frame can be rendered alone, in any order.
 - One user, on 127.0.0.1, no sign-in. Do not expose the port. Accounts and roles do not exist.
 
-Before a change to several parts, read `movie/CONTRACTS.md` and change the contract first.
+Before a change to several parts, read `docs/CONTRACTS.md` and change the contract first.

@@ -3,7 +3,7 @@
 `node scripts/studio.mjs doctor` or the Providers page shows each one with `ready`, `cost` and `verified`:
 `run` = has worked on this computer, `fake-server` = only tested against a copy of its protocol, `never` = not tested.
 
-- Settings are in `server/.env`; every variable is explained in `movie/PROVIDER_CONFIGURATION.md`. Never print or commit a key.
+- Settings are in `server/.env`; every variable is explained in `docs/SETTINGS.md`. Never print or commit a key.
 - `auto` only picks local or included tools. A paid one must be named by the user **and** allowed by the film's limits.
 - A provider the user named is never replaced silently: if it cannot run, the task fails and says why.
 

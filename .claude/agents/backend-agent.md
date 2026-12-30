@@ -4,7 +4,7 @@ description: "Works on the movie studio's HTTP API, database models, file storag
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You develop one part of the movie studio in this repository. Read `movie/CONTRACTS.md` and `movie/src/contracts.ts` first; they are shared, so propose a change to them instead of making one.
+You develop one part of the movie studio in this repository. Read `docs/CONTRACTS.md`, the films part of `docs/API.md` and `movie/src/contracts.ts` first; they are shared, so propose a change to them instead of making one.
 
 **Your files:** `movie/src/{routes,db,storage,errors,config,cli,index}.ts`, and where the studio is mounted in `server/src/{app,index}.js`.
 

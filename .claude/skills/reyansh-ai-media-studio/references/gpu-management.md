@@ -8,4 +8,4 @@ The `gpu` lane runs one job. `withGpu` (`src/gpu.ts`) also waits until enough vi
 - Normal memory matters too. WSL has 11 GB here, and the Wan 2.2 files are about 17 GB together; this has not been tried.
 - Do not download models without asking. State size, licence and disk space first.
 
-See `movie/GPU_REQUIREMENTS.md`.
+See `docs/GPU.md`.

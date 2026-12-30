@@ -53,7 +53,7 @@ load_nvm() { export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"; if [[ -s $NVM_DIR/nvm.sh ]
 node_ok() { have node && node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)'; }
 blender_ok() { [[ -x .tools/blender/blender ]] || have blender; }
 shell_bin() { find "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" -type f \( -name chrome-headless-shell -o -name headless_shell \) 2>/dev/null | sort | tail -1; }
-# The libraries in .tools/syslibs are for computers without administrator rights (movie/INSTALLATION.md).
+# The libraries in .tools/syslibs are for computers without administrator rights (docs/INSTALLATION.md).
 with_libs() { LD_LIBRARY_PATH="$ROOT/.tools/syslibs/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$@"; }
 browser_ok() { local b; b=$(shell_bin); [[ $b ]] && with_libs "$b" --version >/dev/null 2>&1; }
 voice_ok() { [[ -f .tools/voice/env/.studio && -f server/.data/voice-models/voxcpm2/model.safetensors ]]; }
@@ -187,7 +187,7 @@ browser_step() {
   if browser_ok; then ok 'Installed'; return; fi
   ask 'Download it (about 120 MB)? Its system libraries ask for your administrator password.' || { later 'The browser for AI studio films'; return; }
   npx playwright-core install --with-deps chromium-headless-shell || npx playwright-core install chromium-headless-shell || true
-  if browser_ok; then ok 'It starts'; else later 'The browser does not start yet. See movie/INSTALLATION.md, "Without root"'; fi
+  if browser_ok; then ok 'It starts'; else later 'The browser does not start yet. See docs/INSTALLATION.md, "Without root"'; fi
 }
 blender_step() {
   say 'Blender for 3D films'
@@ -200,7 +200,7 @@ blender_step() {
   else later 'Blender could not be downloaded, or the file was damaged'; rm -rf "$TMP"; TMP=; return; fi
   rm -rf "$TMP"; TMP=
   if ! with_libs .tools/blender/blender --version >/dev/null 2>&1 && apt_ready; then root apt-get install -y -q libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 libgl1 libegl1 || true; fi
-  if with_libs .tools/blender/blender --version >/dev/null 2>&1; then ok "Blender $BLENDER"; else later 'Blender does not start yet. See movie/BLENDER_SETUP.md'; fi
+  if with_libs .tools/blender/blender --version >/dev/null 2>&1; then ok "Blender $BLENDER"; else later 'Blender does not start yet. See docs/INSTALLATION.md'; fi
 }
 voice_step() {
   say 'Speech model for voices with feeling'

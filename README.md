@@ -3,7 +3,7 @@
 A local studio for planning, writing and making Hindi videos.
 MongoDB, Express, React and Node.js.
 
-New here? [docs/GUIDE.md](docs/GUIDE.md) explains how to use the application. [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) describes everything that is built and how it works.
+New here? [docs/GUIDE.md](docs/GUIDE.md) explains how to use the application. The other documents are [listed below](#documents).
 
 ## Set it up on another computer
 
@@ -35,7 +35,7 @@ npm start        # http://localhost:4000
 
 The studio starts empty and never adds sample data. Add a channel first, then make a video.
 
-`npm test` runs the server tests on a separate temporary database.
+`npm test` runs the tests of the server and the AI studio on a separate temporary database.
 
 ## Database
 
@@ -73,7 +73,7 @@ The code is in `server/src/engines/`: `voice.js`, `voice-engine.js` and `hindi.j
 
 Voices with feeling, copied voices, a voice for each character, and dialogue, in Hindi and English. It uses [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache-2.0) on your own graphics card, without a paid service.
 Install it with `npm run voice:install` or under **AI Voice Studio > Model Manager**: about 8 GB to download, 15 GB on the disk, and an NVIDIA card with 8 GB. Without it, the rest of the studio works as before.
-See [docs/ai-voice-studio](docs/ai-voice-studio/INSTALLATION.md).
+See [docs/INSTALLATION.md](docs/INSTALLATION.md#voices-with-feeling).
 
 ## Finished videos
 
@@ -85,7 +85,7 @@ The code is in `server/src/worker.js` and `server/src/engines/render.js`.
 ## AI studio
 
 **AI studio** turns one sentence into a finished MP4: a 3D film, an explainer with animated diagrams, an advertisement, a 2D illustrated story or AI video clips. Agents write, draw, build, animate, record, render, check and repair. You choose how often it asks you, and what it may spend (nothing, unless you allow it).
-It needs a headless Chromium, and Blender for 3D. See [movie/README.md](movie/README.md).
+It needs a headless Chromium, and Blender for 3D. See [docs/FILMS.md](docs/FILMS.md).
 
 ## YouTube
 
@@ -101,3 +101,22 @@ Uploading to YouTube.
 ## Security
 
 There is no login, so the server only listens on this computer (`127.0.0.1`). Add a login before changing `HOST`.
+
+## Documents
+
+All are in `docs/`.
+
+| Document | About |
+|---|---|
+| [GUIDE](docs/GUIDE.md) | Using the app, your files and backups, privacy |
+| [INSTALLATION](docs/INSTALLATION.md) | Installing by hand: AI studio, Blender, voices, more workers |
+| [SETTINGS](docs/SETTINGS.md) | Every setting, and the tools for pictures, 3D, video and voices |
+| [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | Problems in the AI studio and the AI Voice Studio |
+| [HOW_IT_WORKS](docs/HOW_IT_WORKS.md) | Everything that is built, and how it works |
+| [FILMS](docs/FILMS.md) | Inside the AI studio: agents, steps, 3D engine, frames, Blender |
+| [VOICES](docs/VOICES.md) · [VOICE_MODELS](docs/VOICE_MODELS.md) | Inside the AI Voice Studio · speech models compared |
+| [GPU](docs/GPU.md) | Sharing the graphics card, and what was measured |
+| [API](docs/API.md) | Every HTTP address |
+| [CONTRACTS](docs/CONTRACTS.md) | Interfaces between the parts of the AI studio, for its development agents |
+| [SKILL_USAGE](docs/SKILL_USAGE.md) | The Claude Code skill for single models, scenes and films |
+| [TODO](TODO.md) | What is done and what is open |

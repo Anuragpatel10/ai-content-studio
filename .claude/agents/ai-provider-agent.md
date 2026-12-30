@@ -4,7 +4,7 @@ description: "Works on the movie studio's connections to Claude, ComfyUI and voi
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You develop one part of the movie studio in this repository. Read `movie/CONTRACTS.md` and `movie/src/contracts.ts` first; they are shared, so propose a change to them instead of making one.
+You develop one part of the movie studio in this repository. Read `docs/CONTRACTS.md` and `movie/src/contracts.ts` first; they are shared, so propose a change to them instead of making one.
 
 **Your files:** `movie/src/providers/{llm,image,voice,http}.ts`, `movie/src/agents/design.ts`, `movie/workflows/`, `movie/test/providers.test.ts`.
 

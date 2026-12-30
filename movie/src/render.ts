@@ -160,7 +160,7 @@ export async function onStage<T>(r: { note: string; signal: AbortSignal; onWait?
 /** The motion engine draws on the CPU, so its pictures do not depend on the graphics driver. */
 const FLAT = ['--disable-gpu', '--font-render-hinting=none', '--force-color-profile=srgb'];
 async function launch(mode: string, flat = false): Promise<Browser> {
-  const libs = path.join(ROOT, '.tools', 'syslibs', 'usr', 'lib', 'x86_64-linux-gnu'); // unpacked without root, see INSTALLATION.md
+  const libs = path.join(ROOT, '.tools', 'syslibs', 'usr', 'lib', 'x86_64-linux-gnu'); // unpacked without root, see docs/INSTALLATION.md
   const env = { ...process.env, ...(fs.existsSync(libs) ? { LD_LIBRARY_PATH: [libs, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':') } : {}) } as Record<string, string>;
   if (!flat && !GL[mode]) throw new RenderError(`MOVIE_GL is "${mode}". Use auto or one of: ${Object.keys(GL).join(', ')}.`);
   try {

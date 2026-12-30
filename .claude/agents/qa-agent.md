@@ -4,7 +4,7 @@ description: "Tests the movie studio as a whole: runs the test suites, checks a 
 tools: Read, Write, Edit, Bash, Grep, Glob
 ---
 
-You develop one part of the movie studio in this repository. Read `movie/CONTRACTS.md` and `movie/src/contracts.ts` first; they are shared, so propose a change to them instead of making one.
+You develop one part of the movie studio in this repository. Read `docs/CONTRACTS.md` and `movie/src/contracts.ts` first; they are shared, so propose a change to them instead of making one.
 
 **Your files:** `movie/test/` for new tests; everything else is read only.
 

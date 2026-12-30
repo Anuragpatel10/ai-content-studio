@@ -16,7 +16,7 @@ export const MODEL_DIR = path.join(MODELS, 'voxcpm2');
 export const PYTHON = () => process.env.VOXCPM_PYTHON || path.join(TOOLS, 'env', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const WORKER = () => process.env.VOXCPM_WORKER || fileURLToPath(new URL('./voxcpm_worker.py', import.meta.url));
 const FILES = { 'model.safetensors': 4580080592, 'audiovae.pth': 376951122, 'tokenizer.json': 3676772, 'config.json': 4336 };
-/** Measured on an RTX 4060 with 8 GB: see docs/ai-voice-studio/GPU_OPTIMIZATION.md. */
+/** Measured on an RTX 4060 with 8 GB: see docs/GPU.md. */
 const VRAM_GB = Number(process.env.VOXCPM_VRAM_GB) || 6;
 
 const engineReady = () => fs.existsSync(PYTHON());
@@ -108,7 +108,7 @@ export const voxcpm = {
     const { lang, say } = spoken(text, words);
     return lang ? say : String(text).replace(/\s+/g, ' ').trim();
   },
-  /** With a saved voice, VoxCPM2 follows instructions a little in English text and not at all in Hindi (measured: docs/ai-voice-studio/TESTING.md). There it needs to hear the mood. */
+  /** With a saved voice, VoxCPM2 follows instructions a little in English text and not at all in Hindi (measured: docs/VOICES.md). There it needs to hear the mood. */
   needsMood: (text) => /[\u0900-\u097F]/.test(text),
   loadModel: (o) => request({ op: 'load' }, o),
   async unloadModel() {

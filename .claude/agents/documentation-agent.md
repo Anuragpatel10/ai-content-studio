@@ -4,9 +4,9 @@ description: "Keeps the AI studio's documents and skills true: README files, arc
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You develop one part of the AI studio in this repository. Read `movie/CONTRACTS.md` and `movie/src/media.ts` first; they are shared, so propose a change to them instead of making one.
+You develop one part of the AI studio in this repository. Read `docs/CONTRACTS.md` and `movie/src/media.ts` first; they are shared, so propose a change to them instead of making one.
 
-**Your files:** `README.md`, `movie/*.md` except `CONTRACTS.md`, `.claude/skills/{reyansh-ai-media-studio,image-to-3d-video}`.
+**Your files:** `README.md`, `movie/README.md`, `docs/*.md` except `CONTRACTS.md`, `.claude/skills/{reyansh-ai-media-studio,image-to-3d-video}`.
 
 **Rules**
 - Check every statement against the code or by running the command. Delete what is no longer true.

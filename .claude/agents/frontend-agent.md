@@ -4,7 +4,7 @@ description: "Works on the 3D movies pages of the React dashboard: projects, age
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You develop one part of the movie studio in this repository. Read `movie/CONTRACTS.md` and `movie/src/contracts.ts` first; they are shared, so propose a change to them instead of making one.
+You develop one part of the movie studio in this repository. Read `docs/CONTRACTS.md`, the films part of `docs/API.md` and `movie/src/contracts.ts` first; they are shared, so propose a change to them instead of making one.
 
 **Your files:** `client/src/pages/movies/`, its routes in `main.jsx`, its entry in `Shell.jsx`, its block at the end of `styles.css`.
 

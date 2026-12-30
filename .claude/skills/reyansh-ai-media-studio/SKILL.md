@@ -53,7 +53,7 @@ Script paths are relative to this folder. Start new JSON from `templates/` (`mot
 - **One heavy GPU job at a time.**
 - **Private to its film:** designs and memories are shared only when the user puts them in the library.
 - **Real people:** no cloned voice or likeness without that person's consent. Use only music and pictures the user may use.
-- **A capability counts when it has run.** Built, tested and never tried on a real model are three different things; `PLATFORM_PLAN.md` lists which is which.
+- **A capability counts when it has run.** Built, tested and never tried on a real model are three different things; `docs/FILMS.md`, under "What is finished", lists which is which.
 
 ## References
 

@@ -1,4 +1,4 @@
-/** HTTP API of the movie studio, mounted at /api/movies by the server. See CONTRACTS.md. */
+/** HTTP API of the movie studio, mounted at /api/movies by the server. See docs/API.md. */
 import express from 'express';
 import type { Request, Response } from 'express';
 import { AGENTS } from './agents/index.ts';

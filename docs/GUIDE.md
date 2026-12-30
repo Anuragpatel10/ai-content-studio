@@ -2,17 +2,11 @@
 
 Content Studio runs on your own computer. It helps you plan, write and make videos, mainly in Hindi, and keeps track of them after you upload them to YouTube.
 
-**Part 1** is for using the app. **Part 2** explains what happens inside, for anyone who changes the code.
+This guide is for using the app. What happens inside is in [HOW_IT_WORKS.md](HOW_IT_WORKS.md).
 
-**Part 1: Using the app**
-[Overview](#overview) · [Start the app](#start-the-app) · [First video](#make-your-first-video) · [Video workspace](#the-video-workspace) · [AI studio](#ai-studio) · [Planning](#planning) · [Channels and numbers](#channels-and-numbers) · [System](#system) · [Problems](#when-something-goes-wrong)
-
-**Part 2: Inside the app**
-[Parts](#the-parts) · [How a video is made](#how-a-video-is-made) · [How an AI studio film is made](#how-an-ai-studio-film-is-made) · [Background work](#background-work) · [Data and files](#data-and-files) · [API](#api) · [Settings](#settings) · [Privacy and security](#privacy-and-security) · [Where to change things](#where-to-change-things)
+[Overview](#overview) · [Start the app](#start-the-app) · [First video](#make-your-first-video) · [Video workspace](#the-video-workspace) · [AI studio](#ai-studio) · [Planning](#planning) · [Channels and numbers](#channels-and-numbers) · [System](#system) · [Problems](#when-something-goes-wrong) · [Data and files](#data-and-files) · [Privacy and security](#privacy-and-security)
 
 ---
-
-# Part 1: Using the app
 
 ## Overview
 
@@ -72,7 +66,7 @@ Then open <http://localhost:4000>.
 
 - The voices (145 MB) download once, the first time they are needed.
 - Optional: **System > Engines > Word timing** (48 MB) lets captions and subtitles follow the voice word by word. Without it they share the time by their length.
-- AI studio also needs a headless Chromium, and Blender for 3D films. See [movie/INSTALLATION.md](../movie/INSTALLATION.md).
+- AI studio also needs a headless Chromium, and Blender for 3D films. See [INSTALLATION.md](INSTALLATION.md).
 - **System > Engines** shows what is ready for **Videos**. **AI studio > Providers** shows the same for AI studio.
 
 Keep the computer on and the app running while it works. If it stops, start it again: unfinished jobs continue.
@@ -288,7 +282,7 @@ Voices with feeling in Hindi and English, made on your own computer. Install the
 - **Whisper, shout, crying, laughing and singing** are only hinted at.
 - **Copy only voices you may copy.** The app asks for this and saves your answer with the date.
 
-More: [docs/ai-voice-studio](ai-voice-studio/).
+If something does not work, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#ai-voice-studio).
 
 ## Planning
 
@@ -384,110 +378,7 @@ The choice also applies to AI studio. Where this guide says Claude writes or dra
 | An AI studio film does nothing | Look for an approval under **Overview**, or check whether it is paused |
 | The app will not start because the database port is in use | Another copy is running. Close it first |
 
-More for AI studio: [movie/TROUBLESHOOTING.md](../movie/TROUBLESHOOTING.md). If the server crashes, the reason is in `server/.data/crash.log`.
-
----
-
-# Part 2: Inside the app
-
-## The parts
-
-```
-Browser (React)  ──►  Server (Express)  ──►  MongoDB
-                        │
-                        ├── Worker: scripts, videos, daily jobs
-                        │     Claude Code · Supertonic voices · ffmpeg
-                        ├── AI Voice Studio: one recording at a time
-                        │     VoxCPM2 in a Python process · ffmpeg
-                        │
-                        └── Orchestrator: AI studio
-                              Claude Code · Blender · Chromium + Three.js · voices · ffmpeg
-                              optional: ComfyUI · Hunyuan3D · TRELLIS · Runway · Gemini
-```
-
-| Folder | What it holds |
-|---|---|
-| `client/` | The pages, built with React and Vite |
-| `server/` | The API, the worker and everything for **Videos** |
-| `movie/` | AI studio: orchestrator, agents, providers and drawing engines |
-| `.claude/` | Agents and skills for working on this repository with Claude Code |
-
-The server, the worker and the orchestrator run in one process. If AI studio cannot start, the rest still works.
-
-During development, Vite serves the pages on port 5173 and passes API calls to port 4000. After `npm run build`, the server on port 4000 serves both.
-
-The pages ask the server for news every few seconds while something is running. There are no live connections.
-
-## How a video is made
-
-```
-Topic ─► Script (Claude) ─► you check ─► Voices ─► Pictures (Claude) ─► MP4 (ffmpeg) ─► you check ─► YouTube link
-```
-
-1. **Script** (`writer.js`, `ai.js`). The server runs the chosen AI, `claude -p` or `codex exec`, with the topic, channel brief, target length, up to 20 characters and, for a series, its earlier episodes (`series.js`). It must answer in a fixed JSON format. Claude gets no tools. Codex is an agent, so its shell and other tools are switched off and it runs in an empty read-only folder. Each scene gets time in proportion to its words.
-2. **Voices** (`voice.js`, `voice-engine.js`, `hindi.js`). Numbers and your pronunciation words are turned into spoken text. Supertonic 3 then speaks each line in a separate process, on the processor. File names come from the text and voice, so an unchanged line is never recorded twice.
-3. **Pictures** (`pictures.js`). Claude draws each missing scene as SVG code. The server refuses anything that is not a plain drawing, such as scripts, links or embedded images, and turns the rest into a PNG. Two pictures are drawn at a time.
-4. **MP4** (`render.js`). ffmpeg makes a clip for each scene with a slow move and captions, joins them, adds the voices and evens out the loudness. The result is 30 frames a second, 1080p, H.264 with AAC sound.
-5. **YouTube link** (`youtube.js`). The server asks YouTube's public oEmbed service whether the pasted link exists.
-
-A job is a record in the `Job` collection. Up to two scripts are written at once, but only one video is made at a time.
-
-A stored `stage` from 0 to 7 drives the progress steps: 2 means the script is done, 6 the video is made and 7 it is published. Changing the content of a finished video sets it back to 3 and marks it as `changed`, which blocks publishing.
-
-## How an AI studio film is made
-
-1. **Choose the kind.** Claude chooses if you did not. If Claude cannot be used, simple word rules do.
-2. **Plan and script.** The script is written first, because everything else depends on it.
-3. **Build the task list.** The orchestrator creates all remaining tasks and what each one waits for. Independent tasks run side by side.
-4. **Make the parts.** For 3D: designs, reference pictures, models, rigs, animation, sets and cameras. For the other kinds: slides, pictures and clips.
-5. **Record, mix and render.** Chromium draws each frame, and ffmpeg makes the MP4.
-6. **Check.** The quality agent checks the result. A problem sends the responsible task back with a note, within the repair limit.
-
-The task list for a 3D film:
-
-```
-script ─► designs ─► pictures ─► models ─► rigs ─► animation ─┐
-             ├─► sets and props ───────────────────────────────┤
-             └─► storyboard ─► cameras ────────────────────────┴─► scenes ─► timeline ─► sound + frames ─► MP4 ─► check ─► deliver
-```
-
-Voices are recorded alongside the scenes, before the timeline.
-
-Tasks wait in lanes, so heavy work does not compete:
-
-| Lane | Work | At once |
-|---|---|---|
-| `llm` | Claude | 3 |
-| `cpu` | Planning, sound, checks, cloud services | 3 |
-| `gpu` | Local AI models | 1 |
-| `blender` | Models, sets, rigs | 1 |
-| `render` | Frames and MP4 | 1 |
-
-All state is in MongoDB. A running task reports every 4 seconds; after 45 seconds of silence it goes back in line. That is why a film continues after a crash.
-
-Most agents are ordinary code. Claude does the writing and design, and draws pictures when no image model is available. Every file records where it came from, so nothing is called AI-made unless a model made it. Without an image-to-3D model, characters come from a model kit in Blender.
-
-More detail: [architecture](../movie/ARCHITECTURE.md), [agents](../movie/AGENT_ARCHITECTURE.md), [providers](../movie/PROVIDER_CONFIGURATION.md), [rendering](../movie/THREEJS_RENDERING.md), [current state](../movie/PLATFORM_PLAN.md).
-
-You can also run AI studio from a terminal:
-
-```bash
-npm run movie -- make "A bear finds a lantern" --seconds 20 --height 720
-npm run movie -- list
-npm run movie -- resume <slug>
-```
-
-## Background work
-
-`worker.js` runs three loops while the server is on:
-
-| How often | What it does |
-|---|---|
-| Every second | Checks the protection limits, starts waiting jobs, stops cancelled ones, frees videos left behind by a crash |
-| Every 5 seconds | Measures the graphics card, processor, memory, disk and battery |
-| Every 20 seconds | Checks whether it is time for daily ideas, the backup or the six-hourly YouTube check |
-
-Daily ideas start only in the exact minute you set. If the app is off then, that day's run is skipped. A missed backup is made as soon as the app runs again.
+More for AI studio and the AI Voice Studio: [TROUBLESHOOTING.md](TROUBLESHOOTING.md). If the server crashes, the reason is in `server/.data/crash.log`.
 
 ## Data and files
 
@@ -502,10 +393,11 @@ Daily ideas start only in the exact minute you set. If the app is off then, that
 | `server/.data/voice-studio` | AI Voice Studio: voices, lines and finished recordings | Yes |
 | `server/.data/voice-models`, `.tools/voice` | Its speech model and Python; they can be installed again | No |
 | `server/backups` | The backups: one database file and one list of files each, and the contents in `files/` | |
+| `server/.data/voice-samples` | Voice samples kept private | Yes |
 | `projects/` | AI studio films and all their files | Yes, without `renders/` |
 | `library/` | AI studio characters and places to use again | Yes |
 
-None of these folders are in git. To take them and the database to another computer, stop the app and run `./setup.sh --pack` here, then `./setup.sh --data <file>` there. `server/.env` is left out, because it can hold keys.
+`.tools/` holds the installed programs: Blender, Python for the voices and system libraries. None of these folders are in git. To take them and the database to another computer, stop the app and run `./setup.sh --pack` here, then `./setup.sh --data <file>` there. `server/.env` is left out, because it can hold keys.
 
 To put a backup back, stop the app and run this in the project folder with the name of the backup. It replaces what is in the database now:
 
@@ -519,55 +411,7 @@ To put back files that are gone, run this. It never changes a file that exists. 
 npm run restore-files -w server -- studio-….archive.gz --yes
 ```
 
-Main collections in `server/src/core/models.js`: `Channel`, `Video` (with its scenes inside), `Job`, `Series`, `Character`, `VoiceSample`, `VoiceProfile`, `VoiceJob`, `VoiceSound`, `Idea`, `Plan`, `YtVideo`, `ViewCount`, `Rival`, `RivalVideo` and `Settings`. AI studio's collections start with `movie_` and are in `movie/src/db.ts`.
-
 **Safe clean-up** deletes pictures, recordings and renders that nothing uses and that are more than a day old. An AI studio film can fill the disk through `projects/<slug>/renders/frames`. You can delete that folder once the film is finished.
-
-## API
-
-Everything is under `/api` and uses JSON. Errors look like `{ "error": "message" }`.
-
-The server in `server/src` has three folders:
-
-- `features/`: one folder for each part of the app. `routes.js` reads the request and sends the answer, and `service.js` holds the rules and the database work. A route never uses the database itself, and a test checks this.
-- `engines/`: what makes things: the AI, the writer, pictures, voices, rendering and YouTube.
-- `core/`: what everything shares: the database, stored fields, festival dates and small helpers.
-
-`index.js` starts the server, `app.js` connects the addresses and `worker.js` does the background work.
-
-| Address | Code | For |
-|---|---|---|
-| `/api/videos` | `features/videos/` | `service.js` creates and edits, `production.js` makes, `scenes.js` helps with one scene, `publishing.js` has the downloads and the YouTube link |
-| `/api/channels` | `features/channels/` | Channels and YouTube links |
-| `/api/series` | `features/series/` | Series, and the AI's next episode. `story.js` tells the AI about earlier episodes |
-| `/api/characters` | `features/characters/` | Characters and their portraits |
-| `/api/voices`, `/speech` | `features/voices/` | Voice samples, speaking one line |
-| `/api/voice-studio` | `features/voice-studio/` | AI Voice Studio ([details](ai-voice-studio/API_REFERENCE.md)) |
-| `/api/uploads` | `features/uploads/` | Receiving pictures |
-| `/api/ideas`, `/searches` | `features/ideas/` | Ideas. `finder.js` asks the AI and YouTube |
-| `/api/plans` | `features/plans/` | Launch plan |
-| `/api/assets` | `features/assets/` | The list of all files, and tags |
-| `/api/overnight`, `/overnight/queue` | `features/overnight/` | Night queue |
-| `/api/analytics`, `/patterns`, `/what-works` | `features/analytics/` | Public numbers |
-| `/api/settings`, `/ai` | `features/settings/` | Settings and the choice of AI |
-| `/api/summary`, `/system` | `features/system/` | Status, backups, clean-up |
-| `/api/movies` | `movie/src/routes.ts` | AI studio ([details](../movie/CONTRACTS.md)) |
-
-Files are served from `/uploads`, `/audio` and `/movie-files`.
-
-## Settings
-
-Most settings are in the app. For the rest, copy `server/.env.example` to `server/.env` and restart. Every setting is optional.
-
-| Setting | Default | For |
-|---|---|---|
-| `MONGODB_URI` | empty | Another MongoDB. Empty means `mongodb://127.0.0.1:27017/content_studio` |
-| `PORT`, `HOST` | `4000`, `127.0.0.1` | Where the server listens |
-| `CLAUDE_MODEL` | `claude-opus-5-6` | Claude's default model |
-| `CLAUDE_BIN`, `CODEX_BIN` | found by itself | Where the commands are |
-| `RENDER_SIZE` | `1080` | `720` makes **Videos** render faster |
-| `VOXCPM_…` and `VOICE_…` | | AI Voice Studio: [CONFIGURATION.md](ai-voice-studio/CONFIGURATION.md) |
-| `MOVIE_…` and provider settings | | AI studio: [movie/PROVIDER_CONFIGURATION.md](../movie/PROVIDER_CONFIGURATION.md) |
 
 ## Privacy and security
 
@@ -577,31 +421,3 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 - **Voices and video files** are made on your computer.
 - **Cloud services in AI studio**, such as Runway or Gemini, receive what they need to make a clip. They need a key, and a limit above 0 in the film.
 - **The app never publishes anything.** It has no access to your YouTube account.
-
-## Where to change things
-
-| To change | Look in |
-|---|---|
-| The menu | `client/src/Shell.jsx` |
-| The Guide page | `client/src/pages/Guide.jsx` |
-| Page addresses | `client/src/main.jsx` |
-| Colours and layout | `client/src/styles.css`, `client/src/ui.jsx` |
-| Which AIs can be chosen | `ENGINES` in `server/src/engines/ai.js` |
-| How scripts are written | `SYSTEM` and `SCRIPT` in `server/src/engines/writer.js` |
-| How pictures are drawn | `SYSTEM` in `server/src/engines/pictures.js` |
-| Captions and camera moves | `server/src/engines/render.js` |
-| When words are spoken | `server/src/engines/speech/timing.js` |
-| Feelings and speaking styles | `server/src/engines/speech/delivery.js` |
-| Festival dates | `server/src/core/festivals.js`. Add new dates every year |
-| Stored fields | `server/src/core/models.js` |
-| AI studio agents | `movie/src/agents/` |
-
-Run the tests after a change:
-
-```bash
-npm test                    # server and AI studio
-npm test -w server          # server only
-npm run typecheck -w movie
-```
-
-The tests use their own temporary database and never call Claude or a paid service.

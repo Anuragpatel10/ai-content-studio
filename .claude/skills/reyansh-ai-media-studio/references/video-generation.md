@@ -14,4 +14,4 @@
 - Describe one subject, one action, one camera move. No text in the clip.
 - Characters may change from clip to clip. For the same character throughout, use `animation-3d`.
 - Paid clips run one after another, so together they cannot pass the limit. A paid clip that is lost is not made again by itself.
-- No adapter has run against a real model on this computer yet. Files and memory needed: `movie/PROVIDER_CONFIGURATION.md`.
+- No adapter has run against a real model on this computer yet. Files and memory needed: `docs/SETTINGS.md`.

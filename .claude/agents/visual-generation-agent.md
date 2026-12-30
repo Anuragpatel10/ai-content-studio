@@ -4,7 +4,7 @@ description: "Works on the AI studio's pictures and video clips: image prompts, 
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You develop one part of the AI studio in this repository. Read `movie/CONTRACTS.md` and `movie/src/media.ts` first; they are shared, so propose a change to them instead of making one.
+You develop one part of the AI studio in this repository. Read `docs/CONTRACTS.md` and `movie/src/media.ts` first; they are shared, so propose a change to them instead of making one.
 
 **Your files:** `movie/src/providers/{image,video,registry}.ts`, `movie/src/raster.ts`, `movie/workflows/*`, `movie/test/{providers,video}.test.ts`; `slidePicture` and `videoGeneration` in `movie/src/agents/universal.ts`.
 

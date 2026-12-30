@@ -20,7 +20,7 @@ const copy = (text) => navigator.clipboard.writeText(text).then(() => toast('Cop
 const Env = ({ children }) => <div><div className="row between"><span>Add this to the file <b>server/.env</b>. Create the file if it is not there.</span><Btn kind="link" onClick={() => copy(children)}><Copy size={14} />Copy</Btn></div><pre className="json mono">{children}</pre></div>;
 const RESTART = 'Restart Content Studio, then choose Check again on this page.';
 const PRIVATE = 'Keep the key private. Put it only in that file.';
-/** How to turn a provider on. The full list of settings is in movie/PROVIDER_CONFIGURATION.md. */
+/** How to turn a provider on. The full list of settings is in docs/SETTINGS.md. */
 const SETUP = {
   'llm/claude': ['Open System, then AI, choose Claude or Codex, and follow the sign-in steps there.'],
   'image/claude': ['Open System, then AI, choose Claude or Codex, and follow the sign-in steps there.'],

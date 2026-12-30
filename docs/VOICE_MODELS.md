@@ -6,7 +6,7 @@ The computer: NVIDIA RTX 4060 Laptop with 8 GB of video memory, 11 GB of memory 
 
 ## Result
 
-**VoxCPM2** is the main model. It is the only one found that has all of these: a licence that allows videos that earn money, Hindi and English, copying a voice, feelings by instruction, and a size that fits in 8 GB. The tests here showed a weakness: with a saved voice its feelings are only gentle (see [TESTING.md](TESTING.md)).
+**VoxCPM2** is the main model. It is the only one found that has all of these: a licence that allows videos that earn money, Hindi and English, copying a voice, feelings by instruction, and a size that fits in 8 GB. The tests here showed a weakness: with a saved voice its feelings are only gentle (see [VOICES.md](VOICES.md#measured-with-the-real-model)).
 
 **Supertonic 3** stays as the light model. It was already in the studio, runs on the processor and leaves the graphics card free.
 
@@ -29,7 +29,7 @@ The computer: NVIDIA RTX 4060 Laptop with 8 GB of video memory, 11 GB of memory 
 | Several speakers | One at a time; the studio joins lines | Same | Same | Same | Same | Same | Same |
 | Long texts | In parts | In parts | In parts | In parts | In parts | In parts | In parts |
 | Download | 2B, 5 GB | 145 MB | 0.5B, 4.3 GB repository | 3.8 GB | 1.4 GB | 3B, 13.2 GB repository | 0.5B, 9.7 GB repository |
-| Video memory | About 8 GB on the model page. Measured here: see [GPU_OPTIMIZATION.md](GPU_OPTIMIZATION.md) | None | Not stated | Not stated | Not stated | Not stated | Not stated |
+| Video memory | About 8 GB on the model page. Measured here: see [GPU.md](GPU.md#voxcpm2-measured) | None | Not stated | Not stated | Not stated | Not stated | Not stated |
 | Model page last changed | November 2026 | May 2026 | June 2026 | October 2026 | October 2026 | October 2025 | February 2026 |
 | Work to add | Done | Done | Medium: its own Python packages | Medium, needs an account | Medium, needs an account | High: needs a second decoder | – |
 

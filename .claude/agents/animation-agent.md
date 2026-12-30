@@ -4,7 +4,7 @@ description: "Works on the AI studio's movement: the 2D and hybrid motion engine
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
-You develop one part of the AI studio in this repository. Read `movie/CONTRACTS.md` and `movie/src/media.ts` first; they are shared, so propose a change to them instead of making one.
+You develop one part of the AI studio in this repository. Read `docs/CONTRACTS.md` and `movie/src/media.ts` first; they are shared, so propose a change to them instead of making one.
 
 **Your files:** `movie/motion/*`, `movie/src/layout.ts`, `movie/test/motion.test.ts`. For 3D clips: `movie/workers/blender` (animation) together with blender-agent's rules.
 

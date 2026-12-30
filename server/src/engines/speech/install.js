@@ -68,7 +68,7 @@ async function voxcpm(say, signal) {
   const list = fileURLToPath(new URL('./requirements.txt', import.meta.url)); const mark = path.join(TOOLS, 'env', '.studio');
   const want = createHash('sha256').update(await fsp.readFile(list)).digest('hex');
   if (!fs.existsSync(PYTHON()) || (await fsp.readFile(mark, 'utf8').catch(() => '')) !== want) {
-    if (process.platform !== 'linux' || process.arch !== 'x64') throw new SpeechError('The automatic installation is for Linux and WSL on a 64-bit Intel or AMD computer. See docs/ai-voice-studio/INSTALLATION.md for other systems.');
+    if (process.platform !== 'linux' || process.arch !== 'x64') throw new SpeechError('The automatic installation is for Linux and WSL on a 64-bit Intel or AMD computer. See docs/INSTALLATION.md for other systems.');
     const uv = path.join(TOOLS, 'bin', 'uv');
     if (!fs.existsSync(uv)) {
       say('Getting the Python installer', 1);
