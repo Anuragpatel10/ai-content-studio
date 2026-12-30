@@ -35,6 +35,7 @@ The menu on the left:
 | | **Home** | What to do next, work in progress, what comes out soon and your latest work. Type a topic to start a video |
 | Make | **Videos** | All your videos, by status, with the next step for each |
 | | **AI studio** | Films made by agents |
+| | **AI Voice Studio** | Voices with feeling, copied voices and dialogue |
 | | **Series** | Episodes in order, written to fit the ones before them |
 | | **Characters** | People and animals who return in your stories |
 | Plan | **Ideas** | Topics, festival dates, YouTube searches and research |
@@ -127,6 +128,7 @@ Good to know:
 - **A new art style affects only new pictures.** Pictures you already have stay as they are.
 - **Scene lengths follow the voice.** A scene that is too short for its line is made longer. On the first production, extra silence is removed.
 - **Another language is a copy, not a translation.** You replace the lines yourself. The voices speak Hindi and English.
+- **For voices with feeling**, or two people in one scene, use the [AI Voice Studio](#ai-voice-studio).
 - **There is no music** in these videos. Add it in a video editor or in YouTube Studio.
 - **The description gets a line saying that the voice is AI-made.** The voice model's licence asks for this, so keep it.
 
@@ -139,7 +141,7 @@ A character has a name, a look and a voice, so that they look and sound alike in
 - **Add other spellings.** If the name is in Hindi, add it in English letters too, because a script may use that for the pictures. A picture gets the saved look only when the scene names the character by one of these spellings.
 - **Draw portrait** shows you the look before you make a video. The AI draws each scene from the description, not from the portrait.
 - **Save as character** is in the **Script** tab of a video, under **Characters and places**. It fills in what the video already says about that character.
-- **Voice samples** are only stored; the app cannot copy a voice.
+- **Voice samples** here are only stored. To copy a voice, use **Voice Cloning** in the [AI Voice Studio](#ai-voice-studio).
 
 ### Series
 
@@ -216,6 +218,32 @@ With money and credits at 0, no paid service can run.
 **Providers** shows which tool makes each part of a film now, whether it works and what it costs. Under **Other choices** you find the steps to set up another tool, such as an AI video model.
 
 **Memory** keeps the notes you write when you send work back, and notes about problems the studio repaired. The AI reads the newest ones when it writes the script or plans the shots of that film again. Notes never go to another film. Below them you see how long each step takes on average. You can delete all of it.
+
+## AI Voice Studio
+
+Voices with feeling in Hindi and English, made on your own computer. Install the speech model once under **Model Manager**: about 8 GB to download and 15 GB on the disk. It needs an NVIDIA graphics card with 8 GB.
+
+| Page | What you do there |
+|---|---|
+| **Text to Speech** | Speak one text. **Try the beginning** is quick |
+| **Feelings** | Hear one line in up to six feelings and choose |
+| **Voice Cloning** | Copy your own voice, or one you have permission for, from 8 to 20 seconds of speech |
+| **Voice Library** | All saved voices. Make new ones from a description, and choose the narrator |
+| **Characters** | Give each character a voice of its own, for every video |
+| **Dialogue** | Several speakers in one recording, written as "Name: words" |
+| **Script to Voice** | From a story or one of your videos to finished voices |
+| **Scene Audio** | Which voice each scene of a video has, and going back to the studio voice |
+| **Audio Editor** | Cut, fade, move, change pauses, and add music |
+| **Model Manager, History, Settings** | Speech models, everything you made, and how it works |
+
+To give a video these voices: open **Script to Voice**, choose the video, press **Prepare the lines**, check them, and press **Speak all lines**. The recordings go into the video. Then produce it as usual. Use "Name: words" lines in a scene when two people talk in it.
+
+- **Listen before you publish.** The app notices silence, gaps and lines that are cut off, but not a wrong word or a wrong feeling. Press **Again** for another try.
+- **Changed words need a new recording.** Until then the scene uses its studio voice again.
+- **Whisper, shout, crying, laughing and singing** are only hinted at.
+- **Copy only voices you may copy.** The app asks for this and saves your answer with the date.
+
+More: [docs/ai-voice-studio](ai-voice-studio/).
 
 ## Planning
 
@@ -298,6 +326,7 @@ The choice also applies to AI studio. Where this guide says Claude writes or dra
 | "Claude Code is not installed" | Install it, or set `CLAUDE_BIN` in `server/.env` |
 | The voices do not download | Check the internet connection, then **System > Engines > Try again** |
 | "Videos are paused" | **System** gives the reason: heat, disk space or battery |
+| "There was not enough video memory" | Close games and other programs that use the graphics card, then press **Continue** |
 | A video does not start | Open it: the page gives the reason when work is paused. Otherwise another video is being made first |
 | A night video does not start | Check that **Overnight** is on and that it is within the hours |
 | "The studio is working on this video" | Wait, or cancel the job. The script is kept |
@@ -319,6 +348,8 @@ Browser (React)  ──►  Server (Express)  ──►  MongoDB
                         │
                         ├── Worker: scripts, videos, daily jobs
                         │     Claude Code · Supertonic voices · ffmpeg
+                        ├── AI Voice Studio: one recording at a time
+                        │     VoxCPM2 in a Python process · ffmpeg
                         │
                         └── Orchestrator: AI studio
                               Claude Code · Blender · Chromium + Three.js · voices · ffmpeg
@@ -418,6 +449,8 @@ Daily ideas start only in the exact minute you set. If the app is off then, that
 | `server/.data/audio` | Recorded lines | No |
 | `server/.data/renders` | Finished videos, newest version only | No |
 | `server/.data/voices` | The voice model; it downloads again if missing | No |
+| `server/.data/voice-studio` | AI Voice Studio: voices, lines and finished recordings | No |
+| `server/.data/voice-models`, `.tools/voice` | Its speech model and Python; they can be installed again | No |
 | `server/backups` | The backups | |
 | `projects/` | AI studio films and all their files | No |
 | `library/` | AI studio characters and places to use again | No |
@@ -430,7 +463,7 @@ To put a backup back, stop the app and run this in the project folder with the n
 mongorestore --drop --gzip --archive=server/backups/studio-….archive.gz
 ```
 
-Main collections in `server/src/core/models.js`: `Channel`, `Video` (with its scenes inside), `Job`, `Series`, `Character`, `VoiceSample`, `Idea`, `Plan`, `YtVideo`, `ViewCount` and `Settings`. AI studio's collections start with `movie_` and are in `movie/src/db.ts`.
+Main collections in `server/src/core/models.js`: `Channel`, `Video` (with its scenes inside), `Job`, `Series`, `Character`, `VoiceSample`, `VoiceProfile`, `VoiceJob`, `VoiceSound`, `Idea`, `Plan`, `YtVideo`, `ViewCount` and `Settings`. AI studio's collections start with `movie_` and are in `movie/src/db.ts`.
 
 **Safe clean-up** deletes pictures, recordings and renders that nothing uses and that are more than a day old. An AI studio film can fill the disk through `projects/<slug>/renders/frames`. You can delete that folder once the film is finished.
 
@@ -453,6 +486,7 @@ The server in `server/src` has three folders:
 | `/api/series` | `features/series/` | Series, and the AI's next episode. `story.js` tells the AI about earlier episodes |
 | `/api/characters` | `features/characters/` | Characters and their portraits |
 | `/api/voices`, `/speech` | `features/voices/` | Voice samples, speaking one line |
+| `/api/voice-studio` | `features/voice-studio/` | AI Voice Studio ([details](ai-voice-studio/API_REFERENCE.md)) |
 | `/api/uploads` | `features/uploads/` | Receiving pictures |
 | `/api/ideas`, `/searches` | `features/ideas/` | Ideas. `finder.js` asks the AI and YouTube |
 | `/api/plans` | `features/plans/` | Launch plan |
@@ -475,6 +509,7 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 | `CLAUDE_MODEL` | `claude-opus-5-6` | Claude's default model |
 | `CLAUDE_BIN`, `CODEX_BIN` | found by itself | Where the commands are |
 | `RENDER_SIZE` | `1080` | `720` makes **Videos** render faster |
+| `VOXCPM_…` and `VOICE_…` | | AI Voice Studio: [CONFIGURATION.md](ai-voice-studio/CONFIGURATION.md) |
 | `MOVIE_…` and provider settings | | AI studio: [movie/PROVIDER_CONFIGURATION.md](../movie/PROVIDER_CONFIGURATION.md) |
 
 ## Privacy and security
@@ -498,6 +533,7 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 | How scripts are written | `SYSTEM` and `SCRIPT` in `server/src/engines/writer.js` |
 | How pictures are drawn | `SYSTEM` in `server/src/engines/pictures.js` |
 | Captions and camera moves | `server/src/engines/render.js` |
+| Feelings and speaking styles | `server/src/engines/speech/delivery.js` |
 | Festival dates | `server/src/core/festivals.js`. Add new dates every year |
 | Stored fields | `server/src/core/models.js` |
 | AI studio agents | `movie/src/agents/` |

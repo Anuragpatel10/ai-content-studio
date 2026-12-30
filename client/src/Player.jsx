@@ -25,7 +25,7 @@ export function Watch({ v, onStoryboard, ratio = '742/306' }) {
   );
 }
 
-const speech = (s) => api('/speech', { method: 'POST', body: { text: s.narration, voice: s.voice } });
+const speech = (s) => api('/speech', { method: 'POST', body: { text: s.narration, voice: s.voice, take: s.take, takeText: s.takeText } });
 
 /** Plays the storyboard: pictures, captions and the studio voices. A scene waits for its line to finish. */
 export default function Player({ title, scenes, art, durationSec = 10, format, start = 0, only = false, captions = true, volume = 1, onClose }) {

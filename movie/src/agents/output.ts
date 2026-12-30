@@ -39,7 +39,7 @@ export const audio: Agent = {
           ctx.progress(i / all.length, `Line ${i + 1} of ${all.length}`);
           if (p.id === 'none') { lines.push({ ...l, file: null, sec: Math.max(1, l.text.split(/\s+/).length / 2.2) }); continue; }
           const to = path.join(ctx.tmp, `${i}.wav`);
-          await p.speak({ text: l.text, voice: who[l.speaker], to, signal: ctx.signal });
+          await p.speak({ text: l.text, voice: who[l.speaker], speaker: script.cast.find((c) => c.id === l.speaker)?.name ?? 'Narrator', to, signal: ctx.signal });
           const { sec } = await readWav(to);
           const a = await ctx.save({ kind: 'audio', name: `${l.sceneId}-line-${l.index + 1}`, folder: 'audio', ext: 'wav', from: to, provider: p.id, label: p.label, meta: { role: 'voice', speaker: l.speaker, voice: who[l.speaker], text: l.text, sec } });
           lines.push({ sceneId: l.sceneId, index: l.index, speaker: l.speaker, text: l.text, file: a.file, sec });

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
-import { BookOpen, Box, CalendarDays, ChartColumn, Check, Clapperboard, Cpu, House, Lightbulb, Menu, Moon, Network, Palette, Pause, Plus, SquarePlay, Sun, TvMinimalPlay, UserRound } from 'lucide-react';
+import { AudioLines, BookOpen, Box, CalendarDays, ChartColumn, Check, Clapperboard, Cpu, House, Lightbulb, Menu, Moon, Network, Palette, Pause, Plus, SquarePlay, Sun, TvMinimalPlay, UserRound } from 'lucide-react';
 import { useGet, videoLink } from './api.js';
 import { adopt } from './theme.js';
 import { Art, Badge, Bar, CrumbContext, Toasts } from './ui.jsx';
 
 export const NAV = [
   [null, [['/', 'Home', House, 'blue']]],
-  ['MAKE', [['/videos', 'Videos', SquarePlay, 'red'], ['/movies', 'AI studio', Box, 'violet'], ['/series', 'Series', TvMinimalPlay, 'indigo'], ['/characters', 'Characters', UserRound, 'teal']]],
+  ['MAKE', [['/videos', 'Videos', SquarePlay, 'red'], ['/movies', 'AI studio', Box, 'violet'], ['/voice-studio', 'AI Voice Studio', AudioLines, 'pink'], ['/series', 'Series', TvMinimalPlay, 'indigo'], ['/characters', 'Characters', UserRound, 'teal']]],
   ['PLAN', [['/ideas', 'Ideas', Lightbulb, 'amber'], ['/launch-plan', 'Launch plan', CalendarDays, 'orange'], ['/overnight', 'Overnight', Moon, 'indigo']]],
   ['GROW', [['/channels', 'Channels', SquarePlay, 'pink'], ['/network', 'Network', Network, 'violet'], ['/analytics', 'Analytics', ChartColumn, 'green']]],
   ['STUDIO', [['/system', 'System', Cpu, 'sky'], ['/guide', 'Guide', BookOpen, 'lime'], ['/theme', 'Theme', Palette, 'pink']]],

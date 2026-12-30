@@ -21,7 +21,7 @@ const { Orchestrator } = await import('./orchestrator.ts');
 const { Log, Project, Task } = await import('./db.ts');
 const { projectDir } = await import('./storage.ts');
 const { latest } = await import('./orchestrator.ts');
-const { stopVoices } = await import('./providers/voice.ts');
+const { stopFilmVoices, stopVoices } = await import('./providers/voice.ts');
 const { messageOf } = await import('./errors.ts');
 const { DEFAULT_LIMITS, Limits, MODES } = await import('./media.ts');
 
@@ -47,7 +47,7 @@ try {
       id = p._id; slug = p.slug; await o.start(); await o.begin(id);
     }
     console.log(`Making ${slug}`);
-    const stop = async () => { console.log('Stopping. Continue later with: resume ' + slug); await o.stop(); stopVoices(); await disconnect(); process.exit(130); };
+    const stop = async () => { console.log('Stopping. Continue later with: resume ' + slug); await o.stop(); stopVoices(); await stopFilmVoices(); await disconnect(); process.exit(130); };
     process.on('SIGINT', stop); process.on('SIGTERM', stop);
     let last: any = null; let said = '';
     for (;;) {
@@ -62,5 +62,5 @@ try {
     }
   } else { console.log(fs.readFileSync(import.meta.filename, 'utf8').split('*/')[0].replace(/^\/\*\*?|^ \* ?/gm, '').trim()); }
 } catch (e) { console.error(messageOf(e)); code = 1; }
-await o.stop(); stopVoices(); await disconnect();
+await o.stop(); stopVoices(); await stopFilmVoices(); await disconnect();
 process.exit(code);

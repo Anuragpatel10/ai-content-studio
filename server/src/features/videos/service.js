@@ -11,10 +11,10 @@ import { CH, SCENE_KEYS, busy, load, str, view } from './shared.js';
 
 const PLAIN = ['title', 'description', 'tags', 'category', 'visibility', 'scheduledAt', 'audience', 'altTitles', 'social', 'thumbnails'];
 const CONTENT = ['type', 'format', 'setup', 'mix'];
-const LABEL = { narration: 'Narration', art: 'Picture', voice: 'Voice', shows: 'Picture description', camera: 'Camera', sound: 'Sound', durationSec: 'Length', title: 'Title', speaker: 'Speaker', cast: 'Characters', place: 'Place' };
+const LABEL = { narration: 'Narration', art: 'Picture', voice: 'Voice', take: 'Voice recording', shows: 'Picture description', camera: 'Camera', sound: 'Sound', durationSec: 'Length', title: 'Title', speaker: 'Speaker', cast: 'Characters', place: 'Place' };
 
 /** What the finished file is made from. Other changes to a scene (its title, the picture description) leave the file as it is. */
-const IN_FILE = ['narration', 'voice', 'art', 'durationSec'];
+const IN_FILE = ['narration', 'voice', 'take', 'art', 'durationSec'];
 /** Describe the first scene difference in plain words, or null when nothing changed. */
 function sceneChange(before, after, keys, moved) {
   if (before.length !== after.length) return after.length > before.length ? 'Scenes were added' : 'Scenes were removed';

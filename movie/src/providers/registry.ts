@@ -55,6 +55,7 @@ const MODEL: typeof IMAGE = {
 const VIDEO_COST: Record<string, string> = { comfyui: OWN, runway: '12 credits a second (read 2026-12-29)', gemini: 'About $0.07 a second at 720p (read 2026-12-29)' };
 const VOICE: Record<string, Pick<Facts, 'capabilities' | 'needs' | 'verified'>> = {
   studio: { capabilities: ['Hindi', 'English'], needs: '', verified: 'run' },
+  'ai-voice': { capabilities: ['Hindi', 'English', 'feelings', 'a voice of its own for each character', 'copied voices'], needs: 'VoxCPM2 and a narrator voice, both from the AI Voice Studio', verified: 'run' },
   command: { capabilities: ['any program that writes a WAV file'], needs: 'MOVIE_VOICE_COMMAND', verified: 'never' },
 };
 const UNKNOWN = { capabilities: [], needs: '', cost: 'Not known', paid: false, local: false, verified: 'never' as const };

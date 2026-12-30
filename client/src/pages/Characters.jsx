@@ -43,7 +43,7 @@ function Voices() {
     <details className="card">
       <summary>Voice samples{list.length > 0 && ` · ${list.length}`}</summary>
       <div className="stack tight" style={{ marginTop: 12 }}>
-      <Text title="Add a voice sample" sub="Record or upload 10–30 seconds of clear speech. Samples are only saved for now. The studio cannot copy a voice yet." />
+      <Text title="Add a voice sample" sub="Record or upload 10–30 seconds of clear speech. Samples are only saved for now. To copy a voice, use Voice Cloning in the AI Voice Studio." />
       <label className="row" style={{ cursor: 'pointer' }}><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} /><Text title="Confirm permission" sub="Only use a voice you own or have permission to use." /></label>
       <div className="row">
         {rec ? <Btn kind="danger" onClick={() => rec.stop()}>Stop · {sec} s</Btn> : <Btn disabled={!ok || busy} onClick={start}>Record</Btn>}
@@ -101,7 +101,7 @@ function Editor({ c }) {
             <Field label="Other spellings" hint="Add the name in English letters. Scripts sometimes use it for the pictures. Separate names with commas."><Input value={v.aka ?? ''} onChange={set('aka')} maxLength={120} placeholder="Meera" /></Field>
             <Field label="In a few words"><Input value={v.tagline ?? ''} onChange={set('tagline')} maxLength={120} placeholder="Curious village explorer" /></Field>
             <Field label="Describe the look" hint="The AI follows this in every picture. Give colours, clothes and size."><Area rows={3} value={v.look ?? ''} onChange={set('look')} maxLength={600} placeholder="An eight-year-old adventurer in a yellow kurta with two braids." /></Field>
-            <Field label="Voice"><Select value={v.voice} onChange={set('voice')} options={VOICES} /></Field>
+            <Field label="Studio voice"><Select value={v.voice} onChange={set('voice')} options={VOICES} /></Field>{!isNew && <p className="muted sm">For a voice with feeling, or a copied one, open <Link className="lnk" to="/voice-studio/characters">Character Voices</Link> in the AI Voice Studio.</p>}
             <div className="row wrap"><Btn disabled={drawing || up || !v.look?.trim()} title={v.look?.trim() ? undefined : 'Describe the look first'} onClick={draw}>{drawing ? 'Drawing…' : v.art ? 'Draw another' : 'Draw portrait'}</Btn><Btn disabled={up || drawing} onClick={() => file.current.click()}>{up ? 'Uploading…' : 'Upload picture'}</Btn>{v.art && <Btn kind="link" onClick={() => set('art')('')}>Remove picture</Btn>}<input ref={file} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="Portrait file" onChange={(e) => { upload(e.target.files[0]); e.target.value = ''; }} /></div>
             {drawing && <p className="muted sm" role="status">The AI is drawing. It takes about a minute.</p>}
             <div className="row"><Btn kind="primary" type="submit" disabled={busy || drawing || up || !v.name.trim() || (!isNew && !dirty)}>Save character</Btn>{!isNew && <Btn kind="danger" onClick={() => setAsk(true)}>Remove</Btn>}</div>

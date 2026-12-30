@@ -12,7 +12,8 @@
     "build": "npm run build -w client",
     "start": "npm start -w server",
     "test": "npm test -w server && npm test -w movie",
-    "movie": "node movie/src/cli.ts"
+    "movie": "node movie/src/cli.ts",
+    "voice:install": "node server/src/engines/speech/install.js"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

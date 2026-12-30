@@ -8,6 +8,7 @@ if (fs.existsSync(env)) process.loadEnvFile(env);
 const { connect, disconnect } = await import('./core/db.js');
 const { createApp } = await import('./app.js');
 const { startWorker, stopMakers, stopWriters } = await import('./worker.js');
+const { stopSpeech } = await import('./features/voice-studio/runner.js');
 const { AUDIO, stopVoices } = await import('./engines/voice.js');
 const { Orchestrator, movieRoutes, config: movieConfig } = await import('../../movie/src/index.ts');
 
@@ -37,7 +38,7 @@ const shutdown = async () => {
   stopWorker();
   stopVoices();
   await moviesReady;
-  await Promise.all([stopWriters(), stopMakers(), movies.stop()]);
+  await Promise.all([stopWriters(), stopMakers(), stopSpeech(), movies.stop()]);
   server.close();
   server.closeAllConnections();
   await disconnect().catch(() => {});

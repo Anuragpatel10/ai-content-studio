@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { NARRATORS, STYLES } from './catalog.js';
+import { EMOTION_IDS, STYLE_IDS } from '../engines/speech/delivery.js';
 
 const { Schema, model } = mongoose;
 const ref = (name) => ({ type: Schema.Types.ObjectId, ref: name });
@@ -34,6 +35,9 @@ const sceneSchema = new Schema({
   narration: { type: String, default: '', maxlength: 4000 },
   speaker: { type: String, default: 'Narrator', maxlength: 60 },
   voice: { type: String, default: 'Asha', maxlength: 60 },
+  /** A recording from the AI Voice Studio, and the narration it says. It is used in place of `voice` until the narration changes. */
+  take: { type: String, default: '', maxlength: 80 },
+  takeText: { type: String, default: '', maxlength: 4000 },
   art: String,
   shows: { type: String, default: '', maxlength: 1000 },
   cast: { type: String, default: '', maxlength: 300 },
@@ -120,6 +124,14 @@ export const Series = model('Series', new Schema({
   cast: [ref('Character')],
 }, opts));
 
+const level = (value, min = 0, max = 100) => ({ type: Number, default: value, min, max });
+/** How a line is spoken. The names of feelings and styles are in engines/speech/delivery.js. */
+const delivery = {
+  emotion: { type: String, enum: EMOTION_IDS, default: 'neutral' }, intensity: level(50), style: { type: String, enum: STYLE_IDS, default: 'normal' },
+  speed: level(1, 0.6, 1.6), pitch: level(0, -6, 6), energy: level(50), strictness: level(50),
+  accent: { type: String, maxlength: 80 }, instructions: { type: String, maxlength: 200 },
+};
+
 export const Character = model('Character', new Schema({
   name: { type: String, required: true, trim: true, maxlength: 60 },
   /** Other spellings, separated by commas, such as the name in English letters. */
@@ -128,12 +140,82 @@ export const Character = model('Character', new Schema({
   look: { type: String, maxlength: 600 },
   voice: { type: String, default: 'Asha · Hindi' },
   art: { type: String, default: '' },
+  /** How this character sounds in the AI Voice Studio, everywhere it speaks. */
+  speech: { type: new Schema({ profile: ref('VoiceProfile'), ...delivery }, { _id: false }), default: undefined },
 }, opts));
 
 export const VoiceSample = model('VoiceSample', new Schema({
   name: { type: String, required: true, maxlength: 120 },
   url: { type: String, required: true },
   consentAt: { type: Date, required: true },
+}, opts));
+
+/** A voice for the AI Voice Studio: copied from a recording with permission, or designed from a description. The files are private. */
+export const VoiceProfile = model('VoiceProfile', new Schema({
+  name: { type: String, required: true, trim: true, maxlength: 80 },
+  description: { type: String, default: '', maxlength: 400 },
+  kind: { type: String, enum: ['cloned', 'designed'], required: true },
+  status: { type: String, enum: ['making', 'ready', 'failed'], default: 'ready' },
+  error: String,
+  model: { type: String, default: 'voxcpm2' },
+  language: { type: String, default: 'Hindi', maxlength: 40 },
+  /** Designed voices: the description the model made it from. */
+  design: { type: String, maxlength: 300 },
+  starter: String,
+  seed: { type: Number, default: 1 },
+  /** The prepared recording the model copies, and for cloned voices the file as it was received. */
+  file: String, original: String,
+  sec: Number,
+  info: { codec: String, rate: Number, channels: Number, sec: Number, levelDb: Number, noiseDb: Number, snrDb: Number, clippedPct: Number, silencePct: Number },
+  advice: [String],
+  consent: { at: Date, who: { type: String, enum: ['me', 'permission'] }, person: { type: String, maxlength: 80 }, statement: String },
+}, opts));
+
+const VOICE_STATES = ['queued', 'preparing', 'loading model', 'generating', 'processing audio', 'completed', 'failed', 'cancelled'];
+const voiceLine = new Schema({
+  speaker: { type: String, default: 'Narrator', maxlength: 60 }, character: ref('Character'), profile: ref('VoiceProfile'),
+  /** For models with fixed voices. */
+  voice: { type: String, maxlength: 60 },
+  text: { type: String, required: true, maxlength: 20000 },
+  ...delivery,
+  pauseBefore: level(0, 0, 10), pauseAfter: level(0.35, 0, 10),
+  gain: level(0, -20, 12), fadeIn: level(0, 0, 10), fadeOut: level(0, 0, 10), trimStart: level(0, 0, 3600), trimEnd: level(0, 0, 3600),
+  seed: { type: Number, default: 1 },
+  /** Who chose the feeling: the user, the AI, or simple rules. */
+  by: { type: String, enum: ['you', 'ai', 'rules'], default: 'you' },
+  scene: Schema.Types.ObjectId,
+  status: { type: String, enum: ['waiting', 'done', 'failed'], default: 'waiting' }, error: String,
+  /** `raw` is what the model made and stays as it is; `file` has the speed, pitch and cuts applied. */
+  raw: String, file: String, sec: Number, rawSec: Number, at: Number,
+  quality: { ok: Boolean, issues: [String], levelDb: Number, peakDb: Number, noiseDb: Number, silencePct: Number },
+  made: { tookSec: Number, rtf: Number, tries: Number, parts: Number, peakVramGb: Number, ramGb: Number, loadSec: Number, device: String, at: Date },
+});
+/** One piece of work of the AI Voice Studio, and afterwards its entry in the history. Sounds are files; only their names are here. */
+export const VoiceJob = model('VoiceJob', new Schema({
+  title: { type: String, required: true, maxlength: 160 },
+  kind: { type: String, enum: ['speech', 'dialogue', 'video', 'profile', 'preview'], required: true, index: true },
+  state: { type: String, enum: VOICE_STATES, default: 'queued', index: true },
+  /** What it is waiting for or doing, in words. */
+  note: String, error: String,
+  model: { type: String, required: true }, modelVersion: String,
+  video: { ...ref('Video'), index: true }, profile: ref('VoiceProfile'),
+  lines: { type: [voiceLine], validate: [(v) => v.length <= 400, 'A script can have up to 400 lines'] },
+  /** Music and effects under the finished speech. */
+  mix: { music: { sound: ref('VoiceSound'), volume: level(25), duck: { type: Boolean, default: true } }, effects: [{ _id: false, sound: ref('VoiceSound'), at: level(0, 0, 36000), volume: level(60) }], normalise: { type: Boolean, default: true } },
+  output: { file: String, sec: Number, bytes: Number, at: Date },
+  /** A video's scenes: one recording for each. */
+  scenes: [{ _id: false, scene: Schema.Types.ObjectId, number: Number, text: String, file: String, sec: Number, sent: Date }],
+  sendWhenDone: { type: Boolean, default: false },
+  priority: { type: Number, default: 0 },
+  /** The same request while the first still waits gives the first one back. */
+  key: { type: String, index: true },
+  steps: [{ _id: false, agent: String, at: Date, note: String, ok: { type: Boolean, default: true } }],
+  queuedAt: { type: Date, default: Date.now }, waitedSec: Number, startedAt: Date, finishedAt: Date, restarts: { type: Number, default: 0 },
+}, opts));
+
+/** Music and sound effects for the audio editor. */
+export const VoiceSound = model('VoiceSound', new Schema({
+  name: { type: String, required: true, maxlength: 120 }, kind: { type: String, enum: ['music', 'effect'], default: 'music' }, file: { type: String, required: true }, sec: Number,
 }, opts));
 
 export const Idea = model('Idea', new Schema({
@@ -203,6 +285,16 @@ export const Settings = model('Settings', new Schema({
     name: { type: String, default: 'Content Studio', maxlength: 60 },
     mark: { type: String, default: '', maxlength: 60 },
     colors: { type: [String], default: ['#397BFF', '#A78BFA'] },
+  },
+  voiceStudio: {
+    model: { type: String, enum: ['voxcpm2', 'supertonic3'], default: 'voxcpm2' },
+    /** Who reads lines that belong to no character. */
+    narrator: ref('VoiceProfile'),
+    /** Steps of the sound model: more are slower and a little cleaner. */
+    steps: { type: Number, default: 10, min: 4, max: 30 },
+    idleMin: { type: Number, default: 3, min: 0, max: 60 },
+    pause: { type: Number, default: 0.35, min: 0, max: 3 },
+    useAi: { type: Boolean, default: true },
   },
   pronunciation: { type: [{ _id: false, word: String, say: String }], default: [] },
   protection: {

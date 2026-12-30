@@ -1,4 +1,5 @@
 import { AudioLines, Box, Clapperboard, Copy, FileText, Film, Images, Mic, Music, RefreshCw, TriangleAlert, Wrench } from 'lucide-react';
+import { Link } from 'react-router';
 import { useGet } from '../../api.js';
 import { Banner, Btn, Empty, Load, Page, toast } from '../../ui.jsx';
 import { Pill, Section, nice, words } from './shared.jsx';
@@ -29,6 +30,7 @@ const SETUP = {
   'video/gemini': ['Make a Gemini API key in a Google project with billing.', <Env>{'MOVIE_VIDEO_PROVIDER=gemini\nGEMINI_API_KEY=your-key'}</Env>, PRIVATE, RESTART, 'In each film, raise the limit for money above 0.'],
   'image-to-3d/hunyuan3d': [<>Install {link('https://github.com/Tencent/Hunyuan3D-2', 'Hunyuan3D-2')}.</>, <>Start it with <b>python api_server.py --host 127.0.0.1 --port 8081</b>, and leave it running. The studio finds it by itself.</>],
   'image-to-3d/trellis': [<>Install {link('https://github.com/IgorAherne/trellis-stable-projectorz', 'trellis-stable-projectorz')}. It has an installer for Windows.</>, 'Start its API server and leave it running. The studio finds it by itself.'],
+  'voice/ai-voice': [<>Install VoxCPM2 in the AI Voice Studio, under <Link className="lnk" to="/voice-studio/models">Model Manager</Link>.</>, <>Choose a narrator in the <Link className="lnk" to="/voice-studio/voices">Voice Library</Link>. Characters with the same name as in the film use their own voice.</>, <Env>MOVIE_VOICE_PROVIDER=ai-voice</Env>, RESTART],
   'voice/command': ['Use any program that writes a 16-bit WAV file.', <Env>{'MOVIE_VOICE_PROVIDER=command\nMOVIE_VOICE_COMMAND=\'["my-tts","--voice","{voice}","--out","{out}","{text}"]\''}</Env>, RESTART],
 };
 

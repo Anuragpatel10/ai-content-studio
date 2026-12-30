@@ -67,9 +67,9 @@ export const videoLink = (v) => ({ writing: `/videos/${v._id}/writing`, working:
 
 let playing;
 /** Say one line with a studio voice. Resolves when it starts playing; a new call stops the last one. */
-export async function say(text, voice) {
+export async function say(text, voice, own = {}) {
   playing?.pause();
-  const { url } = await api('/speech', { method: 'POST', body: { text, voice } });
+  const { url } = await api('/speech', { method: 'POST', body: { text, voice, ...own } });
   playing?.pause();
   playing = new Audio(url);
   await playing.play();

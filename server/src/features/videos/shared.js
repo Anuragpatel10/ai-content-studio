@@ -11,7 +11,7 @@ export const CH = 'name handle art connected youtube madeForKids look';
 export const busy = (v) => ['writing', 'working'].includes(v.status);
 export const str = (v) => (typeof v === 'string' ? v : undefined);
 /** What a scene consists of, for copies and comparisons. */
-export const SCENE_KEYS = ['title', 'narration', 'speaker', 'voice', 'art', 'shows', 'cast', 'place', 'sound', 'camera', 'durationSec'];
+export const SCENE_KEYS = ['title', 'narration', 'speaker', 'voice', 'take', 'takeText', 'art', 'shows', 'cast', 'place', 'sound', 'camera', 'durationSec'];
 
 export const load = async (id) => must(await Video.findById(id).populate('channel', CH), 'Video');
 /** A video as its pages need it: with its series, its place in the plan and its job. */

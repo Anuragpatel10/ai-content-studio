@@ -52,9 +52,19 @@ export function plan({ text, voice }, words = []) {
 }
 
 const about = (file, bytes) => ({ url: `/audio/${file}`, sec: Math.round(((bytes - 44) / 2 / RATE) * 100) / 100 });
+/** Files the AI Voice Studio made for a scene. The name is checked, because the browser sends it back. */
+export const TAKE = /^take-[0-9a-f]{32}\.wav$/;
+/** The AI Voice Studio's recording of a line, as long as the line still says the same. */
+async function taken({ text, take, takeText }) {
+  if (!TAKE.test(take ?? '') || takeText?.trim() !== text.trim()) return null;
+  const st = await fsp.stat(path.join(AUDIO, take)).catch(() => null);
+  return st && about(take, st.size);
+}
 /** The finished recording for a line, or null. */
 export async function recorded(line, words) {
   if (!line.text?.trim()) return null;
+  const own = await taken(line);
+  if (own) return own;
   const { file, say } = plan(line, words);
   if (!say) return null;
   const st = await fsp.stat(path.join(AUDIO, file)).catch(() => null);
@@ -156,11 +166,14 @@ async function silence(p) {
   return about(p.file, bytes);
 }
 
+/** What a scene says, as the functions here want it. */
+export const lineOf = (s) => ({ text: s.narration, voice: s.voice, take: s.take, takeText: s.takeText });
+
 /** All lines of a video in one WAV, each starting with its scene. */
 export async function track(scenes, words) {
   const parts = [];
   for (const s of scenes) {
-    const has = await recorded({ text: s.narration, voice: s.voice }, words);
+    const has = await recorded(lineOf(s), words);
     if (!has && plan({ text: s.narration, voice: s.voice }, words).say) throw new VoiceError('Produce the video first, so every line has a voice.');
     const voice = has ? (await fsp.stat(path.join(AUDIO, path.basename(has.url)))).size - 44 : 0;
     parts.push({ file: has && path.join(AUDIO, path.basename(has.url)), pad: Math.max(0, Math.round(s.durationSec * RATE) * 2 - voice), voice });

@@ -23,8 +23,8 @@ export async function deleteSample(id) {
 }
 
 /** Say one line. Answers at once when it was recorded before. */
-export async function say({ text, voice } = {}) {
+export async function say({ text, voice, take, takeText } = {}) {
   if (typeof text !== 'string' || !text.trim()) throw new HttpError(400, 'There is nothing to say');
   if (text.length > 4000) throw new HttpError(400, 'That line is too long');
-  try { return await record({ text, voice }, (await settings()).pronunciation, { soon: true }); } catch (e) { throw e instanceof VoiceError ? new HttpError(503, e.message) : e; }
+  try { return await record({ text, voice, ...(typeof take === 'string' && typeof takeText === 'string' && { take, takeText }) }, (await settings()).pronunciation, { soon: true }); } catch (e) { throw e instanceof VoiceError ? new HttpError(503, e.message) : e; }
 }

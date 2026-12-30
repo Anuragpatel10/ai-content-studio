@@ -7,6 +7,7 @@ import videos from './features/videos/routes.js';
 import series from './features/series/routes.js';
 import characters from './features/characters/routes.js';
 import voices from './features/voices/routes.js';
+import voiceStudio from './features/voice-studio/routes.js';
 import uploads from './features/uploads/routes.js';
 import channels from './features/channels/routes.js';
 import ideas from './features/ideas/routes.js';
@@ -38,6 +39,7 @@ export function createApp({ movies } = {}) {
     app.use('/api/movies', movies.routes);
   }
   app.use('/api/videos', videos);
+  app.use('/api/voice-studio', voiceStudio);
   app.use('/api', series, characters, voices, uploads, channels, ideas, plans, overnight, analytics, settings, system);
   app.use('/api', (req, res, next) => next(new HttpError(404, 'Not found')));
 

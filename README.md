@@ -51,9 +51,15 @@ The model (145 MB) is downloaded once, on first use, to `server/.data/voices`. R
 - Numbers are read as Hindi words. Fix other words under **Network > Words the voices say wrongly**, written in Devanagari.
 - **Video & YouTube > Download voice track** gives one WAV timed to the scenes, for any video editor.
 - The model's licence (OpenRAIL-M) allows commercial use, but you must tell viewers the voice is machine-made. The studio adds a line to the video description. Keep it.
-- Voice samples under **Characters** are only stored. Voice cloning is not built.
+- Voice samples under **Characters** are only stored. Voice cloning is in the AI Voice Studio.
 
 The code is in `server/src/engines/`: `voice.js`, `voice-engine.js` and `hindi.js`.
+
+## AI Voice Studio
+
+Voices with feeling, copied voices, a voice for each character, and dialogue, in Hindi and English. It uses [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache-2.0) on your own graphics card, without a paid service.
+Install it with `npm run voice:install` or under **AI Voice Studio > Model Manager**: about 8 GB to download, 15 GB on the disk, and an NVIDIA card with 8 GB. Without it, the rest of the studio works as before.
+See [docs/ai-voice-studio](docs/ai-voice-studio/INSTALLATION.md).
 
 ## Finished videos
 
@@ -76,7 +82,7 @@ It needs a headless Chromium, and Blender for 3D. See [movie/README.md](movie/RE
 
 ## Not built
 
-Uploading to YouTube and voice cloning.
+Uploading to YouTube.
 
 ## Security
 

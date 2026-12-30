@@ -1,5 +1,5 @@
 import { Channel, Character, Job, Settings, Video, settings } from './core/models.js';
-import { AI_NOTE, VoiceError, isDemo as silentVoices, plan, record } from './engines/voice.js';
+import { AI_NOTE, VoiceError, isDemo as silentVoices, lineOf, plan, record } from './engines/voice.js';
 import { WriterError } from './engines/ai.js';
 import { coverOf } from './core/catalog.js';
 import { targetSec, writeScript } from './engines/writer.js';
@@ -12,6 +12,7 @@ import { syncAll } from './engines/youtube.js';
 import { dayKey, inWindow } from './core/lib.js';
 import { backupDue, holdReason, sample } from './core/system.js';
 import { backup } from './features/system/backup.js';
+import { recover, tickVoices } from './features/voice-studio/runner.js';
 
 const TICK = 1000;
 let hold = null;
@@ -124,7 +125,7 @@ async function make(job, signal) {
     const longer = {}; const shorter = {};
     for (const [i, s] of lines.entries()) {
       await go();
-      const { sec } = await record({ text: s.narration, voice: s.voice }, words);
+      const { sec } = await record(lineOf(s), words);
       const need = Math.ceil(sec + 0.3);
       if (need > s.durationSec) longer[s.id] = need;
       // The script's times are guesses. On the first run, take out silence they left; later the times are the user's.
@@ -262,5 +263,6 @@ export function startWorker() {
   loop(sample, 5000);
   loop(tick, TICK);
   loop(chores, 20_000);
+  recover().then(() => loop(tickVoices, 700), (e) => console.error('[voice studio]', e.message));
   return () => { stopped = true; stopping = true; };
 }

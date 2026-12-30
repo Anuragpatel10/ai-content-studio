@@ -64,7 +64,8 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
     }
     setBusy(false);
   };
-  const hear = async () => { setBusy('voice'); try { await say(s.narration.trim(), s.voice); } catch (e) { toast(e.message, true); } setBusy(false); };
+  const ownVoice = !!s?.take && s.takeText?.trim() === s.narration.trim();
+  const hear = async () => { setBusy('voice'); try { await say(s.narration.trim(), s.voice, { take: s.take, takeText: s.takeText }); } catch (e) { toast(e.message, true); } setBusy(false); };
   const redraw = async () => {
     setBusy('picture');
     const out = await draw(s);
@@ -148,7 +149,7 @@ export default function ScriptTab({ v, d, edit, scene, setScene, locked, dirty, 
           <div className="row wrap" style={{ gap: 7 }}><Btn disabled={locked || !!busy || !s.narration.trim()} onClick={() => run('rewrite')}>{busy === 'rewrite' ? 'Rewriting…' : 'Rewrite with AI'}</Btn><Btn disabled={!!busy || !s.narration.trim()} onClick={hear}><Volume2 size={15} />{busy === 'voice' ? 'Getting the voice…' : 'Listen'}</Btn></div>
           <div className="split" style={{ '--cols': 'minmax(0, 1fr) minmax(0, 1fr)', gap: 10 }}>
             <Field label="Who speaks"><Input {...bind('speaker')} placeholder="Narrator" /></Field>
-            <Field label="Voice"><Select {...bind('voice')} options={[...new Set([...VOICES, s.voice].filter(Boolean))]} /></Field>
+            <Field label="Voice" hint={ownVoice ? 'Recorded in the AI Voice Studio. If you change the words, the studio voice is used until you record again.' : undefined}>{ownVoice ? <Select value="own" disabled={locked} onChange={(voice) => set({ voice, take: '', takeText: '' })} options={[['own', 'AI Voice Studio'], ...VOICES]} /> : <Select {...bind('voice')} options={[...new Set([...VOICES, s.voice].filter(Boolean))]} />}</Field>
           </div>
           <Field label="Length in seconds" hint={v.output?.file ? 'The scene is made longer if its words need more time.' : 'A guess for now. Producing the video fits it to the voice.'}><Seconds value={s.durationSec} disabled={locked} onChange={(durationSec) => set({ durationSec }, 'length')} /></Field>
           <Field label="What the picture shows" hint="The AI draws the picture from this. It does not change a picture you already have."><Area {...bind('shows')} rows={2} /></Field>

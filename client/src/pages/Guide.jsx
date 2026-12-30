@@ -37,6 +37,7 @@ const TOPICS = [
     ['Another language', 'You get a copy to translate yourself. The voices speak Hindi and English.'],
     ['Music', 'These videos have voice only. Add music in a video editor or YouTube Studio.'],
     ['Cost of a video', 'Scripts and pictures use your own Claude or Codex plan and count towards its limits. Voices and the video file are made here, for free.', '/system/ai', 'Open AI settings'],
+    ['Voices with feeling', 'The AI Voice Studio speaks with feeling, copies a voice you may use, and gives each character its own. Choose Script to Voice to use it in a video.', '/voice-studio', 'Open AI Voice Studio'],
     ['AI voice note', 'The description says the voice is made by AI. The voice licence asks for this, so keep the line.'],
     ['Characters', 'Save a name, a look and a voice. Choose who is in a video, or let the AI use them when the topic fits.', '/characters', 'Open Characters'],
     ['Words said wrongly', 'Add the word on the Network page and write how it sounds in Hindi letters. You can listen to it first.', '/network', 'Open Network'],
@@ -110,7 +111,7 @@ const TOPICS = [
 const ALSO = {
   Draft: 'unfinished', 'Needs review': 'check approve', Failed: 'error broken', Setup: 'subtitles ratio size', Script: 'text image photo dialogue read', Timeline: 'cut shorten volume', 'Video & YouTube': 'mp4 save cover upload file',
   'Make copies': 'vertical reels translate language', 'The script': 'slow time long', 'The pictures': 'slow time long image', 'Many videos': 'batch bulk slow several', 'Making it again': 'redo replace image', Music: 'song sound background',
-  'Another language': 'translate english hindi tamil', 'Cost of a video': 'price pay free money paid', Characters: 'person hero face same', 'Words said wrongly': 'pronunciation pronounce speak voice', 'Money and credits': 'price pay free cost', 'AI calls': 'usage tokens',
+  'Voices with feeling': 'clone copy my voice emotion sad happy angry dialogue tts text to speech narrator', 'Another language': 'translate english hindi tamil', 'Cost of a video': 'price pay free money paid', Characters: 'person hero face same', 'Words said wrongly': 'pronunciation pronounce speak voice', 'Money and credits': 'price pay free cost', 'AI calls': 'usage tokens',
   Overnight: 'night queue sleep', Series: 'episode part', 'Link a channel': 'connect youtube account', 'Public views': 'analytics statistics numbers', 'Watch time and subscribers': 'analytics retention comments',
   'The AI is not signed in': 'login log in claude codex password', 'A usage limit is reached': 'quota tokens too many', 'The voices did not download': 'audio sound internet', 'Videos are paused': 'render stuck hot heat battery waiting', 'A video does not start': 'stuck waiting queue slow nothing happens',
   'The computer or studio stopped': 'crash restart closed power shutdown', Backups: 'copy lost save data', 'Restoring a backup': 'restore recover get back lost data', 'Disk space': 'full storage delete clean', 'What the AI receives': 'privacy private data', 'What stays here': 'privacy private offline', Publishing: 'upload automatic post',

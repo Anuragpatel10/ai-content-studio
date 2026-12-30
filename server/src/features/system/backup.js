@@ -5,7 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { databaseUri } from '../../core/db.js';
 import { BACKUPS, HttpError, UPLOADS } from '../../core/lib.js';
-import { Channel, Character, Settings, Video, VoiceSample, settings } from '../../core/models.js';
+import { Channel, Character, Settings, Video, VoiceJob, VoiceSample, settings } from '../../core/models.js';
 import { AUDIO, plan } from '../../engines/voice.js';
 import { RENDERS } from '../../engines/render.js';
 
@@ -45,6 +45,8 @@ export async function orphans() {
     ...(await Video.distinct('scenes.art')), ...(await Video.distinct('art')), ...(await Video.distinct('thumbnails.art')),
     ...(await Character.distinct('art')), ...(await Channel.distinct('art')), ...(await Video.distinct('output.file')).map((f) => `/renders/${f}`), ...(await VoiceSample.distinct('url')),
   ]);
+  for (const take of await Video.distinct('scenes.take')) if (take) used.add(`/audio/${take}`);
+  for (const file of await VoiceJob.distinct('scenes.file')) if (file) used.add(`/audio/${file}`);
   const words = (await settings()).pronunciation;
   for (const v of await Video.find().select('scenes.narration scenes.voice').lean()) for (const s of v.scenes) if (s.narration) used.add(`/audio/${plan({ text: s.narration, voice: s.voice }, words).file}`);
   const files = [];

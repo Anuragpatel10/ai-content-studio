@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { ROOT, UPLOADS } from '../core/lib.js';
-import { recorded, track } from './voice.js';
+import { lineOf, recorded, track } from './voice.js';
 
 const require = createRequire(import.meta.url);
 const FFMPEG = process.env.FFMPEG_BIN || require('ffmpeg-static');
@@ -107,7 +107,7 @@ export async function render(video, words, { name, signal, pause, onProgress }) 
       const picture = path.join(UPLOADS, path.basename(s.art || 'none'));
       if (!fs.existsSync(picture)) throw new RenderError(`The picture for scene ${i + 1} is missing. Make a new one or upload it again.`);
       const frames = Math.round(s.durationSec * FPS);
-      const voice = await recorded({ text: s.narration, voice: s.voice }, words);
+      const voice = await recorded(lineOf(s), words);
       const chain = [`scale=${w * 2}:${h * 2}:force_original_aspect_ratio=increase`, `crop=${w * 2}:${h * 2}`, 'setsar=1', move(i, frames, dim)];
       if (video.setup?.captions !== 'Off' && s.narration.trim()) {
         const list = captions(s.narration, Math.min(s.durationSec, voice?.sec ?? s.durationSec), vertical ? 28 : 56);
