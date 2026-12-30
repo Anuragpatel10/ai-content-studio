@@ -486,9 +486,13 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .guide-rows { margin: 10px 0 -8px; }
 .guide-rows > div { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; gap: 4px 18px; align-items: center; min-height: 50px; padding: 6px 0; border-top: 1px solid var(--line); }
 .guide-rows dt { font-weight: 600; font-size: 14px; }
-.guide-rows dd { margin: 0; max-width: 72ch; }
+.guide-rows dd { margin: 0; max-width: 72ch; } .guide-rows dd small { display: block; font-size: 11px; }
+.guide-rows .pic-row { grid-template-columns: 270px minmax(0, 1fr) auto; } .guide-rows .pic-row dt { display: flex; align-items: center; gap: 12px; }
+.guide-rows mark { background: color-mix(in srgb, var(--sec) 28%, transparent); color: inherit; border-radius: 3px; }
+.asked { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 14px; }
+.asked button { padding: 4px 11px; border: 1px solid var(--line); border-radius: 99px; background: none; font-size: 12px; color: var(--muted); cursor: pointer; } .asked button:hover { color: var(--text); border-color: var(--sec); }
 @media (max-width: 820px) {
-  .guide-rows > div { grid-template-columns: minmax(0, 1fr); padding: 11px 0; }
+  .guide-rows > div, .guide-rows .pic-row { grid-template-columns: minmax(0, 1fr); padding: 11px 0; } .asked button { padding: 9px 13px; }
   .guide-rows .btn { padding: 0; }
   .guide-step > .grow { flex-basis: calc(100% - 60px); }
   .guide-step > .btn { margin-left: 44px; }

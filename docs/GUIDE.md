@@ -44,7 +44,7 @@ The menu on the left:
 | | **Network** | What every channel still needs, words the voices say wrongly, and the studio name |
 | | **Analytics** | Public views of your YouTube videos, what stands out and what to make next. You can link a channel here |
 | Studio | **System** | Computer health, engines, limits and backups |
-| | **Guide** | First steps, short explanations and fixes, with a search box |
+| | **Guide** | First steps, short explanations and fixes, what is wrong right now, and a search that understands questions |
 
 ## Start the app
 
@@ -279,7 +279,8 @@ The choice also applies to AI studio. Where this guide says Claude writes or dra
 | A usage limit is reached | Wait, or switch the AI under **System > AI** |
 | "Claude Code is not installed" | Install it, or set `CLAUDE_BIN` in `server/.env` |
 | The voices do not download | Check the internet connection, then **System > Engines > Try again** |
-| "Renders are paused" | **System** gives the reason: heat, disk space or battery |
+| "Videos are paused" | **System** gives the reason: heat, disk space or battery |
+| A video does not start | Open it: the page gives the reason when work is paused. Otherwise another video is being made first |
 | A night video does not start | Check that **Overnight** is on and that it is within the hours |
 | "The studio is working on this video" | Wait, or cancel the job. The script is kept |
 | "The video file is missing" | Produce the video again |

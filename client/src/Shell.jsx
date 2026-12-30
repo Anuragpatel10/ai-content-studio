@@ -65,7 +65,7 @@ export default function Shell() {
               <hr />{s.recent.length > 0 && <h2>RECENT VIDEOS</h2>}
               {s.recent.map((v) => <Link key={v._id} className="recent" to={videoLink(v)}><Art art={v.art} label={v.title} /><span>{v.title}</span></Link>)}
               <Link className="engine" to={s.engines && !s.engines.ok ? '/system/engines' : '/system'}>
-                <div>{s.hold ? <Pause size={16} color="var(--warn)" /> : s.engines?.ok ? <Check size={16} color="var(--ok)" /> : <Cpu size={16} color="var(--warn)" />}{s.hold ? 'Renders paused' : s.engines ? (s.engines.ok ? 'All engines ready' : s.engines.note || 'Check the engines') : 'This computer'}</div>
+                <div>{s.hold ? <Pause size={16} color="var(--warn)" /> : s.engines?.ok ? <Check size={16} color="var(--ok)" /> : <Cpu size={16} color="var(--warn)" />}{s.hold ? 'Videos paused' : s.engines ? (s.engines.ok ? 'All engines ready' : s.engines.note || 'Check the engines') : 'This computer'}</div>
                 <div className="meters mono">{[['GPU', m.gpu?.pct], ['CPU', m.cpu?.pct], ['RAM', m.memory?.pct], ['Disk', m.disk?.pct]].map(([k, v]) => <div key={k}>{k}<Bar v={v ?? 0} c="sky" label={k} /></div>)}</div>
               </Link>
             </div>
