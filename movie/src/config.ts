@@ -45,6 +45,8 @@ export const config = {
   },
   /** A job that gives no sign of life for this long loses the graphics card. It gives one three times in this time. */
   get gpuLeaseMs() { return num('MOVIE_GPU_LEASE_MS', 30_000); },
+  /** Video memory for drawing 3D scenes, when the browser draws on the card at all. */
+  get renderVramGb() { return num('MOVIE_RENDER_VRAM_GB', 1); },
   /** Video memory kept free for the desktop. */
   get vramReserveGb() { return num('MOVIE_VRAM_RESERVE_GB', 0.7); },
 };

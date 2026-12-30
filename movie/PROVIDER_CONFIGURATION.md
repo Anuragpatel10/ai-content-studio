@@ -4,6 +4,8 @@ Settings go in `server/.env`; the server, the CLI and extra workers all read it.
 
 **Tested only against fake servers that follow the real protocols: ComfyUI (pictures and video), Hunyuan3D, TRELLIS, Runway and Gemini.** None of them has been run for real with this studio yet.
 
+**Try them yourself:** start a server or put a key in `server/.env`, then run `npm run test:real -w movie`. Each service that answers gets one small job, and the local ones also a job that is stopped half-way. The others are skipped with the reason. Runway and Gemini cost money, about $0.25 each, so they run only with `MOVIE_REAL_PAID=1 npm run test:real -w movie`. The results stay in a temporary folder, whose path is shown.
+
 ## Which provider is used
 
 | Setting | `auto` (default) picks | Can be set to |
@@ -124,6 +126,7 @@ Effects, ambience and music are made by code. There is no provider for them.
 | `RABBITMQ_URL` | empty | Empty: the queue runs in the server |
 | `MOVIE_LANE_LLM`, `_CPU`, `_GPU`, `_BLENDER`, `_RENDER` | 3, 3, 1, 1, 1 | Tasks at once, per process |
 | `MOVIE_VRAM_RESERVE_GB` | 0.7 | |
+| `MOVIE_RENDER_VRAM_GB` | 1 | For 3D scenes, only when the browser draws on the card |
 | `MOVIE_GPU_LEASE_MS` | 30000 | A job without a sign of life for this long loses the graphics card |
 | `BLENDER_BIN`, `FFMPEG_BIN`, `MOVIE_CHROME` | found automatically | |
 | `MOVIE_GL`, `MOVIE_RENDER_WORKERS` | `auto`, automatic | See [THREEJS_RENDERING.md](THREEJS_RENDERING.md) |

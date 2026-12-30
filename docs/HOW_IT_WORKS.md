@@ -360,7 +360,7 @@ The **Team** page shows 52 specialist roles that are mapped to these agents. It 
 - A failed task is tried again after a growing pause. Errors that cannot heal are not repeated.
 - When the quality check finds a problem, the task that caused it is repaired, at most as often as the limit allows. Work that a person approved is never replaced this way.
 - The queue is inside the process. With `RABBITMQ_URL`, more workers can help, also on other computers that share the database and the projects folder.
-- One lock in the database gives the graphics card to one heavy job at a time. The Voice Studio uses the same lock. A job that lost the lock is stopped and done again, and a voice job that waits gives its model's memory back.
+- One lock in the database gives the graphics card to one heavy job at a time. The Voice Studio uses the same lock. A job that lost the lock is stopped and done again, and a voice job that waits gives its model's memory back. After a stopped job or a crash, the next job first waits until ComfyUI, Hunyuan3D or TRELLIS is really idle.
 
 ### When a tool is missing
 

@@ -9,8 +9,9 @@ import { config, MOVIE } from '../config.ts';
 import { FatalError, Lost, sleep } from '../errors.ts';
 import { ffmpeg, probe } from '../ffmpeg.ts';
 import { withGpu } from '../gpu.ts';
+import type { Card } from '../gpu.ts';
 import type { Limits } from '../media.ts';
-import { call, reachable } from './http.ts';
+import { call, reachable, unanswered } from './http.ts';
 import type { PaidJob } from '../db.ts';
 import { fillWorkflow } from './image.ts';
 import type { Hooks } from './image.ts';
@@ -44,7 +45,7 @@ async function hideKey<T>(key: string, work: () => Promise<T>): Promise<T> {
     throw e;
   }
 }
-const lost = (e: unknown) => /did not answer/.test(String((e as Error)?.message)) && !/ECONNREFUSED|ENOTFOUND|EAI_AGAIN/.test(String((e as Error).message));
+const lost = unanswered;
 
 const MAX_BYTES = 1024 ** 3;
 /** Save a file. Keys are dropped when the server sends us to another address. The address is never in an error: it can hold a token. */
@@ -210,7 +211,7 @@ export const comfyVideo: VideoProvider = {
   },
   estimate: () => ({ usd: 0, credits: 0 }),
   async generate(r, hooks) {
-    const run = async (signal = hooks.signal) => {
+    const run = async (signal = hooks.signal, card?: Card) => {
       const h = { ...hooks, signal };
       const s = await this.status();
       if (!s.ready) throw new FatalError(s.note);
@@ -225,7 +226,9 @@ export const comfyVideo: VideoProvider = {
       }
       const name = r.image ? 'video-image' : 'video-text';
       h.progress(0.05, `Wan 2.2 is making ${(length / 24).toFixed(1)} seconds of video. This takes several minutes`);
+      await card?.lend('comfyui');
       const f = await comfyRun(fillWorkflow(await template(name), { ...comfyFiles(), prompt: r.prompt, image, width, height, length, seed: r.seed, steps }), h);
+      await card?.back();
       return withPart(r, async (part) => {
         await download('ComfyUI', `${config.comfyUrl}/view?${new URLSearchParams({ filename: f.filename, subfolder: f.subfolder ?? '', type: f.type })}`, part, h.signal);
         return accept('ComfyUI', part, r, { provider: 'comfyui', model: config.comfyVideoModel, workflow: name, seed: r.seed, steps, prompt: r.prompt }, h.signal);

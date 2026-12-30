@@ -8,9 +8,10 @@ import { clean } from '../../../server/src/engines/pictures.js';
 import { config, MOVIE } from '../config.ts';
 import { FatalError, sleep } from '../errors.ts';
 import { withGpu } from '../gpu.ts';
+import type { Card } from '../gpu.ts';
 import type { PaidJobs } from '../agents/base.ts';
 import { rasterize } from '../raster.ts';
-import { call, reachable } from './http.ts';
+import { ask, call, reachable } from './http.ts';
 import { llmReady, think } from './llm.ts';
 
 export interface View { name: string; prompt: string }
@@ -51,12 +52,13 @@ export const comfyui: ImageProvider = {
     return list.length ? { ready: true, note: list[0] } : { ready: false, note: 'Running, but it has no checkpoint. Add one to ComfyUI/models/checkpoints.' };
   },
   async generate(r, hooks) {
-    const run = async (signal = hooks.signal) => {
+    const run = async (signal = hooks.signal, card?: Card) => {
       const h = { ...hooks, signal };
       const checkpoint = config.comfyCheckpoint || (await checkpoints())[0];
       if (!checkpoint) throw new FatalError('ComfyUI has no checkpoint. Add one to ComfyUI/models/checkpoints.');
       const out: GeneratedImage[] = [];
       let reference = r.references?.[0] ? await uploadImage(await fsp.readFile(r.references[0]), h.signal) : null;
+      await card?.lend('comfyui');
       for (const [i, v] of r.views.entries()) {
         const name = reference ? 'reference' : 'txt2img';
         const seed = r.seed; // the same seed for all views of a subject helps them match
@@ -66,6 +68,7 @@ export const comfyui: ImageProvider = {
         for (const [n, png] of images.entries()) out.push({ view: v.name, variation: n + 1, png, meta: { checkpoint, workflow: name, seed, steps: values.steps, cfg: values.cfg, prompt: values.prompt, negative: r.negative, reference: !!reference } });
         reference ??= await uploadImage(images[0], h.signal); // the first view guides the others
       }
+      await card?.back();
       return out;
     };
     if (config.comfyRemote) return run();
@@ -75,6 +78,15 @@ export const comfyui: ImageProvider = {
 async function checkpoints(): Promise<string[]> {
   const j: any = await (await call('ComfyUI', `${config.comfyUrl}/object_info/CheckpointLoaderSimple`)).json();
   return j.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0] ?? [];
+}
+/** Whether ComfyUI has nothing of ours left. Work of a run that was stopped is of no use any more, so it is cancelled here once more. */
+export async function comfyIdle() {
+  const q = await ask(`${config.comfyUrl}/queue`); if (q === undefined) return false;
+  const ours = (list: any) => (Array.isArray(list) ? list : []).filter((x) => x?.[3]?.client_id === 'movie-studio').map((x) => String(x[1]));
+  const running = ours(q?.queue_running); const waiting = ours(q?.queue_pending); if (!running.length && !waiting.length) return true;
+  const post = (p: string, body: unknown) => call('ComfyUI', `${config.comfyUrl}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), timeoutMs: 5000 }).catch(() => {});
+  if (waiting.length) await post('/queue', { delete: waiting }); for (const id of running) await post('/interrupt', { prompt_id: id });
+  return false;
 }
 const freeComfy = async () => { await call('ComfyUI', `${config.comfyUrl}/free`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"unload_models":true,"free_memory":true}', timeoutMs: 10_000 }); };
 async function uploadImage(png: Buffer, signal: AbortSignal): Promise<string> {

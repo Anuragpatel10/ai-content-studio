@@ -145,8 +145,10 @@ export const LibraryItem = make<LibraryDoc>('MovieLibraryItem', 'movie_library',
 }, { timestamps: true }).index({ kind: 1, key: 1, version: 1 }, { unique: true }));
 
 /** Locks shared by all worker processes, such as the one for the local GPU. */
-export interface LockDoc { _id: string; owner: string; until: Date; note: string }
-export const Lock = make<LockDoc>('MovieLock', 'movie_locks', new Schema({ _id: String, owner: String, until: Date, note: String }));
+/** `guest`: a server on this computer that was given work on the card. It can go on after the job that asked for it was stopped, or after a crash. */
+export interface Guest { provider: string; job: string; since: Date }
+export interface LockDoc { _id: string; owner: string; until: Date; note: string; guest?: Guest | null }
+export const Lock = make<LockDoc>('MovieLock', 'movie_locks', new Schema({ _id: String, owner: String, until: Date, note: String, guest: { type: Schema.Types.Mixed, default: null } }));
 
 const models = () => [Project, Task, TaskRun, AgentRecord, RenderJob, Approval, Log, Lock, Repair, Memory, LibraryItem, ...artifactStores()] as mongoose.Model<any>[];
 /** Build the unique indexes before any work starts: versions and task ids depend on them. */

@@ -76,6 +76,7 @@ Nothing is labelled as AI unless a model made it. Every file carries a `label` w
 
 ```bash
 npm test -w movie            # all suites
+npm run test:real -w movie   # one small job at each real service that runs; see PROVIDER_CONFIGURATION.md
 npm run typecheck -w movie
 ```
 

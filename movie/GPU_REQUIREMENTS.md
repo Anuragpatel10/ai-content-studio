@@ -24,10 +24,11 @@ With 8 GB, leave Hunyuan3D textures off.
 6. A voice job that waits for the lock gives its loaded model back, so that the job with the lock can start.
 7. While the card is too hot, the disk is nearly full or the computer runs on battery (**System > Protection**), no new task starts in the lanes `gpu`, `blender` and `render`. Tasks that already run may finish. Waiting costs no attempt.
 
-Two gaps remain:
-
-- Hunyuan3D and TRELLIS cannot be told to stop. After a cancelled job their server works on for a while without the lock. Only the memory check holds the next job back then.
-- Rendering with `MOVIE_GL=gpu` or `vulkan` does not take the lock. The default does not use the card.
+8. The lock also notes which local server was given work (`guest` in `movie_locks`). When that work was stopped, or the studio crashed, the next job first waits until the server is idle, and says so.
+   - ComfyUI: what is left of the studio's own work is cancelled again. Work you started in ComfyUI yourself is not touched.
+   - TRELLIS: it is asked to stop (`/interrupt`) and is idle when `/ping` no longer says `busy`.
+   - Hunyuan3D cannot be stopped, so the next job waits until it has finished. Version 2.0 never reports a failed job. After 20 minutes (`HUNYUAN3D_TIMEOUT_MIN`) such a job is taken for lost.
+9. 3D scenes take the lock when the browser draws them on the card. The studio asks the browser which driver it uses, so the default, which draws on the processor, waits for nobody. `MOVIE_RENDER_VRAM_GB` (1) is the memory this needs. 2D films and Blender always work on the processor.
 
 Without `nvidia-smi` the memory check is skipped; the lock still works.
 

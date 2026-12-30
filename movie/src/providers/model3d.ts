@@ -8,8 +8,9 @@ import { FatalError, sleep } from '../errors.ts';
 import { inspectGlb } from '../glb.ts';
 import type { GlbReport } from '../glb.ts';
 import { withGpu } from '../gpu.ts';
+import type { Card } from '../gpu.ts';
 import { used } from '../trace.ts';
-import { call, reachable } from './http.ts';
+import { ask, call, reachable, unanswered } from './http.ts';
 import type { Hooks } from './image.ts';
 
 export type ViewName = 'front' | 'left' | 'back' | 'right';
@@ -25,6 +26,10 @@ export interface ImageTo3DProvider {
   /** Save the finished model and return what is known about it, such as joint positions. */
   downloadModel(job: string, status: JobStatus, to: string, h: Hooks): Promise<Record<string, unknown>>;
   validateModel(file: string): Promise<GlbReport>;
+  /** Ask the server to stop its work, when it can. */
+  stop?(): Promise<void>;
+  /** Whether the server has finished with a job that nobody waits for any more. After `patienceMin` it is taken for lost. */
+  idle?(job: string): Promise<boolean>; patienceMin?(): number;
 }
 const b64 = async (f: string) => (await fsp.readFile(f)).toString('base64');
 const need = (r: ModelRequest) => { const f = r.image ?? r.views?.front; if (!f) throw new FatalError(`There is no picture of ${r.subject}`); return f; };
@@ -42,7 +47,7 @@ export const hunyuan3d: ImageTo3DProvider = {
   async status() { return (await reachable(`${config.hunyuanUrl}/health`)) || (await reachable(`${config.hunyuanUrl}/openapi.json`)) ? { ready: true, note: config.hunyuanUrl } : { ready: false, note: `Not running at ${config.hunyuanUrl}` }; },
   async generateModel(r, h) {
     const body = { image: await b64(need(r)), seed: r.seed, octree_resolution: setting('HUNYUAN3D_OCTREE', 256), num_inference_steps: setting('HUNYUAN3D_STEPS', 5), guidance_scale: 5, face_count: 40000, texture: process.env.HUNYUAN3D_TEXTURE === '1', type: 'glb' };
-    const j: any = await (await call('Hunyuan3D', `${config.hunyuanUrl}/send`, { ...json(body), headers: { 'Content-Type': 'application/json', ...hunyuanAuth() }, signal: h.signal })).json();
+    const j: any = await (await call('Hunyuan3D', `${config.hunyuanUrl}/send`, { ...json(body), headers: { 'Content-Type': 'application/json', ...hunyuanAuth() } })).json(); // not stopped half-way: without its id the job could not be followed
     if (!j.uid) throw new Error('Hunyuan3D did not return a job');
     hunyuanStart.set(j.uid, Date.now());
     return j.uid;
@@ -57,6 +62,9 @@ export const hunyuan3d: ImageTo3DProvider = {
     return { state: 'running', progress: j.status === 'texturing' ? 0.7 : 0.4 };
   },
   async downloadModel(_job, s, to) { await fsp.writeFile(to, Buffer.from(String(s.result), 'base64')); return {}; },
+  // It has no way to cancel a job. Its answer is null when it is not running or does not know the job, so then nothing works on it.
+  async idle(job) { if (!job) return (await ask(`${config.hunyuanUrl}/openapi.json`)) === null && (await ask(`${config.hunyuanUrl}/health`)) === null; const j = await ask(`${config.hunyuanUrl}/status/${encodeURIComponent(job)}`, hunyuanAuth()); return j === null || ['completed', 'error'].includes(j?.status); },
+  patienceMin: () => setting('HUNYUAN3D_TIMEOUT_MIN', 20),
   validateModel: inspectGlb,
 };
 
@@ -100,6 +108,10 @@ export const trellis: ImageTo3DProvider = {
     return { state: 'running', progress: (s.progress ?? 0) / 100 };
   },
   async downloadModel(_job, s, to, h) { await fsp.writeFile(to, Buffer.from(await (await call('TRELLIS', trellisUrl(String(s.result)), { signal: h.signal, timeoutMs: 5 * 60_000 })).arrayBuffer())); return {}; },
+  // Read 2026-12-30 in api_spz/routes/generation.py: closing the request does not stop the work, /interrupt does at the next step, and /ping tells `busy`.
+  async stop() { await call('TRELLIS', trellisUrl('interrupt'), { method: 'POST', timeoutMs: 5000 }); },
+  async idle() { const j = await ask(trellisUrl('ping')); return j === null || j?.busy === false; },
+  patienceMin: () => 30,
   validateModel: inspectGlb,
 };
 
@@ -131,12 +143,15 @@ export async function modelProvider(): Promise<ImageTo3DProvider> {
 /** Run one job from start to a checked file. */
 export async function makeModel(p: ImageTo3DProvider, r: ModelRequest, to: string, hooks: Hooks, { pollMs = p.pollMs ?? 2000 } = {}) {
   used(p.name);
-  const run = async (signal = hooks.signal) => {
+  const run = async (signal = hooks.signal, card?: Card) => {
     const h = { ...hooks, signal };
     const many = p.multiView && Object.keys(r.views ?? {}).length > 1;
-    const job = await (many ? p.generateMultiViewModel(r, h) : p.generateModel(r, h));
+    await card?.lend(p.id);
+    const job = await (many ? p.generateMultiViewModel(r, h) : p.generateModel(r, h)).catch(async (e) => { if (!unanswered(e)) await card?.back(); throw e; });
+    await card?.lend(p.id, job);
     for (;;) {
-      const s = await p.getJobStatus(job, h);
+      const s = await p.getJobStatus(job, h).catch(async (e) => { if (signal.aborted) await p.stop?.().catch(() => {}); throw e; });
+      if (s.state === 'failed' || s.state === 'done') await card?.back();
       if (s.state === 'failed') throw new Error(`${p.name} could not make the model: ${s.error}`);
       if (s.state === 'done') {
         const info = await p.downloadModel(job, s, to, h);
@@ -145,7 +160,7 @@ export async function makeModel(p: ImageTo3DProvider, r: ModelRequest, to: strin
         return { job, info, report, views: many ? Object.keys(r.views!) : ['front'] };
       }
       h.progress(s.progress * 0.9, `${p.name}: ${s.state}`);
-      await sleep(pollMs, h.signal);
+      await sleep(pollMs, h.signal).catch(async (e) => { await p.stop?.().catch(() => {}); throw e; });
     }
   };
   return p.usesGpu() ? withGpu({ vramGb: p.vramGb, note: `3D model of ${r.subject}`, signal: hooks.signal, onWait: (w) => hooks.progress(0, w) }, run) : run();

@@ -4,7 +4,7 @@ import type { Board } from '../cinematography.ts';
 import { frameCount, Movie, SceneConfig, Shot } from '../contracts.ts';
 import type { Cue, EnvironmentDesign, Script } from '../contracts.ts';
 import { inspectGlb } from '../glb.ts';
-import { checkScene } from '../render.ts';
+import { checkScene, onStage } from '../render.ts';
 import { inside, refOf } from '../storage.ts';
 import { action, MIN, Ref } from './base.ts';
 import type { Agent } from './base.ts';
@@ -72,7 +72,7 @@ export const sceneBuilder: Agent = {
         if (!parsed.success) throw new Error(`Scene ${id} is not valid: ${parsed.error.issues.map((i) => i.message).join('; ')}`);
         ctx.progress(0.3, 'Loading the scene in Three.js');
         const small = { ...movieOf(ctx, [scene], []), width: 320, height: 180 };
-        await checkScene({ movie: small, sceneId: id, projectDir: ctx.dir, signal: ctx.signal });
+        await onStage({ note: `Checking the scene “${id}”`, signal: ctx.signal, onWait: (w) => ctx.progress(0.3, w) }, (signal) => checkScene({ movie: small, sceneId: id, projectDir: ctx.dir, signal }));
         return { scene, ref: refOf(await ctx.save({ kind: 'scene', name: id, folder: 'scenes', ext: 'json', data: scene, provider: 'scene-builder', label: 'Scene file, loaded and drawn once in Three.js' })) };
       },
     }),

@@ -9,7 +9,7 @@ import type { MotionFilm, MotionScript } from '../media.ts';
 import { ffmpeg, probe } from '../ffmpeg.ts';
 import { inspectGlb } from '../glb.ts';
 import { voiceProvider } from '../providers/voice.ts';
-import { checkMotionScene, encode, frameName, missingFrames, renderScene, srt } from '../render.ts';
+import { checkMotionScene, encode, frameName, isMotion, missingFrames, onStage, renderScene, srt } from '../render.ts';
 import { ambience, EFFECTS, mixdown, music, readWav, rng, whoosh } from '../sound.ts';
 import type { Layer } from '../sound.ts';
 import { inside, refOf } from '../storage.ts';
@@ -111,12 +111,13 @@ export const rendering: Agent = {
         await RenderJob.updateOne(where, { taskId: ctx.task.taskId, first: span.first, total: span.count, done: 0, status: 'running' }, { upsert: true });
         let saved = 0;
         try {
-          const out = await renderScene({ movie, sceneId: id, projectDir: ctx.dir, framesDir: framesOf(ctx.dir), signal: ctx.signal, log: (m) => ctx.log(m),
+          const draw = (signal: AbortSignal) => renderScene({ movie, sceneId: id, projectDir: ctx.dir, framesDir: framesOf(ctx.dir), signal, log: (m) => ctx.log(m),
             onProgress: (p) => {
               const left = Math.round((p.total - p.done) * p.secPerFrame);
               ctx.progress(p.done / p.total, `${p.done} of ${p.total} frames${left > 5 ? `, about ${left >= 90 ? `${Math.round(left / 60)} min` : `${left} s`} left` : ''}`);
               if (Date.now() - saved > 1500 || p.done === p.total) { saved = Date.now(); RenderJob.updateOne(where, { done: p.done }).catch(() => {}); }
             } });
+          const out = await (isMotion(movie) ? draw(ctx.signal) : onStage({ note: `Rendering “${id}”`, signal: ctx.signal, onWait: (w) => ctx.progress(0, w) }, draw)); // motion films are always drawn on the processor
           await RenderJob.updateOne(where, { done: out.count, status: 'done' });
           if (out.reused) ctx.log(`${out.reused} frames were already there from before`);
           return out;

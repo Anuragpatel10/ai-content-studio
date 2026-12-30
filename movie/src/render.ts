@@ -12,6 +12,8 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright-core';
+import { config } from './config.ts';
+import { withGpu } from './gpu.ts';
 import { frameCount, movieDuration, sceneFrames, type Cue, type Movie } from './contracts.ts';
 import { buildEngine, type EngineKind } from './build-engine.ts';
 import { ffmpeg, probe } from './ffmpeg.ts';
@@ -24,7 +26,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const TRIES = 3;
 /** Both kinds of film have the same outer shape: size, fps, scenes with a length, subtitles. */
 export type Film = Movie | MotionFilm;
-const isMotion = (f: Film): f is MotionFilm => 'engine' in f && f.engine === 'motion';
+export const isMotion = (f: Film): f is MotionFilm => 'engine' in f && f.engine === 'motion';
 const kindOf = (f: Film): EngineKind => (isMotion(f) ? 'motion' : 'three');
 export const frameName = (n: number) => `f${String(n).padStart(6, '0')}.png`;
 
@@ -135,6 +137,25 @@ export function glMode(): Promise<string> {
   return gl;
 }
 export const launchBrowser = async () => launch(await glMode());
+/** Names of drivers that draw on the processor. */
+export const software = (renderer: string) => /swiftshader|llvmpipe|softpipe|lavapipe|basic render/i.test(renderer);
+const cards = new Map<string, Promise<boolean>>();
+/** Whether 3D scenes are drawn on the graphics card, asked from the browser itself: the same setting means the card on one computer and the processor on another. */
+export async function drawsOnCard(): Promise<boolean> {
+  const mode = await glMode(); if (mode === 'swiftshader') return false;
+  if (!cards.has(mode)) cards.set(mode, (async () => {
+    const browser = await launch(mode);
+    try {
+      return !software(await (await browser.newPage()).evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g?.getExtension('WEBGL_debug_renderer_info'); return String((e && g?.getParameter(e.UNMASKED_RENDERER_WEBGL)) ?? ''); }));
+    } finally { await browser.close(); }
+  })().catch((e) => { cards.delete(mode); throw e; }));
+  return cards.get(mode)!;
+}
+/** Draw 3D scenes: with the lock of the graphics card when the browser uses the card, and at once when it draws on the processor. */
+export async function onStage<T>(r: { note: string; signal: AbortSignal; onWait?: (why: string) => void }, work: (signal: AbortSignal) => Promise<T>, onCard: () => Promise<boolean> = drawsOnCard): Promise<T> {
+  if (!(await onCard())) return work(r.signal);
+  return withGpu({ vramGb: config.renderVramGb, ...r }, (signal) => work(signal), { patienceMs: 6 * 3600_000 }); // a long clip may come first, and finished frames are kept
+}
 /** The motion engine draws on the CPU, so its pictures do not depend on the graphics driver. */
 const FLAT = ['--disable-gpu', '--font-render-hinting=none', '--force-color-profile=srgb'];
 async function launch(mode: string, flat = false): Promise<Browser> {
