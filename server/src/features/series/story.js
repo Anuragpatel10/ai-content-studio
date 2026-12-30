@@ -1,5 +1,5 @@
 /** What the AI is told about a series, so that a new episode fits the ones before it. */
-import { Series, Video } from './models.js';
+import { Series, Video } from '../../core/models.js';
 
 const RECENT = 3; // episodes whose story is told; older ones are listed by title only
 const LONG = 3000; // characters kept of one story

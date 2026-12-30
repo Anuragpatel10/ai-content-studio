@@ -11,8 +11,8 @@ import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { VOICES } from './engines.js';
-import { ROOT } from './lib.js';
+import { VOICES } from '../core/catalog.js';
+import { ROOT } from '../core/lib.js';
 import { spoken } from './hindi.js';
 
 export const AUDIO = process.env.AUDIO_DIR || path.join(ROOT, '.data', 'audio');

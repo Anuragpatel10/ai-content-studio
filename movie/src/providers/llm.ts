@@ -1,6 +1,6 @@
-/** Structured answers from the AI chosen in the studio's settings (server/src/ai.js: the user's sign-in, no tools). */
+/** Structured answers from the AI chosen in the studio's settings (server/src/engines/ai.js: the user's sign-in, no tools). */
 import { z } from 'zod';
-import { ask, madeBy, signAs, writerStatus } from '../../../server/src/ai.js';
+import { ask, madeBy, signAs, writerStatus } from '../../../server/src/engines/ai.js';
 import { config } from '../config.ts';
 
 /** The chosen AI cannot be used on this computer now. Agents then use their built-in rules, and say so. */

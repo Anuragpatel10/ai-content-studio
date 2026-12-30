@@ -4,7 +4,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { renderAsync } from '@resvg/resvg-js';
 import { z } from 'zod';
-import { clean } from '../../../server/src/pictures.js';
+import { clean } from '../../../server/src/engines/pictures.js';
 import { config, MOVIE } from '../config.ts';
 import { FatalError, sleep } from '../errors.ts';
 import { withGpu } from '../gpu.ts';

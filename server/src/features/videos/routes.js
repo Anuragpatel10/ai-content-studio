@@ -1,20 +1,14 @@
 /** Web addresses for videos. Each reads the request, calls one function and sends the answer. */
 import { Router } from 'express';
 import { pipeline } from 'node:stream/promises';
-import { HttpError } from '../../lib.js';
+import { HttpError } from '../../core/lib.js';
+import { whileOpen } from '../../core/web.js';
 import * as videos from './service.js';
 import * as production from './production.js';
 import * as scenes from './scenes.js';
 import * as publishing from './publishing.js';
 
 const r = Router();
-
-/** Send what the AI makes, and stop it when the page is closed. */
-async function whileOpen(res, work) {
-  const stop = new AbortController();
-  res.on('close', () => stop.abort());
-  try { res.json(await work({ signal: stop.signal })); } catch (e) { if (!stop.signal.aborted) throw e; }
-}
 
 r.get('/', async (req, res) => res.json(await videos.listVideos(req.query)));
 r.post('/', async (req, res) => res.status(201).json(await videos.createVideo(req.body)));

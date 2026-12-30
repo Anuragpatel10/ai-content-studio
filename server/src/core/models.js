@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { NARRATORS, STYLES } from './engines.js';
+import { NARRATORS, STYLES } from './catalog.js';
 
 const { Schema, model } = mongoose;
 const ref = (name) => ({ type: Schema.Types.ObjectId, ref: name });

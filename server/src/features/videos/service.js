@@ -1,9 +1,9 @@
 /** Videos: finding, creating, editing, copying and deleting them. Making them is in production.js. */
-import { Channel, Job, Plan, Series, Video } from '../../models.js';
-import { HttpError, escapeRegex, must, pick } from '../../lib.js';
-import { coverOf, splitScript } from '../../engines.js';
-import { removeRender } from '../../render.js';
-import { pickCast } from '../../cast.js';
+import { Channel, Job, Plan, Series, Video } from '../../core/models.js';
+import { HttpError, escapeRegex, must, pick } from '../../core/lib.js';
+import { coverOf, splitScript } from '../../core/catalog.js';
+import { removeRender } from '../../engines/render.js';
+import { pickCast } from '../characters/cast.js';
 import { changeSlot, freeSlot } from '../plans/service.js';
 import { startScript } from './production.js';
 import { CH, SCENE_KEYS, busy, load, str, view } from './shared.js';

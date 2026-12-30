@@ -8,12 +8,15 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import mongoose from 'mongoose';
-import { settings } from './models.js';
+import { settings } from '../core/models.js';
+import { HttpError } from '../core/lib.js';
 
 /** A failure whose message is fit to show in the studio. `unavailable`: this AI cannot work now, but another one might. */
 export class WriterError extends Error {
   constructor(message, { unavailable = false } = {}) { super(message); this.unavailable = unavailable; }
 }
+/** For services: wait for work that uses the AI, and pass its message on to the page. */
+export const viaAi = async (work) => { try { return await work; } catch (e) { throw e instanceof WriterError ? new HttpError(502, e.message) : e; } };
 const unavailable = (message) => new WriterError(message, { unavailable: true });
 const LIMIT = /usage limit|rate limit|quota|too many requests|\b429\b/i;
 const EFFORTS = ['auto', 'low', 'medium', 'high'];

@@ -7,7 +7,7 @@ import type { LibraryDoc } from '../db.ts';
 import { checkSlide } from '../layout.ts';
 import { libraryOf } from '../library.ts';
 import { engineOf, MotionScript } from '../media.ts';
-import { madeBy } from '../../../server/src/ai.js';
+import { madeBy } from '../../../server/src/engines/ai.js';
 import { NoLlm, think } from '../providers/llm.ts';
 import { action, MIN, Ref } from './base.ts';
 import type { Agent, Context, TaskSpec } from './base.ts';

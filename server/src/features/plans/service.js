@@ -1,8 +1,8 @@
 /** The launch plan: publishing slots for four weeks, one plan per channel. */
 import mongoose from 'mongoose';
-import { Channel, Plan, Video } from '../../models.js';
-import { HttpError, TIME, dayKey, monday, must, pick } from '../../lib.js';
-import { upcoming } from '../../festivals.js';
+import { Channel, Plan, Video } from '../../core/models.js';
+import { HttpError, TIME, dayKey, monday, must, pick } from '../../core/lib.js';
+import { upcoming } from '../../core/festivals.js';
 
 export const WEEKS = 4;
 const KEEP_WEEKS = 4; // how long planned videos of past weeks are kept

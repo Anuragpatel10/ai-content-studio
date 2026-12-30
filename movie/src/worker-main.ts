@@ -11,7 +11,7 @@ if (!process.env.MONGODB_URI || !process.env.RABBITMQ_URL) { console.error('Set 
 const lanes = (process.argv[2]?.split(',') ?? [...LANES]) as Lane[];
 const wrong = lanes.filter((l) => !LANES.includes(l));
 if (wrong.length) { console.error(`Unknown lane: ${wrong.join(', ')}. Use ${LANES.join(', ')}.`); process.exit(1); }
-const { connect, disconnect } = await import('../../server/src/db.js');
+const { connect, disconnect } = await import('../../server/src/core/db.js');
 const { Orchestrator } = await import('./orchestrator.ts');
 const { stopVoices } = await import('./providers/voice.ts');
 await connect();

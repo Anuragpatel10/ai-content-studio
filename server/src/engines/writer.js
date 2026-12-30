@@ -1,7 +1,7 @@
 /** Scripts: the prompts, and what is kept of the answers. Which AI writes them is decided in ai.js. */
 import { WriterError, ask, madeBy } from './ai.js';
-import { VOICES, words } from './engines.js';
-import { speaks } from './cast.js';
+import { VOICES, words } from '../core/catalog.js';
+import { speaks } from '../core/names.js';
 
 const WORDS_PER_SEC = 2.1;
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));

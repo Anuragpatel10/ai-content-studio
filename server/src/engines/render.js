@@ -5,7 +5,7 @@ import fsp from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { ROOT, UPLOADS } from './lib.js';
+import { ROOT, UPLOADS } from '../core/lib.js';
 import { recorded, track } from './voice.js';
 
 const require = createRequire(import.meta.url);

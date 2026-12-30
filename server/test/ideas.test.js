@@ -21,9 +21,9 @@ const asked = () => fs.readFileSync(path.join(tmp, 'asked.txt'), 'utf8');
 const { MongoMemoryServer } = await import('mongodb-memory-server-core');
 const { default: mongoose } = await import('mongoose');
 const { createApp } = await import('../src/app.js');
-const { upcoming } = await import('../src/festivals.js');
-const { ROOT } = await import('../src/lib.js');
-const M = await import('../src/models.js');
+const { upcoming } = await import('../src/core/festivals.js');
+const { ROOT } = await import('../src/core/lib.js');
+const M = await import('../src/core/models.js');
 
 let db; let server; let base;
 const realFetch = globalThis.fetch;

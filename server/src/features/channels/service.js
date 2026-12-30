@@ -1,9 +1,9 @@
 /** Channels: the rules and the data behind them. Knows nothing about web requests; routes.js calls it. */
-import { Channel, Idea, Plan, Series, Video, ViewCount, YtVideo } from '../../models.js';
-import { HttpError, dayKey, must, pick } from '../../lib.js';
-import { WriterError } from '../../ai.js';
-import { writeBrief } from '../../writer.js';
-import { YouTubeError, resolveChannel, syncChannel } from '../../youtube.js';
+import { Channel, Idea, Plan, Series, Video, ViewCount, YtVideo } from '../../core/models.js';
+import { HttpError, dayKey, must, pick } from '../../core/lib.js';
+import { viaAi } from '../../engines/ai.js';
+import { writeBrief } from '../../engines/writer.js';
+import { YouTubeError, resolveChannel, syncChannel } from '../../engines/youtube.js';
 
 /** What the user may change. */
 const FIELDS = ['name', 'handle', 'blurb', 'art', 'brief', 'defaultType', 'defaultStyle', 'defaultVoice', 'look', 'defaultVisibility', 'madeForKids'];
@@ -74,9 +74,7 @@ export async function deleteChannel(id) {
 export async function draftBrief(id, input, { signal } = {}) {
   const c = await load(id);
   const titles = (await Video.find({ channel: c._id }).sort('-touchedAt').limit(10).select('title')).map((v) => v.title);
-  try {
-    return await writeBrief({ ...c.toObject(), ...pick(input, ['name', 'blurb', 'brief', 'defaultType', 'madeForKids']), titles, signal });
-  } catch (e) { throw e instanceof WriterError ? new HttpError(502, e.message) : e; }
+  return { brief: await viaAi(writeBrief({ ...c.toObject(), ...pick(input, ['name', 'blurb', 'brief', 'defaultType', 'madeForKids']), titles, signal })) };
 }
 
 /** Link a public YouTube channel and read its numbers. Nothing on YouTube changes. */

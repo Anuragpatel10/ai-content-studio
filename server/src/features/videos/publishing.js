@@ -1,10 +1,10 @@
 /** Getting a finished video out: its files, and its link on YouTube. */
 import path from 'node:path';
-import { Video, settings } from '../../models.js';
-import { HttpError, pick } from '../../lib.js';
-import { RENDERS } from '../../render.js';
-import { VoiceError, track } from '../../voice.js';
-import { YouTubeError, checkVideo } from '../../youtube.js';
+import { Video, settings } from '../../core/models.js';
+import { HttpError, pick } from '../../core/lib.js';
+import { RENDERS } from '../../engines/render.js';
+import { VoiceError, track } from '../../engines/voice.js';
+import { YouTubeError, checkVideo } from '../../engines/youtube.js';
 import { busy, load, str, view } from './shared.js';
 
 const fileName = (video, ext) => `${video.title.replace(/[\\/:*?"<>|]/g, '')}.${ext}`;

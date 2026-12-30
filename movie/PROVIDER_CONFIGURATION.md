@@ -20,7 +20,7 @@ Only characters go through image-to-3D. Sets and props are always built in Blend
 
 ## Claude
 
-Uses the AI chosen under **System > AI**, Claude Code or Codex, with your own sign-in, through the same `server/src/ai.js` as the rest of the studio (`CLAUDE_MODEL`, `CLAUDE_BIN`, `CODEX_BIN`). Calls count towards your usage limits. The dashboard counts calls, not their price.
+Uses the AI chosen under **System > AI**, Claude Code or Codex, with your own sign-in, through the same `server/src/engines/ai.js` as the rest of the studio (`CLAUDE_MODEL`, `CLAUDE_BIN`, `CODEX_BIN`). Calls count towards your usage limits. The dashboard counts calls, not their price.
 
 ## ComfyUI
 

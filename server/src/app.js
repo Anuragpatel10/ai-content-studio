@@ -1,16 +1,20 @@
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
-import { HttpError, ROOT, UPLOADS } from './lib.js';
-import { AUDIO } from './voice.js';
+import { HttpError, ROOT, UPLOADS } from './core/lib.js';
+import { AUDIO } from './engines/voice.js';
 import videos from './features/videos/routes.js';
-import library from './routes/library.js';
+import series from './features/series/routes.js';
+import characters from './features/characters/routes.js';
+import voices from './features/voices/routes.js';
+import uploads from './features/uploads/routes.js';
+import channels from './features/channels/routes.js';
 import ideas from './features/ideas/routes.js';
 import plans from './features/plans/routes.js';
 import overnight from './features/overnight/routes.js';
-import grow from './routes/grow.js';
-import channels from './features/channels/routes.js';
-import studio from './routes/studio.js';
+import analytics from './features/analytics/routes.js';
+import settings from './features/settings/routes.js';
+import system from './features/system/routes.js';
 
 /** `movies` is the running movie studio (see movie/). Without it, as in the older tests, the app works as before. */
 export function createApp({ movies } = {}) {
@@ -34,7 +38,7 @@ export function createApp({ movies } = {}) {
     app.use('/api/movies', movies.routes);
   }
   app.use('/api/videos', videos);
-  app.use('/api', library, channels, ideas, plans, overnight, grow, studio);
+  app.use('/api', series, characters, voices, uploads, channels, ideas, plans, overnight, analytics, settings, system);
   app.use('/api', (req, res, next) => next(new HttpError(404, 'Not found')));
 
   const dist = path.join(ROOT, '..', 'client', 'dist');

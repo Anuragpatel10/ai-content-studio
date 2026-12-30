@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const UPLOADS = process.env.UPLOADS_DIR || path.join(ROOT, 'uploads');
 export const BACKUPS = process.env.BACKUPS_DIR || path.join(ROOT, 'backups');
 

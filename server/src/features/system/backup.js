@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import mongoose from 'mongoose';
-import { BACKUPS, UPLOADS } from './lib.js';
-import { Channel, Character, Settings, Video, VoiceSample, settings } from './models.js';
-import { AUDIO, plan } from './voice.js';
-import { RENDERS } from './render.js';
+import { BACKUPS, UPLOADS } from '../../core/lib.js';
+import { Channel, Character, Settings, Video, VoiceSample, settings } from '../../core/models.js';
+import { AUDIO, plan } from '../../engines/voice.js';
+import { RENDERS } from '../../engines/render.js';
 
 /** Write every collection to one JSON file and keep the newest 14. */
 export async function backup() {

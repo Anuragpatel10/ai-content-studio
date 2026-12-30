@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { AUDIO, record, stopVoices, voiceStatus } from '../../../server/src/voice.js';
+import { AUDIO, record, stopVoices, voiceStatus } from '../../../server/src/engines/voice.js';
 import { config } from '../config.ts';
 import { FatalError } from '../errors.ts';
 

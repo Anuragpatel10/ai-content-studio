@@ -40,7 +40,7 @@ Choose under **System > AI**. Claude is used until you change it. Sign in once: 
 - Each scene picture takes about one to two minutes and counts towards your usage limits. A picture you upload yourself is never replaced.
 - The daily idea run is off until you turn it on under **Ideas**, because it uses the AI every day.
 
-The code is in `server/src/ai.js`, `writer.js`, `ideas.js` and `pictures.js`.
+The code is in `server/src/engines/` (`ai.js`, `writer.js`, `pictures.js`) and `server/src/features/ideas/finder.js`.
 
 ## Voices
 
@@ -53,14 +53,14 @@ The model (145 MB) is downloaded once, on first use, to `server/.data/voices`. R
 - The model's licence (OpenRAIL-M) allows commercial use, but you must tell viewers the voice is machine-made. The studio adds a line to the video description. Keep it.
 - Voice samples under **Characters** are only stored. Voice cloning is not built.
 
-The code is in `server/src/voice.js`, `voice-engine.js` and `hindi.js`.
+The code is in `server/src/engines/`: `voice.js`, `voice-engine.js` and `hindi.js`.
 
 ## Finished videos
 
 **Produce video** records the voices, draws missing pictures and makes an MP4 with ffmpeg: 1080p, a slow move over each picture, burned-in Hindi captions and AAC sound.
 Files are kept in `server/.data/renders`, newest version only. There is no music: add it in YouTube Studio or a video editor.
 
-The code is in `server/src/worker.js` and `render.js`.
+The code is in `server/src/worker.js` and `server/src/engines/render.js`.
 
 ## AI studio
 

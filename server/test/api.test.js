@@ -51,13 +51,13 @@ const { MongoMemoryServer } = await import('mongodb-memory-server-core');
 const { default: mongoose } = await import('mongoose');
 const { createApp } = await import('../src/app.js');
 const { tick, writersDone, stopWriters, makersDone, stopMakers } = await import('../src/worker.js');
-const { clean } = await import('../src/pictures.js');
-const { captions } = await import('../src/render.js');
-const { timeScenes } = await import('../src/writer.js');
-const { inWindow, ROOT } = await import('../src/lib.js');
-const { holdReason, sample } = await import('../src/system.js');
-const { splitScript } = await import('../src/engines.js');
-const M = await import('../src/models.js');
+const { clean } = await import('../src/engines/pictures.js');
+const { captions } = await import('../src/engines/render.js');
+const { timeScenes } = await import('../src/engines/writer.js');
+const { inWindow, ROOT } = await import('../src/core/lib.js');
+const { holdReason, sample } = await import('../src/core/system.js');
+const { splitScript } = await import('../src/core/catalog.js');
+const M = await import('../src/core/models.js');
 
 /** Made-up records for the tests only. The app itself never creates any. */
 async function fixture() {
@@ -328,7 +328,7 @@ test('a channel shows its work, and its defaults reach every new video', async (
 
 test('launch plan: four weeks of slots that can be filled, moved and emptied', async () => {
   const { addDays } = await import('../src/features/plans/service.js');
-  const { dayKey, monday } = await import('../src/lib.js');
+  const { dayKey, monday } = await import('../src/core/lib.js');
   const c = await M.Channel.create({ name: 'Plan channel' });
   const url = `/api/plans/${c.id}`;
   const video = (title, format, status = 'draft') => M.Video.create({ title, format, status, channel: c._id });
@@ -374,7 +374,7 @@ test('launch plan: four weeks of slots that can be filled, moved and emptied', a
 
 test('launch plan: a one-week plan from before is carried over', async () => {
   const { addDays } = await import('../src/features/plans/service.js');
-  const { dayKey, monday } = await import('../src/lib.js');
+  const { dayKey, monday } = await import('../src/core/lib.js');
   const c = await M.Channel.create({ name: 'Old plan' }); const v = await M.Video.create({ title: 'Kept', channel: c._id });
   const id = new mongoose.Types.ObjectId(); const start = dayKey(monday());
   await M.Plan.collection.insertOne({ channel: c._id, hours: 6, shortsDays: [1, 3], longDay: 5, time: '18:30', weekStart: start, items: [{ day: 0, label: 'Write scripts', kind: 'task' }, { day: 5, label: 'Kept', kind: 'long', video: v._id, _id: id }] });
@@ -471,7 +471,7 @@ test('a new episode joins its series, and the writer knows only the earlier ones
 });
 
 test('characters: matched by either spelling, chosen for a video, drawn and listed', async () => {
-  const { inScene } = await import('../src/cast.js');
+  const { inScene } = await import('../src/core/names.js');
   const last = () => JSON.parse(fs.readFileSync(path.join(tmp, 'last.json'), 'utf8')).input;
   const { body: c } = await call('POST', '/api/characters', { name: 'मीकू', aka: 'Meeku, Miku', look: 'Small monkey, red scarf', voice: 'Mohan · Hindi' });
   const { body: d } = await call('POST', '/api/characters', { name: 'Mia', look: 'Tall girl' });
@@ -506,7 +506,7 @@ test('characters: matched by either spelling, chosen for a video, drawn and list
 });
 
 test('a regular character always speaks with its own voice', async () => {
-  const { writeScript } = await import('../src/writer.js');
+  const { writeScript } = await import('../src/engines/writer.js');
   const answer = { design: '', altTitles: [], description: '', tags: [], reels: '', whatsapp: '', scenes: [{ narration: 'एक', speaker: 'Meeku', voice: 'Asha' }, { narration: 'दो', speaker: 'Narrator', voice: 'Asha' }] };
   const out = await (async () => {
     const file = path.join(tmp, 'claude'); const old = fs.readFileSync(file);
@@ -517,7 +517,7 @@ test('a regular character always speaks with its own voice', async () => {
 });
 
 test('the user picks the AI, and it can hand over to the other one', async () => {
-  const { choice, dropNulls, strictSchema, madeBy, ask } = await import('../src/ai.js');
+  const { choice, dropNulls, strictSchema, madeBy, ask } = await import('../src/engines/ai.js');
   const id = String((await M.Video.findOne({ title: 'लाल किले की कहानी' }))._id);
   const rewrite = (narration) => call('POST', `/api/videos/${id}/scenes/suggest`, { action: 'rewrite', scene: { narration } });
   const save = (ai) => call('PATCH', '/api/settings', { ai });
@@ -595,7 +595,7 @@ test('scene times follow the words and add up', () => {
 });
 
 test('numbers and brand words are spelled out for the voice', async () => {
-  const { spoken, number } = await import('../src/hindi.js');
+  const { spoken, number } = await import('../src/engines/hindi.js');
   const say = (t, w) => spoken(t, w).say;
   assert.equal(new Set(Array.from({ length: 100 }, (_, i) => number(i))).size, 100);
   assert.equal(say('1632 में 20,000 मज़दूर'), 'सोलह सौ बत्तीस में बीस हज़ार मज़दूर'.normalize('NFC'));
@@ -618,7 +618,7 @@ test('numbers and brand words are spelled out for the voice', async () => {
 });
 
 test('lines are recorded once, scenes make room, and the track matches the scenes', async () => {
-  const { record } = await import('../src/voice.js');
+  const { record } = await import('../src/engines/voice.js');
   const line = { text: 'एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह', voice: 'Asha · Hindi' };
   const [a, b] = await Promise.all([record(line), record(line)]);
   assert.equal(a.url, b.url); assert.ok(Math.abs(a.sec - 5) < 0.1);
@@ -645,7 +645,7 @@ test('lines are recorded once, scenes make room, and the track matches the scene
 
 test('clean-up removes only recordings no scene uses', async () => {
   const dir = process.env.AUDIO_DIR; const old = new Date(Date.now() - 48 * 3600_000);
-  const { plan } = await import('../src/voice.js');
+  const { plan } = await import('../src/engines/voice.js');
   const s = (await byTitle('मीरा और जादुई पेड़')).scenes[0];
   const used = plan({ text: s.narration, voice: s.voice }, (await M.settings()).pronunciation).file;
   fs.writeFileSync(path.join(dir, 'unused.wav'), 'x');
@@ -694,7 +694,7 @@ async function withEngine(fn) {
 }
 
 test('a slow voice download goes on, a stalled one stops and can be tried again', () => withEngine(async (logged) => {
-  const { ensureVoices, voiceStatus } = await import('../src/voice.js');
+  const { ensureVoices, voiceStatus } = await import('../src/engines/voice.js');
   const later = globalThis.setTimeout;
   globalThis.setTimeout = (f, ms, ...a) => later(f, ms >= 60_000 ? 300 : ms, ...a); // a minute, or more, passes quickly
   const send = (chunks, close) => { globalThis.fetch = async (_, { signal }) => new Response(new ReadableStream({
@@ -712,7 +712,7 @@ test('a slow voice download goes on, a stalled one stops and can be tried again'
 }));
 
 test('the voice engine survives a crash, ignores Node’s own messages and pauses on hold', () => withEngine(async (logged) => {
-  const { record, stopVoices } = await import('../src/voice.js');
+  const { record, stopVoices } = await import('../src/engines/voice.js');
   // Empty model files of the right size, and a stand-in for the speech library inside the child process.
   fs.mkdirSync(process.env.VOICE_MODEL_DIR, { recursive: true });
   for (const [f, n] of Object.entries({ 'duration_predictor.int8.onnx': 3700147, 'text_encoder.int8.onnx': 36416150, 'vector_estimator.int8.onnx': 78400833, 'vocoder.int8.onnx': 25991073, 'tts.json': 8253, 'unicode_indexer.bin': 262144, 'voice.bin': 517168 })) {

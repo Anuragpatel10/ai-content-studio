@@ -1,14 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, UPLOADS } from './lib.js';
+import { ROOT, UPLOADS } from './core/lib.js';
 
 const env = path.join(ROOT, '.env');
 if (fs.existsSync(env)) process.loadEnvFile(env);
 
-const { connect, disconnect } = await import('./db.js');
+const { connect, disconnect } = await import('./core/db.js');
 const { createApp } = await import('./app.js');
 const { startWorker, stopMakers, stopWriters } = await import('./worker.js');
-const { AUDIO, stopVoices } = await import('./voice.js');
+const { AUDIO, stopVoices } = await import('./engines/voice.js');
 const { Orchestrator, movieRoutes, config: movieConfig } = await import('../../movie/src/index.ts');
 
 // The reason of a crash is easily lost in the terminal, so it is also kept in a file. This does not change how a crash ends.

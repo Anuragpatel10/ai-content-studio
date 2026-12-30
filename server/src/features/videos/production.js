@@ -1,8 +1,8 @@
 /** Making a video: writing the script, the queue, and the decision after a night. The work itself is done by worker.js. */
-import { Job, Video } from '../../models.js';
-import { HttpError } from '../../lib.js';
+import { Job, Video } from '../../core/models.js';
+import { HttpError } from '../../core/lib.js';
 import { enqueue, log } from '../../worker.js';
-import { sceneCount, targetSec } from '../../writer.js';
+import { sceneCount, targetSec } from '../../engines/writer.js';
 import { busy, load, str, view } from './shared.js';
 
 export const startScript = (video) => enqueue(video, 'script', { scenes: sceneCount(video.format, targetSec(video)) });

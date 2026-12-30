@@ -3,8 +3,8 @@
  * the channel's feed gives its latest 15 public videos, and oEmbed confirms that a pasted video link works.
  * Only addresses built here are ever fetched, whatever the user typed.
  */
-import { Channel, Video, ViewCount, YtVideo } from './models.js';
-import { dayKey } from './lib.js';
+import { Channel, Video, ViewCount, YtVideo } from '../core/models.js';
+import { dayKey } from '../core/lib.js';
 
 const base = () => process.env.YOUTUBE_URL || 'https://www.youtube.com';
 const HOSTS = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'];

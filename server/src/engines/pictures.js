@@ -6,9 +6,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { renderAsync } from '@resvg/resvg-js';
-import { UPLOADS } from './lib.js';
+import { UPLOADS } from '../core/lib.js';
 import { WriterError, ask } from './ai.js';
-import { inScene } from './cast.js';
+import { inScene } from '../core/names.js';
 
 const SYSTEM = `You are an illustrator who draws rich, polished storybook scenes as SVG code.
 Build depth with a layered background, middle ground and foreground. Use gradients, soft shadows, rim light and a limited palette. Give people and animals believable proportions, clear silhouettes, faces with expression, and limbs that connect to the body.

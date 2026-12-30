@@ -1,8 +1,8 @@
 /** What the parts of the videos feature have in common. */
-import { Job, Video } from '../../models.js';
-import { must, pick } from '../../lib.js';
-import { choice } from '../../ai.js';
-import { placeOf } from '../../series.js';
+import { Job, Video } from '../../core/models.js';
+import { must, pick } from '../../core/lib.js';
+import { choice } from '../../engines/ai.js';
+import { placeOf } from '../series/story.js';
 import { describe } from '../../worker.js';
 import { plannedFor } from '../plans/service.js';
 

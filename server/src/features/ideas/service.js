@@ -1,8 +1,8 @@
 /** The Ideas page: ideas that are kept, and asking for more. How the AI and YouTube are asked is in finder.js. */
-import { Channel, Idea, Series, settings } from '../../models.js';
-import { HttpError, must, pick } from '../../lib.js';
-import { WriterError } from '../../ai.js';
-import { upcoming } from '../../festivals.js';
+import { Channel, Idea, settings } from '../../core/models.js';
+import { HttpError, must, pick } from '../../core/lib.js';
+import { viaAi } from '../../engines/ai.js';
+import { upcoming } from '../../core/festivals.js';
 import * as finder from './finder.js';
 
 export { searches } from './finder.js';
@@ -10,8 +10,6 @@ export { searches } from './finder.js';
 const SOURCES = ['YouTube search', 'Your channel', 'Research'];
 const text = (x) => (typeof x === 'string' ? x : '');
 const channelOf = async (id) => must(await Channel.findById(id), 'Channel');
-/** Messages from the writer are fit to show, so pass them on. */
-const viaAi = async (work) => { try { return await work; } catch (e) { throw e instanceof WriterError ? new HttpError(502, e.message) : e; } };
 
 export async function listIdeas({ kind, status, saved } = {}) {
   const k = ['idea', 'research', 'date'].includes(kind) ? kind : 'idea';
@@ -51,11 +49,4 @@ export const deleteIdea = async (id) => { must(await Idea.findByIdAndDelete(id),
 /** Ask the AI for new ideas. Returns how many were added. */
 export async function findIdeas({ channel, about, format, count } = {}) {
   return (await viaAi(finder.runIdeas({ channelId: text(channel) || undefined, about: text(about), format, count }))).length;
-}
-
-/** Ask the AI what the next episode of a series could be. */
-export async function suggestEpisode(seriesId) {
-  const s = must(await Series.findById(seriesId).populate('channel').populate('episodes', 'title scenes.narration'), 'Series');
-  must(s.channel, 'Channel');
-  return { ...(await viaAi(finder.nextEpisode(s))), channel: s.channel._id };
 }

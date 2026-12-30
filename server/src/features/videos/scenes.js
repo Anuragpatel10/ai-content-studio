@@ -1,14 +1,11 @@
 /** Help with one scene. Everything here is a suggestion: the user still has to save it. */
-import { Character } from '../../models.js';
-import { HttpError, must } from '../../lib.js';
-import { WriterError } from '../../ai.js';
-import { VOICES, next } from '../../engines.js';
-import { drawScene } from '../../pictures.js';
-import { rewriteLine } from '../../writer.js';
+import { Character } from '../../core/models.js';
+import { HttpError, must } from '../../core/lib.js';
+import { viaAi } from '../../engines/ai.js';
+import { VOICES, next } from '../../core/catalog.js';
+import { drawScene } from '../../engines/pictures.js';
+import { rewriteLine } from '../../engines/writer.js';
 import { load, str } from './shared.js';
-
-/** Messages from the writer are fit to show, so pass them on. */
-const viaAi = async (work) => { try { return await work; } catch (e) { throw e instanceof WriterError ? new HttpError(502, e.message) : e; } };
 
 /** Another version of a line, or the next voice for it. */
 export async function suggest(id, { action, scene = {} } = {}, { signal } = {}) {

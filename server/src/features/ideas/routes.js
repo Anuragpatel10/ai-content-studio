@@ -14,6 +14,5 @@ r.patch('/ideas/:id', async (req, res) => res.json(await ideas.changeIdea(req.pa
 r.delete('/ideas/:id', async (req, res) => { await ideas.deleteIdea(req.params.id); res.json({ ok: true }); });
 
 r.get('/searches', async (req, res) => res.json({ items: await ideas.searches(typeof req.query.q === 'string' ? req.query.q : '') }));
-r.get('/series/:id/suggest', async (req, res) => res.json(await ideas.suggestEpisode(req.params.id)));
 
 export default r;

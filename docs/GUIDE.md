@@ -407,7 +407,7 @@ Daily ideas and the backup start only in the exact minute you set. If the app is
 
 None of these folders are in git.
 
-Main collections in `server/src/models.js`: `Channel`, `Video` (with its scenes inside), `Job`, `Series`, `Character`, `VoiceSample`, `Idea`, `Plan`, `YtVideo`, `ViewCount` and `Settings`. AI studio's collections start with `movie_` and are in `movie/src/db.ts`.
+Main collections in `server/src/core/models.js`: `Channel`, `Video` (with its scenes inside), `Job`, `Series`, `Character`, `VoiceSample`, `Idea`, `Plan`, `YtVideo`, `ViewCount` and `Settings`. AI studio's collections start with `movie_` and are in `movie/src/db.ts`.
 
 **Safe clean-up** deletes pictures, recordings and renders that nothing uses and that are more than a day old. An AI studio film can fill the disk through `projects/<slug>/renders/frames`. You can delete that folder once the film is finished.
 
@@ -415,18 +415,28 @@ Main collections in `server/src/models.js`: `Channel`, `Video` (with its scenes 
 
 Everything is under `/api` and uses JSON. Errors look like `{ "error": "message" }`.
 
-The server is moving to **feature folders**. Videos, Channels, Ideas, Launch plan and Overnight are done. In each one, `routes.js` reads the request and sends the answer, and `service.js` holds the rules and the database work. A route never uses the database itself, and a test checks this. The other features are still in `routes/`.
+The server in `server/src` has three folders:
+
+- `features/`: one folder for each part of the app. `routes.js` reads the request and sends the answer, and `service.js` holds the rules and the database work. A route never uses the database itself, and a test checks this.
+- `engines/`: what makes things: the AI, the writer, pictures, voices, rendering and YouTube.
+- `core/`: what everything shares: the database, stored fields, festival dates and small helpers.
+
+`index.js` starts the server, `app.js` connects the addresses and `worker.js` does the background work.
 
 | Address | Code | For |
 |---|---|---|
 | `/api/videos` | `features/videos/` | `service.js` creates and edits, `production.js` makes, `scenes.js` helps with one scene, `publishing.js` has the downloads and the YouTube link |
 | `/api/channels` | `features/channels/` | Channels and YouTube links |
-| `/api/series`, `/characters`, `/voices`, `/uploads` | `routes/library.js` | Things videos use |
-| `/api/ideas`, `/searches`, `/series/:id/suggest` | `features/ideas/` | Ideas. `finder.js` asks the AI and YouTube |
+| `/api/series` | `features/series/` | Series, and the AI's next episode. `story.js` tells the AI about earlier episodes |
+| `/api/characters` | `features/characters/` | Characters and their portraits |
+| `/api/voices`, `/speech` | `features/voices/` | Voice samples, speaking one line |
+| `/api/uploads` | `features/uploads/` | Receiving pictures |
+| `/api/ideas`, `/searches` | `features/ideas/` | Ideas. `finder.js` asks the AI and YouTube |
 | `/api/plans` | `features/plans/` | Launch plan |
 | `/api/overnight`, `/overnight/queue` | `features/overnight/` | Night queue |
-| `/api/analytics`, `/patterns` | `routes/grow.js` | Public numbers |
-| `/api/summary`, `/settings`, `/system`, `/ai`, `/speech` | `routes/studio.js` | Status, settings, the choice of AI, backups, speaking one line |
+| `/api/analytics`, `/patterns` | `features/analytics/` | Public numbers |
+| `/api/settings`, `/ai` | `features/settings/` | Settings and the choice of AI |
+| `/api/summary`, `/system` | `features/system/` | Status, backups, clean-up |
 | `/api/movies` | `movie/src/routes.ts` | AI studio ([details](../movie/CONTRACTS.md)) |
 
 Files are served from `/uploads`, `/audio` and `/movie-files`.
@@ -461,12 +471,12 @@ Most settings are in the app. For the rest, copy `server/.env.example` to `serve
 | The Guide page | `client/src/pages/Guide.jsx` |
 | Page addresses | `client/src/main.jsx` |
 | Colours and layout | `client/src/styles.css`, `client/src/ui.jsx` |
-| Which AIs can be chosen | `ENGINES` in `server/src/ai.js` |
-| How scripts are written | `SYSTEM` and `SCRIPT` in `server/src/writer.js` |
-| How pictures are drawn | `SYSTEM` in `server/src/pictures.js` |
-| Captions and camera moves | `server/src/render.js` |
-| Festival dates | `server/src/festivals.js`. Add new dates every year |
-| Stored fields | `server/src/models.js` |
+| Which AIs can be chosen | `ENGINES` in `server/src/engines/ai.js` |
+| How scripts are written | `SYSTEM` and `SCRIPT` in `server/src/engines/writer.js` |
+| How pictures are drawn | `SYSTEM` in `server/src/engines/pictures.js` |
+| Captions and camera moves | `server/src/engines/render.js` |
+| Festival dates | `server/src/core/festivals.js`. Add new dates every year |
+| Stored fields | `server/src/core/models.js` |
 | AI studio agents | `movie/src/agents/` |
 
 Run the tests after a change:

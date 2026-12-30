@@ -1,6 +1,6 @@
 /** The night queue: which videos wait, in what order, and what came of them. The making itself is in worker.js. */
-import { Job, Settings, Video, settings } from '../../models.js';
-import { HttpError, TIME, inWindow, must, pick } from '../../lib.js';
+import { Job, Settings, Video, settings } from '../../core/models.js';
+import { HttpError, TIME, inWindow, must, pick } from '../../core/lib.js';
 import { describe } from '../../worker.js';
 
 /** Waiting and running videos, in the order they will be made. */

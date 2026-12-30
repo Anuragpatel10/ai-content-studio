@@ -21,7 +21,7 @@ const { values: v, positionals: [command = 'help', ...rest] } = parseArgs({ allo
 const port = Number(process.env.LOCAL_DB_PORT) || 27027;
 const up = await new Promise<boolean>((ok) => { const s = net.connect(port, '127.0.0.1', () => { s.destroy(); ok(true); }); s.on('error', () => ok(false)); });
 if (!process.env.MONGODB_URI && up) process.env.MONGODB_URI = `mongodb://127.0.0.1:${port}/content_studio`;
-const { connect, disconnect } = await import('../../server/src/db.js');
+const { connect, disconnect } = await import('../../server/src/core/db.js');
 const { Orchestrator } = await import('./orchestrator.ts');
 const { Log, Project, Task } = await import('./db.ts');
 const { projectDir } = await import('./storage.ts');
