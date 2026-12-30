@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useAct, useGet } from '../../api.js';
 import { Area, Btn, Empty, Field, Modal, Opt, Select } from '../../ui.jsx';
-import { DEFAULTS, Download, Feeling, Lines, NeedsModel, Progress, Sound, TextFile, Tuning, VS, VoiceSelect, jobSound, secs, useJob, useLines, useModel, useOptions } from './parts.jsx';
+import { Acting, DEFAULTS, Download, Feeling, Lines, NeedsModel, Progress, Sound, TextFile, Tuning, VS, VoiceSelect, jobSound, secs, useJob, useLines, useModel, useOptions } from './parts.jsx';
 
 /** Put a finished recording into one of the user's videos. */
 function Place({ job }) {
@@ -72,7 +72,7 @@ export function Emotions() {
         <Field label="A line to try"><Area rows={2} value={text} maxLength={400} onChange={setText} placeholder="तुम वापस आ गए! मुझे यकीन नहीं हो रहा।" className="input vs-text" /></Field>
         <h3>Feelings <span className="muted sm">Choose up to {MOST} to compare</span></h3>
         <div className="vs-feelings">{o.emotions.map((e) => <button type="button" key={e.id} className={`opt ${on.includes(e.id) ? 'on' : ''}`} style={{ '--c': `var(--${e.tone})` }} aria-pressed={on.includes(e.id)} disabled={!on.includes(e.id) && on.length >= MOST} onClick={() => flip(e.id)}><i />{e.name}</button>)}</div>
-        <div className="grid" style={{ '--n': 2 }}><VoiceSelect value={v.profile} model={model} onChange={(p) => setV((x) => ({ ...x, ...p }))} /><Field label="Style"><Select value={v.style} onChange={set('style')} options={o.styles.map((s) => [s.id, s.loose ? `${s.name} (not always clear)` : s.name])} /></Field></div>
+        <div className="grid" style={{ '--n': 2 }}><VoiceSelect value={v.profile} model={model} onChange={(p) => setV((x) => ({ ...x, ...p }))} /><Field label="Style"><Select value={v.style} onChange={set('style')} options={o.styles.map((s) => [s.id, s.loose ? `${s.name} (not always clear)` : s.name])} /></Field><Acting v={v} set={set} model={model} /></div>
         <div className="vs-opts">{[[20, 'Light'], [50, 'Medium'], [85, 'Strong']].map(([n, name]) => <Opt key={n} on={v.intensity === n} title={name} onClick={() => set('intensity')(n)} />)}</div>
         <details><summary>Speed, pitch and more</summary><div style={{ marginTop: 12 }}><Tuning v={v} set={set} model={model} /></div></details>
         <div className="row wrap"><Btn kind="primary" disabled={!text.trim() || !on.length || busy || !works} onClick={make}>Hear {on.length === 1 ? 'it' : `all ${on.length}`}</Btn><span className="muted sm">The model is told the feeling in words, so each try is a little different.</span></div>

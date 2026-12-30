@@ -106,7 +106,7 @@ export async function profileSound(id) {
 }
 
 // --- Characters -------------------------------------------------------------------------------------------------
-const SPEECH = ['profile', 'emotion', 'intensity', 'style', 'speed', 'pitch', 'energy', 'strictness', 'accent', 'instructions'];
+const SPEECH = ['profile', 'emotion', 'intensity', 'style', 'speed', 'pitch', 'energy', 'strictness', 'acting', 'accent', 'instructions'];
 export const listCast = () => Character.find().select('name aka tagline art speech voice').sort('createdAt').lean();
 export async function setCharacterVoice(id, input = {}) {
   const c = must(await Character.findById(id), 'Character');

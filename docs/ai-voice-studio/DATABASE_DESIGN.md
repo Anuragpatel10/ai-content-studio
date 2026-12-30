@@ -25,6 +25,7 @@ Everything is in the existing MongoDB database `content_studio`. The models are 
 | `note`, `error` | What it is doing or why it stopped, in words |
 | `model`, `modelVersion` | What spoke |
 | `lines[]` | Speaker, words, voice, feeling, style, speed, pitch, pauses, cuts, volume. Then the result: `raw` (as the model made it), `file` (with cuts and speed), `sec`, `quality`, and `made` (time, tries, memory) |
+| `lines[].acting` | `voice` or `feeling`: what matters more when a saved voice shows a feeling. Also in `characters.speech` |
 | `mix` | Music, effects, even loudness |
 | `output` | The finished recording |
 | `video`, `scenes[]` | For videos: one recording per scene, and when it was sent |
@@ -52,7 +53,7 @@ Older documents without these fields work as before, so there is no migration. G
 |---|---|---|
 | `server/.data/voice-studio/takes` | Lines. The name is a hash of everything that decides the sound, so the same line is never made twice | Only through the API, by job |
 | `…/references` | Recordings of voices | Only through the API, by voice |
-| `…/moods` | Short samples of a saved voice in a mood. Deleted together with the voice | No |
+| `…/moods` | Short samples in a mood. Those of a saved voice are deleted together with it. `acted-…` files are of invented voices and shared by all | No |
 | `…/finished` | Joined recordings | Only through the API, by job |
 | `…/sounds` | Music and effects | Only through the API |
 | `…/tmp` | Unfinished work, emptied at every start | No |

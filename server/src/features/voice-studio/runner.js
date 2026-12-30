@@ -74,10 +74,10 @@ async function produce(job, signal) {
     const plan = (l, voice) => {
       const profile = voices.get(String(l.profile ?? '')) ?? voice;
       const request = {
-        text: l.text, words, seed: l.seed, steps, cfg: 1.5 + l.strictness / 100, voice: l.voice, delivery: { emotion: l.emotion, intensity: l.intensity, style: l.style, energy: l.energy, accent: l.accent, instructions: l.instructions },
+        text: l.text, words, seed: l.seed, steps, cfg: 1.5 + l.strictness / 100, voice: l.voice, acting: l.acting, delivery: { emotion: l.emotion, intensity: l.intensity, style: l.style, energy: l.energy, accent: l.accent, instructions: l.instructions },
         reference: profile?.file ? inside('refs', profile.file) : undefined, design: profile?.file ? undefined : profile?.design,
       };
-      const key = hash([job.model, can.version, a.prepare(l.text, words), l.voice, profile?.file, request.design, can.instructions && [instruction(request.delivery), l.style === 'laugh'], can.seed && l.seed, can.strictness && request.cfg, can.seed && steps]);
+      const key = hash([job.model, can.version, a.prepare(l.text, words), l.voice, profile?.file, request.design, can.instructions && [instruction(request.delivery), l.style === 'laugh'], can.seed && l.seed, can.strictness && request.cfg, can.seed && steps, ...(can.clone && l.acting === 'feeling' && instruction(request.delivery) ? ['feeling'] : [])]);
       return { request, raw: `${key}.wav` };
     };
 

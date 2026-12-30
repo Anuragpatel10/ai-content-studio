@@ -33,7 +33,7 @@ All addresses start with `/api/voice-studio`. Requests and answers are JSON unle
 | `POST /voices/:id/again` | Another version of a designed voice |
 | `PATCH /voices/:id`, `DELETE /voices/:id` | Change or delete, including its files |
 | `GET /voices/:id/audio` | The recording |
-| `GET /characters`, `PUT /characters/:id` | `{ profile, emotion, intensity, style, speed, pitch, energy, strictness, accent, instructions }` |
+| `GET /characters`, `PUT /characters/:id` | `{ profile, emotion, intensity, style, speed, pitch, energy, strictness, acting, accent, instructions }` |
 
 ## Speech
 
@@ -49,10 +49,10 @@ A line:
 
 ```json
 { "speaker": "Meera", "text": "डरो मत, मैं हूँ!", "profile": "<voice id>", "emotion": "happy", "intensity": 60, "style": "normal",
-  "speed": 1, "pitch": 0, "energy": 50, "strictness": 50, "accent": "", "instructions": "", "pauseBefore": 0, "pauseAfter": 0.35 }
+  "speed": 1, "pitch": 0, "energy": 50, "strictness": 50, "acting": "voice", "accent": "", "instructions": "", "pauseBefore": 0, "pauseAfter": 0.35 }
 ```
 
-Only `text` is required. `speed` is 0.6 to 1.6, `pitch` −6 to 6 half tones, the others 0 to 100.
+Only `text` is required. `speed` is 0.6 to 1.6, `pitch` −6 to 6 half tones, the others 0 to 100. `acting` is `voice` (a saved voice stays itself, feelings are gentle) or `feeling` (stronger, but less like the saved voice).
 
 ## Jobs
 

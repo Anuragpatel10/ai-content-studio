@@ -16,7 +16,7 @@ import { ACTIVE } from './runner.js';
 const OPEN = ['queued', ...ACTIVE];
 export const open = (j) => OPEN.includes(j.state);
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : undefined);
-const DELIVERY = ['emotion', 'intensity', 'style', 'speed', 'pitch', 'energy', 'strictness', 'accent', 'instructions'];
+const DELIVERY = ['emotion', 'intensity', 'style', 'speed', 'pitch', 'energy', 'strictness', 'acting', 'accent', 'instructions'];
 const LINE = [...DELIVERY, 'speaker', 'profile', 'character', 'voice', 'text', 'pauseBefore', 'pauseAfter', 'gain', 'fadeIn', 'fadeOut', 'trimStart', 'trimEnd', 'seed', 'scene', 'by'];
 
 /** Lines from the browser, with only what a line may have. Numbers outside their limits are refused by the model. */
@@ -29,6 +29,7 @@ function cleanLines(list, max = 400) {
     const line = { ...pick(l, LINE), text };
     for (const k of ['profile', 'character', 'scene', 'voice', 'accent', 'instructions']) if (!line[k]) delete line[k];
     if (line.emotion && !EMOTION_IDS.includes(line.emotion)) throw new HttpError(400, 'That feeling is not known');
+    if (line.acting && !['voice', 'feeling'].includes(line.acting)) throw new HttpError(400, 'Choose whether the voice or the feeling comes first');
     if (line.style && !STYLE_IDS.includes(line.style)) throw new HttpError(400, 'That style is not known');
     return line;
   });

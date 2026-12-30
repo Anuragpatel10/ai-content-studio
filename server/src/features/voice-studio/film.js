@@ -27,7 +27,7 @@ export async function speakForFilm({ speaker, text, to, signal }) {
   const voice = (String(line.profile) !== String(narrator._id) && await VoiceProfile.findById(line.profile).lean()) || narrator;
   const from = voice.file ? voice : narrator; const raw = `${to}.raw.wav`;
   const { made } = await gpu.run(a, { note: 'voices for a film', signal }, () => voiceLine(MODEL, {
-    text, words: s.pronunciation, seed: from.seed ?? 0, steps: s.voiceStudio.steps, cfg: 1.5 + (line.strictness ?? 50) / 100, reference: inside('refs', from.file), out: raw,
+    text, words: s.pronunciation, seed: from.seed ?? 0, steps: s.voiceStudio.steps, cfg: 1.5 + (line.strictness ?? 50) / 100, acting: line.acting, reference: inside('refs', from.file), out: raw,
     delivery: { emotion: line.emotion, intensity: line.intensity, style: line.style, energy: line.energy, accent: line.accent, instructions: line.instructions },
   }, { signal }));
   try { await save(to, wav(await decode(raw, { filters: lineFilters({ ...line, speed: speedOf(line) }, made.sec), signal }))); } finally { await fs.rm(raw, { force: true }); }

@@ -240,6 +240,7 @@ To give a video these voices: open **Script to Voice**, choose the video, press 
 
 - **Listen before you publish.** The app notices silence, gaps and lines that are cut off, but not a wrong word or a wrong feeling. Press **Again** for another try.
 - **Changed words need a new recording.** Until then the scene uses its studio voice again.
+- **Voice or feeling?** A saved voice shows feelings only gently. Choose **A stronger feeling** under **More important** for a line or a character. It then sounds less like the saved voice, sometimes like another person.
 - **Whisper, shout, crying, laughing and singing** are only hinted at.
 - **Copy only voices you may copy.** The app asks for this and saves your answer with the date.
 

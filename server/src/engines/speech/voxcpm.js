@@ -93,8 +93,8 @@ export const voxcpm = {
     name: 'VoxCPM2', version: '2.0.3', maker: 'OpenBMB', licence: 'Apache-2.0', commercial: true, source: 'https://huggingface.co/openbmb/VoxCPM2',
     languages: ['Hindi', 'English'], more: 'Arabic, Burmese, Chinese, Danish, Dutch, Finnish, French, German, Greek, Hebrew, Indonesian, Italian, Japanese, Khmer, Korean, Lao, Malay, Norwegian, Polish, Portuguese, Russian, Spanish, Swahili, Swedish, Tagalog, Thai, Turkish and Vietnamese',
     device: onCpu() ? 'cpu' : 'gpu', vramGb: VRAM_GB, downloadGb: 5, rate: 48000, maxChars: 260,
-    clone: true, design: true, emotions: true, styles: true, instructions: true, strictness: true, seed: true, streaming: true,
-    limits: ['A saved voice shows feelings only gently. Listen, and make a line again if it is too flat.', 'Feelings and styles are asked for in words, so the result varies. Make a line again if it is not right.', 'Whisper, shout, crying, laughing and singing are only hinted at.', 'It has no setting for stressing one word.'],
+    clone: true, design: true, emotions: true, styles: true, instructions: true, strictness: true, acting: true, seed: true, streaming: true,
+    limits: ['A saved voice shows feelings only gently. Choose “A stronger feeling” for more, but then it sounds less like itself.', 'Feelings and styles are asked for in words, so the result varies. Make a line again if it is not right.', 'Whisper, shout, crying, laughing and singing are only hinted at.', 'It has no setting for stressing one word.'],
   }),
   /** Video memory to ask the scheduler for. When the model is already in it, only a little more is needed. */
   needs: () => (onCpu() ? 0 : last?.loaded ? 0.3 : VRAM_GB),

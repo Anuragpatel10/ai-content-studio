@@ -13,7 +13,9 @@
 | "The voice engine was stopped, probably because the computer ran out of memory" | Close other programs, or give WSL more memory in `.wslconfig`. Then press **Continue** |
 | "The voice engine stopped unexpectedly" | Press **Try again**. The reason is in the terminal of the server, in lines that start with `[voxcpm]` |
 | A word is read wrongly | Add it under **Network > Words the voices say wrongly**, in Devanagari. Then speak the line again |
-| A feeling is too weak or too strong | Move **How strong**, or raise **Follow the voice and feeling**. Then press **Again**: every try is a little different |
+| A feeling is too weak | Choose **A stronger feeling** under **More important**. The line then sounds less like the saved voice |
+| A line sounds like another person | Choose **The same voice** under **More important** |
+| A feeling is still not right | Move **How strong**, or raise **Follow the voice and feeling**. Then press **Again**: every try is a little different |
 | The voice buzzes or sounds strained | Lower **Follow the voice and feeling**, and use shorter lines |
 | A copied voice is not similar | Record 8 to 20 seconds in a quiet room without music, one person, close to the microphone |
 | "Listen to this line: it may be…" | The measurement found something odd and three tries did not fix it. Listen, then press **Again** or change the words |

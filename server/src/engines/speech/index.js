@@ -3,8 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { gpuHolder, probeGpu, withGpu } from '../../../../movie/src/gpu.ts';
-import { decode, level, measure, save, tidy, wav } from './audio.js';
-import { instruction, moodWords } from './delivery.js';
+import { decode, level, measure, pitchOf, save, tidy, wav } from './audio.js';
+import { hindiMoodWords, instruction, moodWords } from './delivery.js';
 import { chunks } from './text.js';
 import { DIRS } from './paths.js';
 import { SpeechError } from './errors.js';
@@ -40,11 +40,21 @@ const PROBLEM = { silent: 'it was silent', 'too long': 'it was much too long for
 export const whyBad = (issues) => issues.map((i) => PROBLEM[i]).join(' and ');
 
 /**
- * A few seconds of the saved voice in the wanted mood, for lines where instructions alone do nothing. Made once for each voice and way of speaking, then kept.
+ * A few seconds in the wanted mood, for lines where instructions alone do little. Made once for each voice and way of speaking, then kept.
+ * Normally the saved voice speaks it, so the voice stays itself and the feeling is gentle. When the feeling comes first, another voice of the same
+ * kind plays it freely: the feeling is much stronger, but the line sounds less like the saved voice.
  */
 async function moodFor(a, r, o) {
-  const way = r.reference && a.needsMood?.(r.text) ? instruction(r.delivery) : '';
+  const strong = r.acting === 'feeling'; const hindi = !!a.needsMood?.(r.text);
+  const way = r.reference && a.needsMood && (strong || hindi) ? instruction(r.delivery) : '';
   if (!way) return {};
+  if (strong) {
+    const pitch = pitchOf(await decode(r.reference, { signal: o.signal })) ?? 200;
+    const design = pitch < 165 ? 'an Indian man' : pitch < 290 ? 'an Indian woman' : 'an Indian child'; const words = hindiMoodWords(r.delivery.emotion);
+    const file = path.join(DIRS.moods, `acted-${createHash('sha256').update(JSON.stringify([a.id, a.getCapabilities().version, design, way, words])).digest('hex').slice(0, 24)}.wav`);
+    if (!await fs.stat(file).catch(() => null)) { await fs.mkdir(DIRS.moods, { recursive: true }); await speak(a, { text: words, design, delivery: r.delivery, seed: 1, steps: r.steps, cfg: 2, out: file }, o); }
+    return { mood: file, moodText: words };
+  }
   const text = moodWords(r.delivery.emotion);
   const file = path.join(DIRS.moods, `${path.basename(r.reference, '.wav')}-${createHash('sha256').update(JSON.stringify([a.id, a.getCapabilities().version, way, text])).digest('hex').slice(0, 16)}.wav`);
   if (!await fs.stat(file).catch(() => null)) { await fs.mkdir(DIRS.moods, { recursive: true }); await speak(a, { text, reference: r.reference, delivery: r.delivery, seed: 1, steps: r.steps, cfg: 2.5, out: file }, o); }

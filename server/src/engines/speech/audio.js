@@ -87,6 +87,23 @@ export function peaks(pcm, n = 240) {
   return Array.from({ length: Math.min(n, x.length) }, (_, i) => { let m = 0; for (let j = i * size; j < Math.min(x.length, (i + 1) * size); j++) { const a = Math.abs(x[j]); if (a > m) m = a; } return Math.round((m / 32768) * 100); });
 }
 
+/** The middle pitch of a voice in Hz, or null when nothing is voiced. Enough to tell a deep voice from a high one. */
+export function pitchOf(pcm, rate = 48000) {
+  const step = Math.round(rate / 8000); const hz = rate / step; const n = Math.floor(pcm.length / 2 / step); const x = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; for (let k = 0; k < step; k++) s += pcm.readInt16LE((i * step + k) * 2); x[i] = s / step / 32768; }
+  const size = Math.round(hz * 0.05); const found = [];
+  for (let at = 0; at + size * 3 < n && found.length < 400; at += size) {
+    let power = 0; for (let i = 0; i < size; i++) power += x[at + i] ** 2;
+    if (power / size < 1e-4) continue;
+    const score = [];
+    for (let lag = Math.floor(hz / 450); lag <= hz / 70; lag++) { let sum = 0; let other = 0; for (let i = 0; i < size; i++) { sum += x[at + i] * x[at + i + lag]; other += x[at + i + lag] ** 2; } score.push([lag, sum / Math.sqrt(power * other || 1)]); }
+    const top = Math.max(...score.map((s) => s[1])); if (top < 0.6) continue;
+    const first = score.findIndex((s) => s[1] > top * 0.92); let best = first; while (score[best + 1]?.[1] > score[best][1]) best++; // the first strong peak: its multiples match too
+    found.push(hz / score[best][0]);
+  }
+  return found.length < 5 ? null : found.sort((a, b) => a - b)[found.length >> 1];
+}
+
 /** Find what is wrong with a recording that a voice should be copied from. `problems` stop it, `advice` does not. */
 export function judgeReference(info, m) {
   const problems = []; const advice = [];

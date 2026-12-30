@@ -87,7 +87,7 @@ export function matchVoices(lines, characters, narrator) {
     if (!s?.profile && l.speaker !== 'Narrator') unknown.add(l.speaker);
     const own = s && {
       ...((!l.emotion || l.emotion === 'neutral') && s.emotion !== 'neutral' && { emotion: s.emotion, intensity: s.intensity }), ...((!l.style || l.style === 'normal') && { style: s.style }),
-      speed: Math.min(1.6, Math.max(0.6, (l.speed ?? 1) * (s.speed ?? 1))), pitch: s.pitch, energy: s.energy, strictness: s.strictness, accent: s.accent, instructions: s.instructions,
+      speed: Math.min(1.6, Math.max(0.6, (l.speed ?? 1) * (s.speed ?? 1))), pitch: s.pitch, energy: s.energy, strictness: s.strictness, acting: s.acting, accent: s.accent, instructions: s.instructions,
     };
     return { ...l, ...own, character: c?._id, profile: l.profile ?? s?.profile ?? narrator ?? undefined };
   });

@@ -8,7 +8,7 @@
 | Multi-Speaker Dialogue, Script to Voice, Scene Audio Manager | Done |
 | Audio Editor | Done: cuts, fades, volume, speed, pitch, pauses, order, music, effects, export |
 | Voice Cloning | Done. Not yet tried with a real microphone recording |
-| Emotional Voice Studio | **Partly.** 20 feelings and 14 styles can be chosen, but a saved voice shows them only gently |
+| Emotional Voice Studio | Done, with a limit of the model: for each line you choose between the same voice with gentle feelings, and stronger feelings in a less similar voice |
 | Model Manager, Generation History, Voice Settings | Done |
 | 10 agents | Done. Two may ask the AI; their use with a real AI answer was only tested with prepared answers |
 | Videos to MP4 | Done and tested with the real model |
@@ -22,7 +22,7 @@
 
 ## Open
 
-1. Listen to the samples and decide whether the feelings are strong enough. A stronger way exists, but it changes the voice.
+1. Listen, and decide for each character whether the voice or the feeling matters more.
 2. Try voice cloning with your own recording.
 3. If the feelings are not enough, try Chatterbox Multilingual (Hindi) as another adapter.
 

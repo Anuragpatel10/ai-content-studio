@@ -29,7 +29,7 @@ worker.js (every 0.7 s) ─► runner.js (supervisor) ◄───┘
 
 1. Numbers and symbols become words, and your pronunciations are applied (`hindi.js`).
 2. Long texts are cut at sentence ends into parts of up to 260 characters.
-3. A Hindi line with a feeling needs a mood sample: the saved voice, speaking one English sentence in that mood. It is made once and kept.
+3. A Hindi line with a feeling needs a mood sample: the saved voice, speaking one English sentence in that mood. It is made once and kept. When **A stronger feeling** is chosen, for Hindi or English, the sample comes from another voice of the same kind, played freely in Hindi.
 4. The model speaks the part. A take that runs much longer than the text can take is stopped.
 5. The take is measured. If it does not fit the text, it is made again with another seed, up to three times. The best one is kept and marked if it is still odd.
 6. Silence at the ends is cut, the volume is made even, and the parts are joined.

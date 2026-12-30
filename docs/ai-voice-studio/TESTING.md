@@ -39,10 +39,12 @@ The words were checked with a speech recogniser (Whisper large-v3-turbo). The li
 | Way of asking | Change in the sound | Same voice |
 |---|---|---|
 | Written instruction in English, Hindi or Chinese | None | 0.78 to 0.86 |
-| Mood sample from another voice | Clear | 0.21 to 0.77 |
-| Mood sample from the saved voice (**used now**) | Small: happy and calm somewhat higher, sad hardly different | 0.76 to 0.84 |
+| Mood sample from another voice (used for **A stronger feeling**) | Clear | 0.21 to 0.80 |
+| Mood sample from the saved voice (used normally) | Small: happy and calm somewhat higher, sad hardly different | 0.76 to 0.84 |
 
 In English, angry was measurable, but happy and sad were hardly different from neutral.
+
+**A stronger feeling** was tested with a woman's and a man's voice, 28 takes with a feeling or neutral, and all words were right. Pitch and pace changed clearly: the man spoke at 148 Hz in neutral, 185 Hz when happy and 134 Hz when sad. The likeness fell to between 0.27 and 0.80, and it depends on the feeling: happy changed the woman's voice most. Two different voices gave 0.14.
 
 ## Not tested
 

@@ -145,6 +145,9 @@ test('a Hindi line with a feeling hears the mood first, in the same voice', asyn
   r = await one('वह वापस नहीं आया।', 'sad'); assert.equal(r.length, 1, 'the sample is kept'); assert.ok(r[0].mood);
   r = await one('He went home.', 'sad'); assert.equal(r.length, 1); assert.equal(r[0].mood, undefined); assert.match(r[0].instruction, /sad/);
   assert.equal((await one('वह घर पर है।', 'neutral'))[0].mood, undefined);
+  const strong = async (text, emotion = 'sad') => { const n = spoken().length; const a = await call('POST', '/speech', { text, emotion, intensity: 80, profile: v._id, acting: 'feeling' }); assert.equal(a.status, 202); await work(); assert.equal((await job(a.body._id)).state, 'completed'); return spoken().slice(n); };
+  r = await strong('वह घर चला गया।'); assert.equal(r.length, 2, 'not the gentle take again'); assert.equal(r[0].reference, undefined); assert.match(r[0].instruction, /^an Indian (man|woman|child), .*sad/); assert.match(r[0].text, /[\u0900-\u097F]/); assert.ok(r[1].reference.endsWith(ref)); assert.equal(r[1].moodText, r[0].text);
+  r = await strong('He has gone home.'); assert.equal(r.length, 1, 'English uses the same sample'); assert.match(r[0].moodText, /[\u0900-\u097F]/); assert.equal((await strong('वह घर पर है।', 'neutral')).length, 0, 'nothing to act, so the first take is used'); assert.equal((await call('POST', '/speech', { text: 'a', acting: 'loud' })).status, 400);
   assert.equal((await call('DELETE', `/voices/${v._id}`)).status, 200); assert.equal(moods().length, 0, 'the samples go with the voice');
 });
 

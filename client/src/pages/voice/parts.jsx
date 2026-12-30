@@ -78,7 +78,7 @@ export function Download({ job, q = '' }) {
 
 const Range = ({ label, value, onChange, min = 0, max = 100, step = 1, show, hint }) => <label className="field"><span className="row between">{label}<b className="mono sm muted">{show ? show(value) : value}</b></span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />{hint && <small>{hint}</small>}</label>;
 export { Range };
-export const DEFAULTS = { emotion: 'neutral', intensity: 50, style: 'normal', speed: 1, pitch: 0, energy: 50, strictness: 50, accent: '', instructions: '' };
+export const DEFAULTS = { emotion: 'neutral', intensity: 50, style: 'normal', speed: 1, pitch: 0, energy: 50, strictness: 50, acting: 'voice', accent: '', instructions: '' };
 
 /** Which voice speaks: a saved one, or one of the fixed voices when the model has them. */
 export function VoiceSelect({ value, voice, onChange, model, label = 'Voice', none = 'Narrator voice' }) {
@@ -86,6 +86,7 @@ export function VoiceSelect({ value, voice, onChange, model, label = 'Voice', no
   if (model?.voices) return <Field label={label}><Select value={voice || model.voices[0]} onChange={(v) => onChange({ voice: v })} options={model.voices} /></Field>;
   return <Field label={label}><Select value={value ?? ''} onChange={(v) => onChange({ profile: v || undefined })} options={[['', none], ...voices.filter((v) => v.playable).map((v) => [v._id, v.name])]} /></Field>;
 }
+export const Acting = ({ v, set, model }) => (model?.acting ? <Field label="More important" hint={v.acting === 'feeling' ? 'The feeling is much clearer, but it can sound like another person.' : 'Feelings are gentle, and the voice stays the same.'}><Select value={v.acting ?? 'voice'} onChange={set('acting')} options={[['voice', 'The same voice'], ['feeling', 'A stronger feeling']]} /></Field> : null);
 export function Feeling({ v, set, model }) {
   const o = useOptions();
   if (model && !model.emotions) return <p className="muted sm">{model.name} cannot show feelings. Choose VoxCPM2 for that.</p>;
@@ -94,6 +95,7 @@ export function Feeling({ v, set, model }) {
       <Field label="Feeling"><Select value={v.emotion} onChange={set('emotion')} options={o.emotions.map((e) => [e.id, e.name])} /></Field>
       <Range label="How strong" value={v.intensity} onChange={set('intensity')} show={(x) => (x < 34 ? 'Light' : x < 67 ? 'Medium' : 'Strong')} />
       <Field label="Style"><Select value={v.style} onChange={set('style')} options={o.styles.map((s) => [s.id, s.loose ? `${s.name} (not always clear)` : s.name])} /></Field>
+      <Acting v={v} set={set} model={model} />
     </div>
   );
 }

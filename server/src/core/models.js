@@ -129,6 +129,8 @@ const level = (value, min = 0, max = 100) => ({ type: Number, default: value, mi
 const delivery = {
   emotion: { type: String, enum: EMOTION_IDS, default: 'neutral' }, intensity: level(50), style: { type: String, enum: STYLE_IDS, default: 'normal' },
   speed: level(1, 0.6, 1.6), pitch: level(0, -6, 6), energy: level(50), strictness: level(50),
+  /** What matters more when a saved voice shows a feeling: sounding like itself, or a strong feeling. */
+  acting: { type: String, enum: ['voice', 'feeling'], default: 'voice' },
   accent: { type: String, maxlength: 80 }, instructions: { type: String, maxlength: 200 },
 };
 

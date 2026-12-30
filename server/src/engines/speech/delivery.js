@@ -64,5 +64,13 @@ const MOOD_WORDS = {
   fearful: 'Somebody is there... I am so scared, please help me!', suspenseful: 'Walk slowly... somebody is right behind us.', mysterious: 'This old house has a secret that nobody knows.',
 };
 export const moodWords = (emotion) => MOOD_WORDS[emotion] ?? 'Today we will finish this work together, so listen carefully.';
+const HINDI_MOODS = {
+  happy: 'अरे वाह, आज तो मज़ा आ गया! मैं बहुत खुश हूँ!', excited: 'जल्दी आओ, देखो तो सही! यह तो कमाल हो गया!', playful: 'पकड़ो मुझे, पकड़ो! तुम मुझे नहीं पकड़ सकते!', surprised: 'अरे! यह क्या हो गया? मुझे यकीन नहीं हो रहा!',
+  sad: 'वह हमेशा के लिए चला गया, और अब कोई नहीं है।', emotional: 'आपने मेरे लिए इतना सब किया, मैं यह कभी भूल नहीं सकता।',
+  angry: 'बस, बहुत हो गया! चले जाओ यहाँ से, अभी इसी वक्त!', sarcastic: 'हाँ हाँ, तुम तो बहुत बड़े विद्वान हो, सब जानते हो।', dramatic: 'और तभी, अचानक, सब कुछ बदल गया!',
+  fearful: 'वहाँ कोई है! मुझे बहुत डर लग रहा है, मुझे बचाओ!', suspenseful: 'धीरे चलो, कोई हमारे पीछे आ रहा है।', mysterious: 'इस हवेली में एक राज़ छुपा है, जो कोई नहीं जानता।',
+};
+/** For a sample in another voice. Hindi for English lines too: a sample in the same language took over the voice completely there. */
+export const hindiMoodWords = (emotion) => HINDI_MOODS[emotion] ?? 'आज हम सब मिलकर यह काम पूरा करेंगे, ध्यान से सुनो।';
 /** Speed is exact: it is applied to the finished sound, together with the pace that belongs to the style. */
 export const speedOf = ({ speed = 1, style } = {}) => Math.min(1.6, Math.max(0.6, speed * (styleOf(style).speed ?? 1)));
