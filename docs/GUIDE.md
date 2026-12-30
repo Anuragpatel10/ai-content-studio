@@ -102,7 +102,7 @@ The **Videos** page shows where each video stands and one button for its next st
 - The tabs show videos by status. You can also search, filter by format or channel, and change the order.
 - **Tonight** puts a draft with a script, or a video you changed, in the night queue.
 - A failed video shows the reason and **Try again**.
-- The bin deletes the video, its script and its finished file, after you confirm. A video already on YouTube stays there.
+- The bin, or **Delete** at the top of a video's page, deletes the video, its script and its finished file, after you confirm. A video already on YouTube stays there.
 - **Join Shorts** makes one landscape video from two or more Shorts. The button appears when you have at least two.
 
 ## The video workspace
@@ -242,7 +242,7 @@ Claude judges the pages, so open the source of anything that matters. Stories in
 - **Redo** also repeats the later steps. Older versions of files are kept.
 - The editor makes a new version. It never changes the original film.
 - **Colour mood** gives all scenes the same feeling: warm, cool, bright and colourful, soft, cinema, old photo, or black and white, as strong as you like. The preview shows the colours of the export. Subtitles keep their colours; text that is part of the picture changes too. For a normal video, choose it under **Setup**; captions, your pictures and the thumbnails are not changed. It changes every scene in the same way, so a scene that is much darker than the others stays darker.
-- **Remove** takes a film out of the app, but its files stay in `projects/`.
+- **Remove** takes a film out of the app, but its files stay in `projects/`. Delete them under **System > Storage & backups**, **Deleted films**.
 
 **Library** keeps 3D characters and places, so that they look the same in every film. Choose one or more, then **Make a film with these**. Select a picture to turn the model around, read its description and see which films used it. Saving the same character again keeps the earlier version too.
 
@@ -344,7 +344,7 @@ You can delete a channel only after deleting its videos in the app.
 | **Engines** | Whether the AI, the voices and the video encoder are ready |
 | **AI** | Choose Claude or Codex, and the model |
 | **Protection** | When to pause work |
-| **Storage & backups** | What uses the space, remove unused files, back up and download a backup |
+| **Storage & backups** | What uses the space, remove unused files and the files of deleted films, back up and download a backup |
 
 **AI** decides who writes and draws. Claude does both until you change it. You can:
 
@@ -413,6 +413,8 @@ npm run restore-files -w server -- studio-….archive.gz --yes
 ```
 
 **Delete unused files** under **System > Storage & backups** deletes pictures, recordings and renders that nothing uses and that are more than a day old. An AI studio film can fill the disk through `projects/<slug>/renders/frames`. You can delete that folder once the film is finished.
+
+**Deleted films** on the same page lists films you removed from AI studio whose files are still in `projects/`. Delete one or all of them. This cannot be undone.
 
 ## Privacy and security
 

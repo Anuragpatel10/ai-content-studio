@@ -69,7 +69,7 @@ const TOPICS = [
     ['Editor', 'Cut, reorder and fade scenes, and change subtitles and volume. The original film stays as it is.'],
     ['Tall or square', 'Export 9:16 or 1:1 from the editor. The sides of the picture are cut off.'],
     ['Library', 'Keep 3D characters and places. Choose one or more, and make a new film with them.', '/movies/library', 'Open Library'],
-    ['Remove', 'Takes the film out of the studio. Its files stay in the projects folder.'],
+    ['Remove', 'Takes the film out of the studio. Its files stay until you delete them under Storage & backups.', '/system/storage', 'Open Storage'],
   ] },
   { tab: 'plan', title: 'Plan', rows: [
     ['Ideas', 'Tell the AI what you want ideas about, or start from a festival, a YouTube search or a viewer’s question.', '/ideas', 'Open Ideas'],
@@ -105,7 +105,7 @@ const TOPICS = [
   { tab: 'help', title: 'Your files and privacy', rows: [
     ['Backups', 'Made every night, or when you next open the studio. They hold your texts, settings, pictures, recordings, voices, videos and films. Copy the folder server/backups to another drive now and then.', '/system/storage', 'Open Backups'],
     ['Restoring a backup', 'This takes one or two commands in the terminal. They are in docs/GUIDE.md, under Data and files. Keep your backup files safe.', '/system/storage', 'Open Backups'],
-    ['Disk space', 'See what uses the space, and delete files that nothing uses.', '/system/storage', 'Open Storage'],
+    ['Disk space', 'See what uses the space, and delete unused files and the files of removed films.', '/system/storage', 'Open Storage'],
     ['What the AI receives', 'Your topics, notes, briefs, scripts and character descriptions, and the earlier episodes of a series. For ideas, also your video titles and public view counts.'],
     ['What stays here', 'Voices for your videos and the video files are made on this computer.'],
     ['Publishing', 'The studio never publishes. You upload every video yourself.'],

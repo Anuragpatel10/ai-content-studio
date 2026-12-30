@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useParams } from 'react-router';
-import { Check, Cpu, Download, TriangleAlert } from 'lucide-react';
+import { Check, Cpu, Download, Trash2, TriangleAlert } from 'lucide-react';
 import { num, useAct, useGet, when } from '../api.js';
 import AiSettings from './AiSettings.jsx';
 import { Badge, Banner, Bar, Btn, Confirm, Field, Input, Load, Page, Select, Tabs, Text, Thumb, useForm } from '../ui.jsx';
@@ -152,6 +152,20 @@ function Backups({ s, list }) {
   );
 }
 
+/** Folders of films that were removed from AI studio. Removing a film keeps its files, so they are cleared here. */
+function DeletedFilms({ list }) {
+  const [act, busy] = useAct();
+  const [gone, setGone] = useState(null);
+  const sum = (l) => size(l.reduce((n, f) => n + f.bytes, 0));
+  return (
+    <>
+      <div className="row wrap"><Text title="Deleted films" sub={list.length ? `${count(list.length, 'film')}, ${sum(list)}. You removed them from AI studio, but their files are still here.` : 'None. No files of removed films are left.'} />{list.length > 0 && <Btn kind="danger" disabled={busy} onClick={() => setGone(list)}>Delete all files</Btn>}</div>
+      {list.length > 0 && <details className="sm"><summary>Show the {count(list.length, 'film')}</summary><ul className="list last">{list.map((f) => <li key={f.name} className="row between"><span className="mono">{f.name}</span><span className="row"><span className="mono muted">{size(f.bytes)}</span><Btn kind="link" disabled={busy} aria-label={`Delete the files of ${f.name}`} title="Delete these files" onClick={() => setGone([f])}><Trash2 size={15} /></Btn></span></li>)}</ul></details>}
+      {gone && <Confirm title={gone.length === 1 ? 'Delete the files of this film?' : `Delete the files of ${count(gone.length, 'film')}?`} text={`${gone.length === 1 ? `“${gone[0].name}”` : 'Every film in the list'}, with its finished video, pictures, sounds and 3D models (${sum(gone)}), will be deleted from this computer. This cannot be undone.`} yes="Delete files" busy={busy} onClose={() => setGone(null)} onYes={async () => { await act('/system/cleanup/films', { body: { names: gone.map((f) => f.name) } }, 'Files deleted'); setGone(null); }} />}
+    </>
+  );
+}
+
 function Storage({ s }) {
   const q = useGet('/system/storage');
   const [act, busy] = useAct();
@@ -164,6 +178,7 @@ function Storage({ s }) {
         <Load q={q}>{({ folders }) => { const total = folders.reduce((n, f) => n + f.bytes, 0); return <><h3>The studio uses {size(total)}</h3><div className="uses">{folders.map((f) => <div key={f.name}><span>{f.name}</span><Bar v={(f.bytes / folders[0].bytes) * 100} c="sky" label={f.name} h={6} /><span className="mono">{size(f.bytes)}</span></div>)}</div>{folders[0]?.name === 'AI studio films' && <p className="muted sm">AI studio films take the most, because every step of a film is kept. <Btn kind="link" className="inline" to="/movies">Open AI studio</Btn></p>}</>; }}</Load>
         <hr className="rule" />
         <div className="row wrap"><Text title="Unused files" sub={c.files ? `${count(c.files, 'file')}, ${size(c.bytes)}. No video, character, channel or voice sample uses them.` : 'None. Everything here is in use, or less than a day old.'} />{c.files > 0 && <Btn onClick={() => setAsk(true)}>Delete unused files</Btn>}</div>
+        {q.data && <><hr className="rule" /><DeletedFilms list={q.data.removedFilms} /></>}
       </section>
       <Backups s={s} list={q.data?.backups} />
       {ask && <Confirm title="Delete unused files?" text={`${count(c.files, 'file')} (${size(c.bytes)}) will be deleted. This cannot be undone.`} yes="Delete files" busy={busy} onClose={() => setAsk(false)} onYes={async () => { await act('/system/cleanup', {}, 'Clean-up finished'); setAsk(false); }} />}

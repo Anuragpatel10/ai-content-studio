@@ -48,7 +48,7 @@ function Controls({ d, p }) {
       {!live(p.status) && <Btn kind="danger" disabled={busy} onClick={() => setAsk('remove')}>Remove</Btn>}
       {ask === 'version' && <RegenerateFilm p={p} onClose={() => setAsk(null)} />}
       {ask === 'cancel' && <Confirm title="Cancel this production?" text="Running tasks stop now. Finished work is kept, and you can start again later." yes="Cancel production" busy={busy} onYes={cancel} onClose={() => setAsk(null)} />}
-      {ask === 'remove' && <Confirm title="Remove this film?" text="It disappears from the studio. Its files stay in the projects folder on this computer." yes="Remove film" busy={busy} onYes={remove} onClose={() => setAsk(null)} />}
+      {ask === 'remove' && <Confirm title="Remove this film?" text="It disappears from the studio. Its files stay on this computer until you delete them under System, Storage & backups." yes="Remove film" busy={busy} onYes={remove} onClose={() => setAsk(null)} />}
     </>
   );
 }

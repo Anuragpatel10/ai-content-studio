@@ -110,7 +110,7 @@ export default function Movies() {
         );
       }}</Load>
       {again && <RegenerateFilm p={again} onClose={() => setAgain(null)} />}
-      {gone && <Confirm title="Remove this film?" text={`“${gone.title || 'Untitled'}” disappears from the studio. Its files stay in the projects folder on this computer.`} yes="Remove film" busy={busy} onClose={() => setGone(null)} onYes={async () => { if (await act(`/movies/${gone._id}`, { method: 'DELETE' }, 'Film removed')) setGone(null); }} />}
+      {gone && <Confirm title="Remove this film?" text={`“${gone.title || 'Untitled'}” disappears from the studio. Its files stay on this computer until you delete them under System, Storage & backups.`} yes="Remove film" busy={busy} onClose={() => setGone(null)} onYes={async () => { if (await act(`/movies/${gone._id}`, { method: 'DELETE' }, 'Film removed')) setGone(null); }} />}
     </Page>
   );
 }

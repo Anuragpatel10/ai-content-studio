@@ -61,7 +61,7 @@ Files are served from `/uploads`, `/audio` and `/movie-files`.
 | Simple voices | `GET, POST /voices` · `DELETE /voices/:id` · `POST /speech` |
 | Files | `GET /assets?q=&kind=&tag=&only=unused\|copies\|tagged&page=` · `PUT /assets/tags`. The list is worked out from the records each time; only tags are stored (`AssetTag`) |
 | Settings and AI | `GET, PATCH /settings` · `GET /ai` · `POST /ai/test` |
-| System | `GET /summary`, `/system`, `/system/storage`, `/system/backups/:file` · `POST /system/voices`, `/system/timing` (download the voices, the word timing), `/system/backup`, `/system/backups/:file/check`, `/system/cleanup` |
+| System | `GET /summary`, `/system`, `/system/storage`, `/system/backups/:file` · `POST /system/voices`, `/system/timing` (download the voices, the word timing), `/system/backup`, `/system/backups/:file/check`, `/system/cleanup`, `/system/cleanup/films` (`{ names }`: delete the folders of removed films) |
 | Uploads | `POST /uploads` |
 
 ## Films: `/api/movies`

@@ -31,9 +31,37 @@ async function backups() {
 /** MongoDB keeps its files in a folder of its own, so it is asked for the size. */
 const database = async () => { const s = await mongoose.connection.db.stats(); return { name: 'Database', bytes: s.storageSize + s.indexSize }; };
 
+const usedSlugs = async () => new Set(await mongoose.connection.db.collection('movie_projects').distinct('slug'));
+/** Folders every film has. A folder without them was not made by the studio, so it is never offered. */
+const MARKS = ['script', 'storyboard', 'metadata', 'renders', 'output'];
+
+/** Names of film folders whose film was removed from the studio. Folders are read before the records: a new film gets its record first, so it is never listed. */
+async function removedFilms() {
+  const dirs = (await fs.readdir(PROJECTS, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory()).map((d) => d.name); // links are not followed
+  const used = await usedSlugs();
+  const marked = await Promise.all(dirs.map(async (name) => { const inside = await fs.readdir(path.join(PROJECTS, name)).catch(() => []); return MARKS.every((m) => inside.includes(m)); }));
+  return dirs.filter((name, i) => marked[i] && !used.has(name));
+}
+
+/** Delete the folders of removed films, only the ones that are named. */
+export async function deleteRemovedFilms(names) {
+  if (!Array.isArray(names) || !names.length) throw new HttpError(400, 'Choose at least one film');
+  const known = new Set(await removedFilms());
+  if (names.some((n) => !known.has(n))) throw new HttpError(409, 'The list has changed. Look at it again before you delete');
+  let removed = 0;
+  for (const name of new Set(names)) {
+    if ((await usedSlugs()).has(name)) continue; // a new film took the name meanwhile
+    await fs.rm(path.join(PROJECTS, name), { recursive: true, force: true }); removed++;
+  }
+  return { removed };
+}
+
 export async function getStorage() {
-  const sizes = await Promise.all([...FOLDERS.map(async ([name, dir]) => ({ name, bytes: await bytesIn(dir) })), database()]);
-  return { folders: sizes.filter((f) => f.bytes).sort((a, b) => b.bytes - a.bytes), backups: await backups() };
+  const [sizes, films] = await Promise.all([
+    Promise.all([...FOLDERS.map(async ([name, dir]) => ({ name, bytes: await bytesIn(dir) })), database()]),
+    removedFilms().then((l) => Promise.all(l.map(async (name) => ({ name, bytes: await bytesIn(path.join(PROJECTS, name)) })))),
+  ]);
+  return { folders: sizes.filter((f) => f.bytes).sort((a, b) => b.bytes - a.bytes), removedFilms: films.sort((a, b) => b.bytes - a.bytes), backups: await backups() };
 }
 
 /** Full path of one backup file. Only names the studio itself gives are accepted. */

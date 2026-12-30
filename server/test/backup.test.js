@@ -74,3 +74,15 @@ test('a list cannot put files outside the folders', async () => {
   const name = 'studio-evil.archive.gz'; fs.writeFileSync(F.listOf(name), JSON.stringify({ files: [{ place: 'uploads', path: '../../evil', sha: 'a'.repeat(64) }] }));
   await assert.rejects(F.restoreFiles(name), /outside/); fs.rmSync(F.listOf(name));
 });
+test('only folders of removed films can be deleted, and only the ones that are named', async () => {
+  const films = mongoose.connection.db.collection('movie_projects'); await films.insertOne({ slug: 'kept' });
+  for (const n of ['kept', 'gone', 'gone-2']) for (const d of ['script', 'storyboard', 'metadata', 'renders', 'output']) put(`projects/${n}/${d}/x`, 'data');
+  put('projects/mine/notes.txt', 'not a film'); fs.symlinkSync(at('projects', 'kept'), at('projects', 'link'));
+  const list = async () => (await (await fetch(`${base}/storage`)).json()).removedFilms;
+  const del = (names) => fetch(`${base}/cleanup/films`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names }) });
+  assert.deepEqual((await list()).toSorted((a, b) => a.name.localeCompare(b.name)), [{ name: 'gone', bytes: 20 }, { name: 'gone-2', bytes: 20 }]);
+  for (const bad of ['kept', 'mine', 'link', '..', '.', '', '../uploads', 'gone/script']) assert.equal((await del(['gone', bad])).status, 409, bad);
+  assert.equal((await del([])).status, 400); assert.equal((await del('gone')).status, 400); assert.ok(fs.existsSync(at('projects', 'gone')), 'a refused request deletes nothing');
+  assert.deepEqual(await (await del(['gone'])).json(), { removed: 1 }); assert.deepEqual((await list()).map((f) => f.name), ['gone-2']);
+  for (const n of ['kept', 'mine', 'gone-2']) assert.ok(fs.existsSync(at('projects', n)), n);
+});

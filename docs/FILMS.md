@@ -135,7 +135,7 @@ projects/<slug>/
   renders/frames/      f000000.png …, work files
 ```
 
-Names carry a version, such as `rabbit.v2.glb`. A new version never replaces a file. Only rendered frames are replaced, when the scene changes. Paths that leave the project folder are refused. Deleting a film removes its records; its folder stays. `MOVIE_PROJECTS_DIR` moves the root; storage is a normal folder, S3 is not built.
+Names carry a version, such as `rabbit.v2.glb`. A new version never replaces a file. Only rendered frames are replaced, when the scene changes. Paths that leave the project folder are refused. Deleting a film removes its records; its folder stays until it is deleted under System > Storage & backups. `MOVIE_PROJECTS_DIR` moves the root; storage is a normal folder, S3 is not built.
 
 ## Agents
 

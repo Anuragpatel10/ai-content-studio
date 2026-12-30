@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router';
 import { api, useAct, useGet } from '../api.js';
-import { Moon, RefreshCw } from 'lucide-react';
+import { Moon, RefreshCw, Trash2 } from 'lucide-react';
 import { RegenerateVideo, Versions } from '../Versions.jsx';
-import { Banner, Btn, Load, Modal, Page, Tabs, toast } from '../ui.jsx';
+import { Banner, Btn, Confirm, Load, Modal, Page, Tabs, toast } from '../ui.jsx';
 import { metaLine } from './VideoStates.jsx';
 import ScriptTab from './tabs/ScriptTab.jsx';
 import SetupTab from './tabs/SetupTab.jsx';
@@ -45,6 +45,7 @@ function Inner({ v, tab, id }) {
   const draft = useDraft(v);
   const [saved, setSaved] = useState(false);
   const [again, setAgain] = useState(false);
+  const [gone, setGone] = useState(false);
   const [scene, setScene] = useState(Math.max(0, (Number(/scene (\d+)/.exec((v.changed && v.changeNote) || '')?.[1]) || 1) - 1)) // open at the scene that changed;
   const { dirty, changed, d } = draft;
   const locked = !!v.job;
@@ -75,6 +76,7 @@ function Inner({ v, tab, id }) {
   }, []);
   const tonight = async () => { if (await save()) await act(`/videos/${id}/produce`, { body: { overnight: true } }, 'Added to tonight’s queue'); };
   const produce = async () => { if ((await save()) && (await act(`/videos/${id}/produce`, { body: {} }))) setTimeout(() => go(`/videos/${id}/producing`)); };
+  const remove = async () => { if (await act(`/videos/${id}`, { method: 'DELETE' }, 'Video deleted')) { draft.reset(); setTimeout(() => go('/videos')); } };
   const write = async () => { if (await act(`/videos/${id}/write`)) go(`/videos/${id}/writing`); };
   const suggest = async (action, s) => { try { return await api(`/videos/${id}/scenes/suggest`, { method: 'POST', body: { action, scene: s } }); } catch (e) { toast(e.message, true); return null; } };
 
@@ -95,9 +97,9 @@ function Inner({ v, tab, id }) {
   else if (!v.output?.file) banner = <Banner tone="warn" title="The video file is missing" sub="Produce the video again to make a new one.">{makeBtn('Produce video')}</Banner>;
   else banner = <Banner title="Your video is ready to watch" sub="Watch it to the end, then upload it to YouTube.">{tab !== 'youtube' && <Btn kind="primary" to={`/videos/${id}/youtube`}>Watch and upload</Btn>}</Banner>;
 
-  const ctx = { v, id, ...draft, act, busy, locked, scene: Math.min(scene, Math.max(0, d.scenes.length - 1)), setScene, suggest, draw };
+  const ctx = { v, id, ...draft, act, busy, locked, scene: Math.min(scene, Math.max(0, d.scenes.length - 1)), setScene, suggest, draw, onDelete: () => setGone(true) };
   return (
-    <Page action={v.scenes.length > 0 && <Btn disabled={busy || locked || dirty} title={dirty ? 'Save your changes first' : 'Make a new version and keep this one'} onClick={() => setAgain(true)}><RefreshCw size={15} />Regenerate</Btn>} art={d.thumbnails?.find((t) => t.art)?.art ?? v.art} crumb={`Videos / ${TABS[tab][0]}`} eyebrow="Make / Video workspace" title={d.title || 'Untitled'} sub={<>{metaLine({ ...v, format: d.format })}{v.series && <>{'  ·  '}<Link className="lnk" to="/series">Episode {v.series.number} of {v.series.name}</Link></>}{v.planned && v.status !== 'published' && <>{'  ·  '}<Link className="lnk" to={`/launch-plan?channel=${v.channel?._id}`}>Planned for {new Date(`${v.planned.date}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, {v.planned.time}</Link></>}</>}>
+    <Page action={<div className="row wrap">{v.scenes.length > 0 && <Btn disabled={busy || locked || dirty} title={dirty ? 'Save your changes first' : 'Make a new version and keep this one'} onClick={() => setAgain(true)}><RefreshCw size={15} />Regenerate</Btn>}<Btn kind="danger" disabled={busy} onClick={() => setGone(true)}><Trash2 size={15} />Delete</Btn></div>} art={d.thumbnails?.find((t) => t.art)?.art ?? v.art} crumb={`Videos / ${TABS[tab][0]}`} eyebrow="Make / Video workspace" title={d.title || 'Untitled'} sub={<>{metaLine({ ...v, format: d.format })}{v.series && <>{'  ·  '}<Link className="lnk" to="/series">Episode {v.series.number} of {v.series.name}</Link></>}{v.planned && v.status !== 'published' && <>{'  ·  '}<Link className="lnk" to={`/launch-plan?channel=${v.channel?._id}`}>Planned for {new Date(`${v.planned.date}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, {v.planned.time}</Link></>}</>}>
       <div className="stack">
         {banner}
         <Versions list={v.versions} id={v._id} to={(x) => `/videos/${x._id}/${x.status === 'published' || x.status === 'review' ? 'youtube' : 'script'}`} />
@@ -116,6 +118,7 @@ function Inner({ v, tab, id }) {
           </section>
         )}
       </div>
+      {gone && <Confirm title="Delete this video?" text={`“${v.title}”, its script and its finished file will be deleted. This cannot be undone.${v.job ? ' Work on it stops.' : ''}${v.youtube?.id ? ' The video on YouTube stays.' : ''}`} yes="Delete video" busy={busy} onYes={remove} onClose={() => setGone(false)} />}
       {blocker.state === 'blocked' && (
         <Modal title="Leave without saving?" onClose={() => blocker.reset()}>
           <p className="muted">You have changes that are not saved yet.</p>
