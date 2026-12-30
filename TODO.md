@@ -1,0 +1,64 @@
+# Content Studio V2: tasks
+
+The order follows the V2 roadmap: reliability first, then creative direction, production quality, learning, and the wider platform.
+What exists was checked in the code on 30 December 2026. Technical reference: [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
+
+**Status:** ✅ done and tested · 🧪 done, tested only with stand-ins · 🔨 partly there · ⬜ not started · 🔑 needs an account, a model server or hardware
+
+**Rules**
+
+- One Node.js process and MongoDB. No microservices.
+- One heavy job on the graphics card at a time (RTX 4060, 8 GB; 24 GB of RAM).
+- A new agent must have its own input, output, checks and result. No second name for the same AI call.
+- Nothing is published or paid for without your permission.
+
+## Already there, so not a task
+
+The roadmap asks for these, and the code has them: a task graph in MongoDB with priorities, leases, retries, approvals, pause, resume and recovery; five resource lanes; a graph page; redoing one task and what depends on it; versioned files with SHA-256; film memory; repairs after quality checks; an editor with fades, sound and subtitles; feelings and one saved voice for each character; provider fallbacks; ideas from search suggestions.
+
+## Phase 1: reliability (P0)
+
+| Id | Task | Status | Done when |
+|---|---|---|---|
+| P0-1 | One lock and one set of limits for all heavy work | 🧪 | A job that lost the card stops; a waiting voice job holds no video memory; films keep to heat, disk and battery limits. *Left: one real run each of VoxCPM2 and a film* |
+| P0-2 | Backup of database and files, with a check and a way back | ✅ | Files are saved once each; a check restores for real; lost files come back; nothing is overwritten. *Left: automatic weekly check, copy to another drive* |
+| P0-3 | Safe to retry: a crash at any point leaves no double or lost result | 🔨 | A test stops a film at every step of saving, and the result is the same as without a stop. *Known gap: a crash between writing a file and its record leaves an unlisted file* |
+| P0-4 | Job tracing | 🔨 | Each run of a task shows its wait, duration, provider, attempts, peak video memory and error, on the film's page. *Now: one log and totals for each agent* |
+| P0-5 | Cancelled 3D jobs keep the lock until their server is idle; GPU rendering takes the lock | ⬜ | The next job never starts while Hunyuan3D or TRELLIS still works |
+| P0-6 | Tests against real services, started by hand | 🔑 | ComfyUI, Hunyuan3D, TRELLIS, Runway and Gemini each have one small real test that is skipped when the service is absent |
+
+## Phase 2: creative direction (P1)
+
+| Id | Task | Status | Needs | Done when |
+|---|---|---|---|---|
+| P1-1 | Creative brief: one sentence becomes mode, audience, look, scenes, characters, voices, music, reuse and checks | ⬜ | P0-3 | You approve or change the brief once, and planning follows it. It replaces the separate choice of mode |
+| P1-2 | Character DNA: one record for face, body, clothes, colours, voice, manner and reference pictures | 🔨 | – | Videos, films and voices read the same record. *Now: Characters and the film library are separate* |
+| P1-3 | Research and fact check with sources | ⬜ | P1-1 | Every claim has a source or is marked as unproven. *Now: claims are listed, without a search* |
+| P1-4 | Story continuity check | ⬜ | P1-2 | Contradictions between scenes and episodes are found before pictures are made |
+| P1-5 | Provider choice from measurements | 🔨 | P0-4 | Memory, heat, past time and failures decide, and the reason is shown. *Now: times are recorded and not used* |
+| P1-6 | Workflow templates with versions | ⬜ | P0-3 | A film keeps the version it began with |
+
+## Phase 3: production quality
+
+| Id | Task | Status | Needs |
+|---|---|---|---|
+| P2-1 | Audio intelligence: timing, sounds and mouth shapes from a recording, for all three parts | ⬜ | – |
+| P2-2 | Lip-sync and faces in 3D films | ⬜ | P2-1 |
+| P2-3 | Image-to-3D with a real model, and quality limits for it | 🔑 | P0-5, P0-6 |
+| P2-4 | Consistency score for characters in pictures and clips | ⬜ | P1-2 |
+| P2-5 | Colour grading step | ⬜ | – |
+| P2-6 | Asset search, tags, duplicates and "used in" | 🔨 | P1-2 |
+| P2-7 | More movements and camera choices | 🔨 | – |
+
+## Phase 4: learning
+
+| Id | Task | Status | Needs |
+|---|---|---|---|
+| P3-1 | YouTube sign-in for watch time and retention | 🔑 | a Google project of yours |
+| P3-2 | Which topics, titles, thumbnails and lengths did well | 🔨 | P3-1 for retention |
+| P3-3 | Lessons go into the next creative brief, and you can see and remove them | ⬜ | P1-1, P3-2 |
+| P3-4 | Trends, gaps and competitors | 🔨 | – |
+
+## Phase 5: later
+
+Uploads to platforms after your permission, shared templates, several films at once, automation rules, and render workers on other computers.

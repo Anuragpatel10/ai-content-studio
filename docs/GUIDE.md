@@ -322,7 +322,7 @@ The choice also applies to AI studio. Where this guide says Claude writes or dra
 
 **Protection** pauses production when the graphics card reaches 83°C, less than 20 GB of disk is free, or the computer runs on battery. You can change all three. They apply to **Videos**, the AI Voice Studio and AI studio. A film finishes the task it is on, goes on with writing, and starts its next heavy task when the reason is over; **Tasks** shows what it waits for. On Windows (WSL) the free space of drive C: counts when it is the smaller one, because the Linux disk is a file on that drive.
 
-**Backups** run every night at 03:00, and the newest 14 are kept. If the app is closed then, the backup is made the next time it runs. They contain the text and settings of **Videos** and AI studio. They do **not** contain pictures, recordings, finished videos or film files, and the app has no restore button; [Data and files](#data-and-files) shows the command, and the folders to copy as well.
+**Backups** run every night at 03:00, and the newest 14 are kept. If the app is closed then, the backup is made the next time it runs. They contain the database and your files: pictures, recordings, voices, finished videos, films and the library. Single film frames are left out, because rendering makes them again. A file that did not change is stored only once. **Check** puts a backup back on trial under another name and reads every saved file. The app has no restore button; [Data and files](#data-and-files) shows the commands. The backups are on this same computer, so copy the folder `server/backups` to another drive now and then, or set `BACKUPS_DIR` in `server/.env` to a folder there.
 
 ## When something goes wrong
 
@@ -453,15 +453,15 @@ Daily ideas start only in the exact minute you set. If the app is off then, that
 | Where | What | In the nightly backup |
 |---|---|---|
 | MongoDB, database `content_studio` | All texts, plans and settings. MongoDB keeps its files in `/var/lib/mongodb` | Yes |
-| `server/uploads` | Pictures and voice samples | No |
-| `server/.data/audio` | Recorded lines | No |
-| `server/.data/renders` | Finished videos, newest version only | No |
+| `server/uploads` | Pictures and voice samples | Yes |
+| `server/.data/audio` | Recorded lines | Yes |
+| `server/.data/renders` | Finished videos, newest version only | Yes |
 | `server/.data/voices` | The voice model; it downloads again if missing | No |
-| `server/.data/voice-studio` | AI Voice Studio: voices, lines and finished recordings | No |
+| `server/.data/voice-studio` | AI Voice Studio: voices, lines and finished recordings | Yes |
 | `server/.data/voice-models`, `.tools/voice` | Its speech model and Python; they can be installed again | No |
-| `server/backups` | The backups | |
-| `projects/` | AI studio films and all their files | No |
-| `library/` | AI studio characters and places to use again | No |
+| `server/backups` | The backups: one database file and one list of files each, and the contents in `files/` | |
+| `projects/` | AI studio films and all their files | Yes, without `renders/` |
+| `library/` | AI studio characters and places to use again | Yes |
 
 None of these folders are in git. To take them and the database to another computer, stop the app and run `./setup.sh --pack` here, then `./setup.sh --data <file>` there. `server/.env` is left out, because it can hold keys.
 
@@ -469,6 +469,12 @@ To put a backup back, stop the app and run this in the project folder with the n
 
 ```bash
 mongorestore --drop --gzip --archive=server/backups/studio-….archive.gz
+```
+
+To put back files that are gone, run this. It never changes a file that exists. Without `--yes` it only shows what it would do; without a name it takes the newest backup:
+
+```bash
+npm run restore-files -w server -- studio-….archive.gz --yes
 ```
 
 Main collections in `server/src/core/models.js`: `Channel`, `Video` (with its scenes inside), `Job`, `Series`, `Character`, `VoiceSample`, `VoiceProfile`, `VoiceJob`, `VoiceSound`, `Idea`, `Plan`, `YtVideo`, `ViewCount` and `Settings`. AI studio's collections start with `movie_` and are in `movie/src/db.ts`.

@@ -129,17 +129,21 @@ function Backups({ s, list }) {
   const { v, set, dirty, reset } = useForm({ time: s.backup.time });
   const [act, busy] = useAct();
   const [all, setAll] = useState(false);
+  const [found, setFound] = useState(null);
+  const check = async (b) => { setFound(null); const r = await act(`/system/backups/${b.file}/check`, {}, null); if (r) setFound(r); };
   return (
     <section className="card stack" style={{ gap: 14 }}>
       <div className="row wrap"><Text title="Backups" sub={s.backup.last ? `The last one was made ${when(s.backup.last, true).toLowerCase()}.` : 'No backup yet.'} /><Btn disabled={busy} onClick={() => act('/system/backup', {}, 'Backup finished')}>{busy ? 'Working…' : 'Back up now'}</Btn></div>
-      <p className="note">A backup holds your texts, plans and settings, not pictures, recordings or finished videos. It is on this same computer, so download one now and then and keep it somewhere else. The guide in docs/GUIDE.md shows how to put one back.</p>
+      <p className="note">A backup holds your texts, plans, settings, pictures, recordings, voices, videos and films. Single film frames are left out, because rendering makes them again. It is on this same computer, so copy the whole backup folder to another drive now and then; Download gives the database only. The guide in docs/GUIDE.md shows how to put one back.</p>
+      {s.backup.problem && <p className="err" role="alert">{s.backup.problem}</p>}
       <form className="row wrap" style={{ alignItems: 'flex-end' }} onSubmit={async (e) => { e.preventDefault(); if (await act('/settings', { method: 'PATCH', body: { backup: { time: v.time } } }, 'Time saved')) reset(); }}>
         <Field label="Every day at" hint="If the studio is closed then, it backs up the next time you open it."><Input type="time" value={v.time} onChange={set('time')} required style={{ maxWidth: 160 }} /></Field>
         {dirty && <Btn kind="primary" type="submit" disabled={busy || !v.time}>Save time</Btn>}
       </form>
-      {list?.length > 0 && <div className="list last">{list.slice(0, all ? undefined : 3).map((b) => <div className="row" key={b.file}><Text title={when(b.at, true)} sub={size(b.bytes)} /><a className="btn link" href={`/api/system/backups/${b.file}`} download aria-label={`Download the backup of ${when(b.at, true)}`}><Download size={15} />Download</a></div>)}</div>}
+      {list?.length > 0 && <div className="list last">{list.slice(0, all ? undefined : 3).map((b) => <div className="row" key={b.file}><Text title={when(b.at, true)} sub={`Database ${size(b.bytes)}${b.files ? `, ${count(b.files.count, 'file')} of ${size(b.files.bytes)}` : ', no files'}${s.backup.checked?.file === b.file ? `. ${s.backup.checked.ok ? 'Checked: it can be put back' : 'Checked: it has a problem'}` : ''}`} />{b.file.endsWith('.gz') && <Btn kind="link" disabled={busy} onClick={() => check(b)}>Check</Btn>}<a className="btn link" href={`/api/system/backups/${b.file}`} download aria-label={`Download the backup of ${when(b.at, true)}`}><Download size={15} />Download</a></div>)}</div>}
       {list?.length > 3 && !all && <div><Btn kind="link" onClick={() => setAll(true)}>Show all {list.length}</Btn></div>}
-      <p className="muted sm">The newest 14 are kept in server/backups.</p>
+      {found && <p role="status" className={found.ok ? 'note' : 'err'}>{found.ok ? `This backup can be put back: ${count(found.records, 'record')}${found.files == null ? '. It holds no files.' : ` and ${count(found.files, 'file')} are all readable.`}` : found.problem}</p>}
+      <p className="muted sm">The newest 14 are kept in server/backups. A file that did not change is stored only once.</p>
     </section>
   );
 }

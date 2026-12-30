@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --watch-path=src --watch-path=../movie/src src/index.js",
     "start": "node src/index.js",
+    "restore-files": "node src/restore-files.js",
     "test": "node --test test/"
   },
   "dependencies": {

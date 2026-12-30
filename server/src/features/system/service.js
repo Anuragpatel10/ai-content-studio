@@ -7,7 +7,7 @@ import { ensureVoices, voiceStatus } from '../../engines/voice.js';
 import { currentHold, describe } from '../../worker.js';
 import { orphans } from './backup.js';
 
-export { backup, cleanUp } from './backup.js';
+export { backup, checkBackup, cleanUp } from './backup.js';
 
 /** One line on whether videos can be made right now. */
 function engines(writer, voice, renderer) {

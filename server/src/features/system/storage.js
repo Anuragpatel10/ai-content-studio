@@ -6,11 +6,11 @@ import { BACKUPS, HttpError, ROOT, UPLOADS } from '../../core/lib.js';
 import { AUDIO } from '../../engines/voice.js';
 import { RENDERS } from '../../engines/render.js';
 import { BACKUP_NAME } from './backup.js';
+import { LIBRARY, PROJECTS, readList } from './files.js';
 
-const PROJECTS = process.env.MOVIE_PROJECTS_DIR || path.join(ROOT, '..', 'projects');
 const FOLDERS = [
   ['Finished videos', RENDERS], ['Pictures and voice samples', UPLOADS], ['Recorded lines', AUDIO],
-  ['AI studio films', PROJECTS], ['AI studio library', process.env.MOVIE_LIBRARY_DIR || path.join(PROJECTS, '..', 'library')],
+  ['AI studio films', PROJECTS], ['AI studio library', LIBRARY],
   ['Voice model', process.env.VOICE_MODEL_DIR || path.join(ROOT, '.data', 'voices')], ['Backups', BACKUPS],
 ];
 
@@ -24,7 +24,7 @@ async function bytesIn(dir) {
 
 async function backups() {
   const names = (await fs.readdir(BACKUPS).catch(() => [])).filter((f) => BACKUP_NAME.test(f)).sort().reverse();
-  const all = await Promise.all(names.map(async (file) => { const st = await fs.stat(path.join(BACKUPS, file)).catch(() => null); return st && { file, bytes: st.size, at: st.mtime }; }));
+  const all = await Promise.all(names.map(async (file) => { const st = await fs.stat(path.join(BACKUPS, file)).catch(() => null); if (!st) return null; const l = file.endsWith('.gz') ? await readList(file).catch(() => null) : null; return { file, bytes: st.size, at: st.mtime, files: l && { count: l.files.length, bytes: l.files.reduce((a, f) => a + f.bytes, 0) } }; }));
   return all.filter(Boolean);
 }
 

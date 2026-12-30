@@ -9,6 +9,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-test-'));
 process.env.UPLOADS_DIR = path.join(tmp, 'uploads');
 process.env.BACKUPS_DIR = path.join(tmp, 'backups');
 process.env.AUDIO_DIR = path.join(tmp, 'audio');
+// Backups copy these: never the real ones.
+for (const [k, d] of Object.entries({ MOVIE_PROJECTS_DIR: 'projects', MOVIE_LIBRARY_DIR: 'library', VOICE_STUDIO_DIR: 'studio', VOICE_SAMPLES_DIR: 'samples' })) process.env[k] = path.join(tmp, d);
 process.env.VOICE_MODELS_DIR = path.join(tmp, 'speech'); // no speech model, also where the real one is installed
 process.env.VOICE_ENGINE = 'silent';
 process.env.RENDERS_DIR = path.join(tmp, 'renders');

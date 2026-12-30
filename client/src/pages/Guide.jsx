@@ -100,8 +100,8 @@ const TOPICS = [
     ['Something else', 'See what a video needs, and what is not right.', '/system', 'Open System'],
   ] },
   { tab: 'help', title: 'Your files and privacy', rows: [
-    ['Backups', 'Made every night, or when you next open the studio. They hold text and settings, not pictures, recordings or videos. Download one now and then, and keep it on another computer or drive.', '/system/storage', 'Open Backups'],
-    ['Restoring a backup', 'This takes one command in the terminal. It is in docs/GUIDE.md, under Data and files. Keep your backup files safe.', '/system/storage', 'Open Backups'],
+    ['Backups', 'Made every night, or when you next open the studio. They hold your texts, settings, pictures, recordings, voices, videos and films. Copy the folder server/backups to another drive now and then.', '/system/storage', 'Open Backups'],
+    ['Restoring a backup', 'This takes one or two commands in the terminal. They are in docs/GUIDE.md, under Data and files. Keep your backup files safe.', '/system/storage', 'Open Backups'],
     ['Disk space', 'See what uses the space, and delete files that nothing uses.', '/system/storage', 'Open Storage'],
     ['What the AI receives', 'Your topics, notes, briefs, scripts and character descriptions, and the earlier episodes of a series. For ideas, also your video titles and public view counts.'],
     ['What stays here', 'Voices for your videos and the video files are made on this computer.'],

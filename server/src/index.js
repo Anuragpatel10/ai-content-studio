@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, UPLOADS } from './core/lib.js';
 
-const env = path.join(ROOT, '.env');
+// Before anything of the studio is loaded: its folders are worked out on loading.
+const env = path.join(import.meta.dirname, '..', '.env');
 if (fs.existsSync(env)) process.loadEnvFile(env);
+const { ROOT, UPLOADS } = await import('./core/lib.js');
 
 const { connect, disconnect } = await import('./core/db.js');
 const { createApp } = await import('./app.js');

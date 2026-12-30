@@ -315,7 +315,7 @@ export const Settings = model('Settings', new Schema({
     pauseOnBattery: { type: Boolean, default: true },
     requireReview: { type: Boolean, default: true },
   },
-  backup: { time: { type: String, default: '03:00' }, last: Date, file: String },
+  backup: { time: { type: String, default: '03:00' }, last: Date, file: String, /** Why the files are not in the last one. */ problem: String, /** The last time a backup was put back on trial. */ checked: { file: String, at: Date, ok: Boolean } },
   appearance: { theme: { type: String, default: 'dark' }, accent: { type: String, default: 'blue' } },
 }, opts));
 

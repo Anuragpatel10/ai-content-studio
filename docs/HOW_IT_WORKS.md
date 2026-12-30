@@ -63,7 +63,7 @@ Writing and drawing use Claude Code or Codex with your own sign-in. The built-in
 - **Uploading to YouTube.** You download the MP4, upload it yourself and paste the link.
 - **Google sign-in.** Watch time, retention, subscribers and comments are not available.
 - **A login.** Keep the server on `127.0.0.1`.
-- **A restore button.** Backups are made by the app, but restored by hand or with `setup.sh`.
+- **A restore button.** Backups are made and checked by the app, but restored with commands or with `setup.sh`.
 - **Translation.** A copy in another language keeps the original text until you change it.
 - **Lip-sync**, and **music in Videos**. Films and the Audio Editor do have music.
 
@@ -445,7 +445,7 @@ None of these are in git.
 | `server/.data/renders/` | Finished videos, newest version only |
 | `server/.data/voice-studio/`, `voice-samples/` | Private recordings and results of the Voice Studio |
 | `server/.data/voices/`, `voice-models/` | Speech models |
-| `server/backups/` | Database backups |
+| `server/backups/` | Backups of the database and the files |
 | `projects/<film>/` | All files of a film. A new result gets a new version number and never overwrites an old one |
 | `library/` | Characters and places kept for other films |
 | `.tools/` | Blender, the Python for voices, and system libraries |
@@ -482,7 +482,7 @@ Everything is JSON under `http://127.0.0.1:4000/api`. An error is `{ "error": "m
 | Analytics | `GET /analytics`, `/patterns` |
 | Simple voices | `GET, POST /voices` · `DELETE /voices/:id` · `POST /speech` |
 | Settings and AI | `GET, PATCH /settings` · `GET /ai` · `POST /ai/test` |
-| System | `GET /summary`, `/system`, `/system/storage`, `/system/backups/:file` · `POST /system/voices`, `/system/backup`, `/system/cleanup` |
+| System | `GET /summary`, `/system`, `/system/storage`, `/system/backups/:file` · `POST /system/voices`, `/system/backup`, `/system/backups/:file/check`, `/system/cleanup` |
 | Uploads | `POST /uploads` |
 
 ### Films: `/api/movies`
@@ -531,7 +531,10 @@ See [API_REFERENCE.md](ai-voice-studio/API_REFERENCE.md).
 **Backups**
 
 - `mongodump` saves the database daily at 03:00. A missed backup is made later. The newest 14 are kept.
-- A backup holds **only the database**, not pictures, recordings or films. `./setup.sh --pack` puts all your data into one file.
+- The files are saved too (`features/system/files.js`): each content once in `server/backups/files/`, under its SHA-256, and a list for each backup. `projects/*/renders/` is left out.
+- When the files do not fit above the disk limit, the database is still saved, and System says that the files are missing.
+- **Check** restores the database under a temporary name, removes it again, and compares every saved file with its SHA-256.
+- `npm run restore-files -w server` puts lost files back and never changes one that exists. `server/.env` is never in a backup. `./setup.sh --pack` puts all your data into one file.
 - **Clean-up** removes only files that nothing uses and that are older than 24 hours.
 
 ## 13. Settings
