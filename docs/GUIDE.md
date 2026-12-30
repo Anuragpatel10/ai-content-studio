@@ -251,11 +251,11 @@ You can delete a channel only after deleting its videos in the app.
 
 | Tab | What it does |
 |---|---|
-| **Overview** | Graphics card, processor, memory and disk use, and the running job |
+| **Overview** | What a video needs and whether it is all right, how busy the computer is, and the video being made |
 | **Engines** | Whether the AI, the voices and the video encoder are ready |
 | **AI** | Choose Claude or Codex, and the model |
 | **Protection** | When to pause work |
-| **Storage & backups** | Remove unused files and back up |
+| **Storage & backups** | What uses the space, remove unused files, back up and download a backup |
 
 **AI** decides who writes and draws. Claude does both until you change it. You can:
 
@@ -266,9 +266,9 @@ You can delete a channel only after deleting its videos in the app.
 
 The choice also applies to AI studio. Where this guide says Claude writes or draws, it means the AI you chose.
 
-**Protection** pauses video production when the graphics card reaches 83°C, less than 20 GB of disk is free, or the computer runs on battery. You can change all three. They apply to **Videos** only, not to AI studio.
+**Protection** pauses video production when the graphics card reaches 83°C, less than 20 GB of disk is free, or the computer runs on battery. You can change all three. They apply to **Videos** only, not to AI studio. On Windows (WSL) the free space of drive C: counts when it is the smaller one, because the Linux disk is a file on that drive.
 
-**Backups** run every night at 03:00 if the app is running, and the newest 14 are kept. They contain the text and settings of **Videos** and AI studio. They do **not** contain pictures, recordings, finished videos or film files, and the app has no restore button. To keep everything, also copy the folders listed under [Data and files](#data-and-files).
+**Backups** run every night at 03:00, and the newest 14 are kept. If the app is closed then, the backup is made the next time it runs. They contain the text and settings of **Videos** and AI studio. They do **not** contain pictures, recordings, finished videos or film files, and the app has no restore button. To keep everything, also copy the folders listed under [Data and files](#data-and-files).
 
 ## When something goes wrong
 
@@ -390,7 +390,7 @@ npm run movie -- resume <slug>
 | Every 5 seconds | Measures the graphics card, processor, memory, disk and battery |
 | Every 20 seconds | Checks whether it is time for daily ideas, the backup or the six-hourly YouTube check |
 
-Daily ideas and the backup start only in the exact minute you set. If the app is off then, that day's run is skipped.
+Daily ideas start only in the exact minute you set. If the app is off then, that day's run is skipped. A missed backup is made as soon as the app runs again.
 
 ## Data and files
 

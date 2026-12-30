@@ -1,0 +1,40 @@
+/** What the studio keeps on the disk, and its backup files. */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { BACKUPS, HttpError, ROOT, UPLOADS } from '../../core/lib.js';
+import { AUDIO } from '../../engines/voice.js';
+import { RENDERS } from '../../engines/render.js';
+
+const PROJECTS = process.env.MOVIE_PROJECTS_DIR || path.join(ROOT, '..', 'projects');
+const FOLDERS = [
+  ['Finished videos', RENDERS], ['Pictures and voice samples', UPLOADS], ['Recorded lines', AUDIO],
+  ['AI studio films', PROJECTS], ['AI studio library', process.env.MOVIE_LIBRARY_DIR || path.join(PROJECTS, '..', 'library')],
+  ['Voice model', process.env.VOICE_MODEL_DIR || path.join(ROOT, '.data', 'voices')], ['Database', path.join(ROOT, '.data', 'db')], ['Backups', BACKUPS],
+];
+
+/** Bytes in a folder. Files that disappear meanwhile, and a folder that does not exist, count as nothing. */
+async function bytesIn(dir) {
+  const list = await fs.readdir(dir, { recursive: true, withFileTypes: true }).catch(() => []);
+  let sum = 0;
+  for (const f of list) if (f.isFile()) sum += (await fs.lstat(path.join(f.parentPath, f.name)).catch(() => null))?.size ?? 0;
+  return sum;
+}
+
+const NAME = /^studio-[\w-]+\.json$/;
+async function backups() {
+  const names = (await fs.readdir(BACKUPS).catch(() => [])).filter((f) => NAME.test(f)).sort().reverse();
+  const all = await Promise.all(names.map(async (file) => { const st = await fs.stat(path.join(BACKUPS, file)).catch(() => null); return st && { file, bytes: st.size, at: st.mtime }; }));
+  return all.filter(Boolean);
+}
+
+export async function getStorage() {
+  const sizes = await Promise.all(FOLDERS.map(async ([name, dir]) => ({ name, bytes: await bytesIn(dir) })));
+  return { folders: sizes.filter((f) => f.bytes).sort((a, b) => b.bytes - a.bytes), backups: await backups() };
+}
+
+/** Full path of one backup file. Only names the studio itself gives are accepted. */
+export async function backupFile(name) {
+  const file = path.join(BACKUPS, path.basename(String(name)));
+  if (!NAME.test(String(name)) || !(await fs.stat(file).catch(() => null))) throw new HttpError(404, 'That backup is not there any more');
+  return file;
+}

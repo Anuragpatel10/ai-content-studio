@@ -37,10 +37,11 @@ export async function getSummary() {
 }
 
 export async function getSystem() {
-  const [s, job, files, writer, artist] = await Promise.all([settings(), Job.findOne({ kind: 'produce', status: 'running' }).populate('video', 'title art'), orphans(), writerStatus('writing'), writerStatus('pictures')]);
+  const [s, waiting, job, files, writer, artist] = await Promise.all([settings(), Job.countDocuments({ kind: 'produce', status: 'waiting' }), Job.findOne({ kind: 'produce', status: 'running' }).populate('video', 'title art'), orphans(), writerStatus('writing'), writerStatus('pictures')]);
   return {
     ...metrics(), writer, artist, voice: voiceStatus(), renderer: rendererStatus(), protection: s.protection, backup: s.backup, hold: holdReason(s.protection),
     job: job?.video ? { ...describe(job), video: job.video } : null,
+    waiting,
     cleanup: { files: files.length, bytes: files.reduce((a, f) => a + f.bytes, 0) },
   };
 }

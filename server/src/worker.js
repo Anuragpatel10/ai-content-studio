@@ -10,7 +10,7 @@ import { RenderError, removeRender, render } from './engines/render.js';
 import { runIdeas } from './features/ideas/finder.js';
 import { syncAll } from './engines/youtube.js';
 import { dayKey, inWindow } from './core/lib.js';
-import { holdReason, sample } from './core/system.js';
+import { backupDue, holdReason, sample } from './core/system.js';
 import { backup } from './features/system/backup.js';
 
 const TICK = 1000;
@@ -235,6 +235,7 @@ export async function tick(ms = TICK, now = new Date()) {
 
 /** Daily chores, at most once per day each. */
 let synced = '';
+let backupTried = 0;
 async function chores(now = new Date()) {
   const s = await settings();
   const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -242,7 +243,8 @@ async function chores(now = new Date()) {
     await Settings.updateOne({ _id: s._id }, { 'ideaRun.last': dayKey(now) });
     await runIdeas().catch((e) => console.error('[ideas]', e.message));
   }
-  if (s.backup.time && hm === s.backup.time && (!s.backup.last || dayKey(s.backup.last) !== dayKey(now))) await backup();
+  // After a failure, wait an hour before the next try.
+  if (backupDue(s.backup, now) && now - backupTried > 3600_000) { backupTried = now; await backup().catch((e) => console.error('[backup]', e.message)); }
   const slot = `${dayKey(now)} ${Math.floor(now.getHours() / 6)}`; // public view counts, every six hours
   if (synced !== slot) { synced = slot; await syncAll().catch((e) => console.error('[youtube]', e.message)); }
 }

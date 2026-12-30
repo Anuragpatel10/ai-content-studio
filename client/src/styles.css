@@ -228,6 +228,9 @@ input[type='range'] { width: 100%; accent-color: var(--sec); }
 .bars.tips > div:hover::after { content: attr(data-tip); position: absolute; z-index: 2; top: -4px; left: 0; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 12px; pointer-events: none; }
 .bars.tips > .far:hover::after { left: auto; right: 0; }
 .bars.many { gap: 2px; } .bars.many > :last-child .mono { align-self: flex-end; }
+.heat { border-top: 1px dashed var(--warn); }
+.uses { display: grid; gap: 9px; } .uses > div { display: grid; grid-template-columns: 190px minmax(0, 1fr) 74px; gap: 12px; align-items: center; font-size: 13px; } .uses .mono { text-align: right; font-size: 12px; color: var(--muted); }
+.btn.inline { display: inline; padding: 0; min-height: 0; height: auto; border: 0; font-size: inherit; }
 .table { width: 100%; border-collapse: collapse; font-size: 13px; } .table th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; }
 .table th, .table td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); } .table tr:last-child td { border: 0; }
 .table .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .scroll { overflow-x: auto; } .table .btn { padding: 0; min-height: 0; text-align: left; } .table tr > :last-child { padding-right: 0; }
@@ -311,6 +314,7 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
   .clip { padding: 0 2px; }
   .clip img { display: none; }
   .with-art { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .uses > div { grid-template-columns: minmax(0, 1fr) 74px; gap: 4px 12px; } .uses .bar { grid-row: 2; grid-column: 1 / -1; }
   .word-acts { flex-basis: 100%; margin-left: -12px; }
   .net-row { grid-template-columns: 84px minmax(0, 1fr); align-items: start; } .net-row > .btn { grid-column: 1 / -1; justify-self: start; } .ticks a { padding: 8px 11px; }
   .yt-row { grid-template-columns: 96px minmax(0, 1fr); align-items: start; } .yt-row .acts { grid-column: 1 / -1; margin-left: -12px; }

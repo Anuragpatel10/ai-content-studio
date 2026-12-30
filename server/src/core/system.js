@@ -47,16 +47,25 @@ async function onBattery() {
   return false;
 }
 
+// Under WSL the Linux disk is a file on the Windows drive, and claims far more room than that drive has.
+const WINDOWS = /microsoft/i.test(os.release()) ? '/mnt/c' : null;
+/** The disk that fills up first: size and free bytes, and its name when it is not the studio's own disk. */
+export function tightest(own, windows) {
+  const of = (d, drive) => ({ total: d.blocks * d.bsize, free: d.bavail * d.bsize, drive });
+  const a = of(own, null);
+  const b = windows?.blocks ? of(windows, 'C:') : null;
+  return b && b.free < a.free ? b : a;
+}
+
 export async function sample() {
-  const [gpu, disk, battery] = await Promise.all([gpuInfo(), fs.statfs(ROOT), onBattery()]);
-  const total = disk.blocks * disk.bsize;
-  const free = disk.bavail * disk.bsize;
+  const [gpu, own, windows, battery] = await Promise.all([gpuInfo(), fs.statfs(ROOT), WINDOWS && fs.statfs(WINDOWS).catch(() => null), onBattery()]);
+  const { total, free, drive } = tightest(own, windows);
   const mem = { total: os.totalmem(), used: os.totalmem() - os.freemem() };
   state = {
     gpu,
     cpu: { pct: cpuPct(), cores: os.cpus().length },
     memory: { pct: pct(mem.used, mem.total), usedGb: mem.used / GB, totalGb: mem.total / GB },
-    disk: { pct: pct(total - free, total), usedGb: (total - free) / GB, freeGb: free / GB, totalGb: total / GB },
+    disk: { pct: pct(total - free, total), usedGb: (total - free) / GB, freeGb: free / GB, totalGb: total / GB, drive },
     onBattery: battery,
     at: new Date(),
   };
@@ -68,6 +77,15 @@ export async function sample() {
 }
 
 export const metrics = () => ({ ...state, heat: [...heat] });
+
+/** True when no backup was made since the last time one should have run. A missed one is made when the studio is next open. */
+export function backupDue({ time, last }, now = new Date()) {
+  if (!time) return false;
+  const at = new Date(now);
+  at.setHours(Number(time.slice(0, 2)), Number(time.slice(3)), 0, 0);
+  if (at > now) at.setDate(at.getDate() - 1);
+  return !last || new Date(last) < at;
+}
 
 /** Reason renders must hold right now, or null when it is safe to continue. */
 export function holdReason(p, m = state) {

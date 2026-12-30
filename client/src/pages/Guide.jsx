@@ -86,7 +86,7 @@ const TOPICS = [
     ['The computer or studio stopped', 'Start the studio again. Unfinished jobs continue by themselves.'],
   ] },
   { tab: 'help', title: 'Your files and privacy', rows: [
-    ['Backups', 'Made every night while the studio runs. They hold text and settings, not pictures, recordings or videos.', '/system/storage', 'Open Backups'],
+    ['Backups', 'Made every night, or when you next open the studio. They hold text and settings, not pictures, recordings or videos.', '/system/storage', 'Open Backups'],
     ['Disk space', 'Clean-up removes only files that nothing uses.', '/system/storage', 'Open Storage'],
     ['What the AI receives', 'Your topics, notes, briefs, scripts and character descriptions, and the earlier episodes of a series. For ideas, also your video titles and public view counts.'],
     ['What stays here', 'Voices for your videos and the video files are made on this computer.'],

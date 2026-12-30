@@ -55,7 +55,7 @@ const { clean } = await import('../src/engines/pictures.js');
 const { captions } = await import('../src/engines/render.js');
 const { timeScenes } = await import('../src/engines/writer.js');
 const { inWindow, ROOT } = await import('../src/core/lib.js');
-const { holdReason, sample } = await import('../src/core/system.js');
+const { backupDue, holdReason, sample, tightest } = await import('../src/core/system.js');
 const { splitScript } = await import('../src/core/catalog.js');
 const M = await import('../src/core/models.js');
 
@@ -274,6 +274,24 @@ test('protection limits', () => {
   assert.match(holdReason(p, { gpu: null, disk: { freeGb: 100 }, onBattery: true }), /battery/);
 });
 
+test('a missed backup is made later, and only once', () => {
+  const at = (d, h, m = 0) => new Date(2026, 5, d, h, m);
+  assert.equal(backupDue({ time: '03:00', last: at(9, 3) }, at(10, 2, 59)), false);
+  assert.equal(backupDue({ time: '03:00', last: at(9, 3) }, at(10, 3)), true);
+  assert.equal(backupDue({ time: '03:00', last: at(9, 3) }, at(10, 14)), true, 'the computer was off at three');
+  assert.equal(backupDue({ time: '03:00', last: at(10, 14) }, at(10, 15)), false);
+  assert.equal(backupDue({ time: '23:00', last: at(8, 23) }, at(10, 9)), true, 'yesterday evening was missed');
+  assert.equal(backupDue({ time: '03:00' }, at(10, 9)), true);
+  assert.equal(backupDue({ time: '', last: null }, at(10, 9)), false);
+});
+
+test('under WSL the Windows drive counts when it has less room', () => {
+  const d = (total, free) => ({ blocks: total, bavail: free, bsize: 1 });
+  assert.deepEqual(tightest(d(1000, 900), d(300, 100)), { total: 300, free: 100, drive: 'C:' });
+  assert.deepEqual(tightest(d(1000, 50), d(300, 100)), { total: 1000, free: 50, drive: null });
+  assert.equal(tightest(d(1000, 900), null).free, 900);
+});
+
 test('the chosen thumbnail is the picture of the video everywhere', async () => {
   const c = await M.Channel.create({ name: 'Covers' });
   const v = await M.Video.create({ title: 'Cover', channel: c._id, status: 'draft', scenes: [{ narration: 'एक' }, { narration: 'दो' }] });
@@ -403,6 +421,11 @@ test('uploads check type and consent; clean-up and backup work', async () => {
   assert.ok(left.includes(voice.body.url.split('/').pop())); assert.ok(!left.includes(pic.body.url.split('/').pop()));
   const b = (await call('POST', '/api/system/backup')).body;
   assert.ok(JSON.parse(fs.readFileSync(path.join(process.env.BACKUPS_DIR, b.file), 'utf8')).data.Video.length > 5);
+  const st = (await call('GET', '/api/system/storage')).body;
+  assert.equal(st.backups[0].file, b.file); assert.ok(st.folders.find((f) => f.name === 'Backups').bytes >= st.backups[0].bytes);
+  assert.equal((await call('GET', `/api/system/backups/${b.file}`)).body.data.Video.length > 5, true);
+  fs.writeFileSync(path.join(process.env.BACKUPS_DIR, 'other.json'), '{}');
+  for (const bad of ['other.json', 'studio-none.json', '..%2Fother.json', '..%2F..%2Fpackage.json']) assert.equal((await call('GET', `/api/system/backups/${bad}`)).status, 404, bad);
 });
 
 test('bad input returns clear errors', async () => {
