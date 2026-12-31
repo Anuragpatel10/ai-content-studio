@@ -21,6 +21,8 @@ export interface ImageRequest {
   subject: string; prompt: string; negative: string; views: View[]; width: number; height: number; seed: number; variations?: number;
   /** Approved pictures to stay close to. Ignored, with a note, by providers that cannot use them. */
   references?: string[]; colors: string[]; feedback?: string;
+  /** One figure alone, to be cut out for a 3D model: the background gets a colour that the figure does not have. */
+  cutOut?: boolean;
 }
 export interface GeneratedImage { view: string; variation: number; png: Buffer; meta: Record<string, unknown> }
 export interface Hooks { signal: AbortSignal; progress(p: number, note?: string): void; log(m: string, level?: 'info' | 'warn'): void; cost(c: { usd?: number; credits?: number; calls?: number }): Promise<void>; /** Where a paid job is written down, so that a crash does not pay for it twice. */ paid?: PaidJobs }
@@ -42,7 +44,7 @@ export function fillWorkflow(template: unknown, values: Record<string, string | 
   if (template && typeof template === 'object') return Object.fromEntries(Object.entries(template).map(([k, v]) => [k, fillWorkflow(v, values)]));
   return template;
 }
-const workflow = async (name: string) => JSON.parse(await fsp.readFile(path.join(process.env.COMFYUI_WORKFLOWS || path.join(MOVIE, 'workflows'), `${name}.json`), 'utf8'));
+export const workflow = async (name: string) => JSON.parse(await fsp.readFile(path.join(process.env.COMFYUI_WORKFLOWS || path.join(MOVIE, 'workflows'), `${name}.json`), 'utf8'));
 
 export const comfyui: ImageProvider = {
   id: 'comfyui', name: 'ComfyUI', procedural: false, label: 'AI image from ComfyUI', usesGpu: () => !config.comfyRemote, vramGb: () => Number(process.env.COMFYUI_VRAM_GB) || 6,
@@ -51,20 +53,22 @@ export const comfyui: ImageProvider = {
     if (!(await reachable(`${config.comfyUrl}/system_stats`))) return { ready: false, note: `Not running at ${config.comfyUrl}` };
     if (config.comfyCheckpoint) return { ready: true, note: config.comfyCheckpoint };
     const list = await checkpoints().catch(() => []);
-    return list.length ? { ready: true, note: list[0] } : { ready: false, note: 'Running, but it has no checkpoint. Add one to ComfyUI/models/checkpoints.' };
+    if (list.length) return { ready: true, note: list[0] };
+    return (await hasFlux2()) ? { ready: true, note: config.flux2.checkpoint } : { ready: false, note: 'Running, but it has no checkpoint. Add one to ComfyUI/models/checkpoints, or the files of FLUX.2 klein.' };
   },
   async generate(r, hooks) {
     const run = async (signal = hooks.signal, card?: Card) => {
       const h = { ...hooks, signal };
-      const checkpoint = config.comfyCheckpoint || (await checkpoints())[0];
+      const own = config.comfyCheckpoint || (await checkpoints())[0]; const flux2 = !own && (await hasFlux2()); const checkpoint = own || (flux2 ? config.flux2.checkpoint : '');
       if (!checkpoint) throw new FatalError('ComfyUI has no checkpoint. Add one to ComfyUI/models/checkpoints.');
       const out: GeneratedImage[] = [];
       let reference = r.references?.[0] ? await uploadImage(await fsp.readFile(r.references[0]), h.signal) : null;
       await card?.lend('comfyui');
       for (const [i, v] of r.views.entries()) {
-        const name = reference ? 'reference' : 'txt2img';
+        const name = `${flux2 ? 'flux2-' : ''}${reference ? 'reference' : 'txt2img'}`; const key = r.cutOut ? keyColour(r.colors) : null;
         const seed = r.seed; // the same seed for all views of a subject helps them match
-        const values = { checkpoint, prompt: [r.prompt, v.prompt, r.feedback].filter(Boolean).join(', '), negative: r.negative, width: r.width, height: r.height, seed, steps: Number(process.env.COMFYUI_STEPS) || 28, cfg: Number(process.env.COMFYUI_CFG) || 6.5, variations: r.variations ?? 1, denoise: 0.72, reference: reference ?? '' };
+        const text = [flux2 && reference ? 'Draw the same character as in image 1, with the same colours and clothes' : '', key ? r.prompt.replace(/plain (light |neutral |white |soft )*background/gi, `plain ${key.name} background`) : r.prompt, v.prompt, r.feedback, key ? `${v.name === 'front' ? 'Arms away from the body with a clear gap, legs slightly apart with a clear gap. If the character has a tail, it is exactly one: it curves out beside the hip on the right side of the picture, and on the left side there is no tail. ' : ''}The whole background is one flat solid saturated pure ${key.name} colour (${key.hex}), chroma key screen, without any shadow, floor or gradient` : ''];
+        const values = { checkpoint, textEncoder: config.flux2.textEncoder, vae: config.flux2.vae, prompt: text.filter(Boolean).join(flux2 ? '. ' : ', '), negative: r.negative, width: r.width, height: r.height, seed, steps: Number(process.env.COMFYUI_STEPS) || 28, cfg: Number(process.env.COMFYUI_CFG) || 6.5, variations: r.variations ?? 1, denoise: 0.72, reference: reference ?? '' };
         h.progress(i / r.views.length, `Drawing: ${v.name}`);
         const images = await runWorkflow(fillWorkflow(await workflow(name), values), h.signal);
         for (const [n, png] of images.entries()) out.push({ view: v.name, variation: n + 1, png, meta: { checkpoint, workflow: name, seed, steps: values.steps, cfg: values.cfg, prompt: values.prompt, negative: r.negative, reference: !!reference } });
@@ -77,6 +81,20 @@ export const comfyui: ImageProvider = {
     return withGpu({ vramGb: comfyui.vramGb!(), note: `Images of ${r.subject}`, signal: hooks.signal, onWait: (w) => hooks.progress(0, w), release: freeComfy }, run);
   },
 };
+const loaders = async (node: string, input: string): Promise<string[]> => { const j: any = await (await call('ComfyUI', `${config.comfyUrl}/object_info/${node}`)).json(); return j[node]?.input?.required?.[input]?.[0] ?? []; };
+/** Whether ComfyUI has all of these files. */
+export async function comfyHas(files: [node: string, input: string, file: string][]): Promise<string | null> {
+  for (const [node, input, file] of files) if (!(await loaders(node, input).catch((): string[] => [])).includes(file)) return file;
+  return null;
+}
+const hasFlux2 = async () => { const f = config.flux2; return !(await comfyHas([['UNETLoader', 'unet_name', f.checkpoint], ['CLIPLoader', 'clip_name', f.textEncoder], ['VAELoader', 'vae_name', f.vae]])); };
+const KEYS = [{ name: 'blue', hex: '#0000FF' }, { name: 'magenta', hex: '#FF00FF' }, { name: 'green', hex: '#00FF00' }]; // the best first: green light makes orange fur yellow
+/** The first background colour that is unlike all colours of the figure, or else the least alike. Grey and white have no colour, so they are never close. */
+export function keyColour(colors: string[]) {
+  const rgb = (h: string) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); const low = Math.min(...v); return v.map((x) => x - low); };
+  const like = (a: string, b: string) => { const [x, y] = [rgb(a), rgb(b)]; const n = Math.hypot(...x) * Math.hypot(...y); return n < 0.05 ? 0 : (x.reduce((s, q, i) => s + q * y[i], 0) / n) * Math.min(1, Math.hypot(...y) * 2); };
+  return KEYS.map((k) => ({ ...k, worst: Math.max(0, ...colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).map((c) => like(k.hex, c))) })).sort((a, b) => Math.max(a.worst, 0.75) - Math.max(b.worst, 0.75))[0];
+}
 async function checkpoints(): Promise<string[]> {
   const j: any = await (await call('ComfyUI', `${config.comfyUrl}/object_info/CheckpointLoaderSimple`)).json();
   return j.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0] ?? [];
@@ -90,14 +108,16 @@ export async function comfyIdle() {
   if (waiting.length) await post('/queue', { delete: waiting }); for (const id of running) await post('/interrupt', { prompt_id: id });
   return false;
 }
-const freeComfy = async () => { await call('ComfyUI', `${config.comfyUrl}/free`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"unload_models":true,"free_memory":true}', timeoutMs: 10_000 }); };
-async function uploadImage(png: Buffer, signal: AbortSignal): Promise<string> {
+export const freeComfy = async () => { await call('ComfyUI', `${config.comfyUrl}/free`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"unload_models":true,"free_memory":true}', timeoutMs: 10_000 }); };
+export async function uploadImage(png: Buffer, signal: AbortSignal): Promise<string> {
   const form = new FormData();
   form.set('image', new Blob([new Uint8Array(png)], { type: 'image/png' }), `movie-${randomUUID()}.png`);
   const j: any = await (await call('ComfyUI', `${config.comfyUrl}/upload/image`, { method: 'POST', body: form, signal })).json();
   return j.subfolder ? `${j.subfolder}/${j.name}` : j.name;
 }
-async function runWorkflow(prompt: unknown, signal: AbortSignal): Promise<Buffer[]> {
+/** Runs a workflow and returns its files: pictures, or 3D models with `kind` "3d". */
+export async function runWorkflow(prompt: unknown, signal: AbortSignal, kind: 'images' | '3d' = 'images'): Promise<Buffer[]> {
+  const what = kind === '3d' ? 'model' : 'image';
   const j: any = await (await call('ComfyUI', `${config.comfyUrl}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, client_id: 'movie-studio' }), signal })).json();
   const id = j.prompt_id;
   if (!id) throw new FatalError(`ComfyUI refused the workflow: ${JSON.stringify(j.node_errors ?? j).slice(0, 300)}`);
@@ -108,10 +128,10 @@ async function runWorkflow(prompt: unknown, signal: AbortSignal): Promise<Buffer
       if (!job) continue;
       if (job.status?.status_str === 'error') {
         const why = job.status.messages?.find((m: any[]) => m[0] === 'execution_error')?.[1]?.exception_message;
-        throw new Error(`ComfyUI could not make the image: ${why ?? 'unknown error'}`);
+        throw new Error(`ComfyUI could not make the ${what}: ${why ?? 'unknown error'}`);
       }
-      const files = Object.values(job.outputs ?? {}).flatMap((o: any) => o.images ?? []).filter((x: any) => x.type === 'output');
-      if (!files.length) { if (job.status?.completed) throw new Error('ComfyUI finished without an image'); continue; }
+      const files = Object.values(job.outputs ?? {}).flatMap((o: any) => o[kind] ?? []).filter((x: any) => x.type === 'output');
+      if (!files.length) { if (job.status?.completed) throw new Error(`ComfyUI finished without ${kind === '3d' ? 'a model' : 'an image'}`); continue; }
       return await Promise.all(files.map(async (f: any) => Buffer.from(await (await call('ComfyUI', `${config.comfyUrl}/view?${new URLSearchParams({ filename: f.filename, subfolder: f.subfolder ?? '', type: f.type })}`, { signal })).arrayBuffer())));
     }
   } catch (e) {

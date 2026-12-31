@@ -63,7 +63,7 @@ The pages read `getCapabilities()` and show only what the model can do. Also add
 
 **AI studio > Providers** shows what is in use, what is ready and how to set up the others.
 
-**Tested only against fake servers that follow the real protocols: ComfyUI (pictures and video), Hunyuan3D, TRELLIS, Runway and Gemini.** None of them has been run for real with this studio yet.
+**Run for real with this studio:** pictures from FLUX.2 klein and 3D models from TRELLIS.2, both in ComfyUI. **Tested only against fake servers that follow the real protocols:** ComfyUI with a checkpoint and for video, Hunyuan3D, TRELLIS (the first version), Runway and Gemini.
 
 **Try them yourself:** start a server or put a key in `server/.env`, then run `npm run test:real -w movie`. Each service that answers gets one small job, and the local ones also a job that is stopped half-way. The others are skipped with the reason. Runway and Gemini cost money, about $0.25 each, so they run only with `MOVIE_REAL_PAID=1 npm run test:real -w movie`. The results stay in a temporary folder, whose path is shown.
 
@@ -72,7 +72,7 @@ The pages read `getCapabilities()` and show only what the model can do. Also add
 | Setting | `auto` (default) picks | Can be set to |
 |---|---|---|
 | `MOVIE_IMAGE_PROVIDER` | ComfyUI if it runs, then Claude, then the colour card | `comfyui`, `claude`, `card` |
-| `MOVIE_MODEL3D_PROVIDER` | Hunyuan3D if it runs, then TRELLIS, then the kit | `hunyuan3d`, `trellis`, `procedural` |
+| `MOVIE_MODEL3D_PROVIDER` | TRELLIS.2 if ComfyUI has it, then Hunyuan3D or TRELLIS if one runs, then the kit | `trellis2`, `hunyuan3d`, `trellis`, `procedural` |
 | `MOVIE_VOICE_PROVIDER` | (default `studio`; each film can choose `studio` or `ai-voice` itself) | `studio`, `ai-voice` (the AI Voice Studio, with feelings and a voice for each character), `command`, `none` |
 | `MOVIE_VIDEO_PROVIDER` | ComfyUI if it has the video model, else none | `comfyui`, `runway`, `gemini`, `none` |
 | `MOVIE_LLM` | (default `claude`) | `claude` (the AI chosen under **System > AI**, Claude or Codex), `off` |
@@ -113,6 +113,31 @@ Install it by [its guide](https://docs.comfy.org/installation/manual_install) an
 | `COMFYUI_POLL_MS` | 1000 | |
 
 The templates use built-in nodes only. The first view is made from text, and the others start from that picture (image to image), which keeps colours but copies a character only roughly. For better likeness, supply your own `reference.json`, for example with IP-Adapter nodes. Export it in API format and use these placeholders: `{{checkpoint}} {{prompt}} {{negative}} {{width}} {{height}} {{seed}} {{steps}} {{cfg}} {{variations}} {{denoise}} {{reference}}`.
+
+#### FLUX.2 klein
+
+Used by itself when ComfyUI has no checkpoint but has these three files. The other views are drawn by looking at the first picture. Characters get a background of one strong colour that they do not have themselves, so that they can be cut out for a 3D model.
+
+| Setting | Default | Folder in `ComfyUI/models` |
+|---|---|---|
+| `COMFYUI_FLUX2_MODEL` | `flux-2-klein-4b-fp8.safetensors` | `diffusion_models` |
+| `COMFYUI_FLUX2_TEXT_ENCODER` | `qwen_3_4b.safetensors` | `text_encoders` |
+| `COMFYUI_FLUX2_VAE` | `flux2-vae.safetensors` | `vae` |
+
+### TRELLIS.2 in ComfyUI
+
+Makes a textured 3D model from the front picture. ComfyUI needs the files that `movie/workflows/trellis2.json` names; the provider's note says which one is missing. On an RTX 4060 with 8 GB one character took about two minutes. `TRELLIS2_VRAM_GB` (6) is the free memory it waits for.
+
+Such a model has no movable mouth or eyelids: the figure moves its body, but does not move its lips when it speaks. For talking faces set `MOVIE_MODEL3D_PROVIDER=procedural`.
+
+The copy of ComfyUI in `.tools/comfyui` has no web page of its own, so it starts with an empty folder in its place:
+
+```bash
+mkdir -p /tmp/comfy-front && echo API > /tmp/comfy-front/index.html
+cd .tools/comfyui/app && ../env/bin/python main.py --listen 127.0.0.1 --port 8188 --disable-auto-launch --front-end-root /tmp/comfy-front
+```
+
+Start it before the film: a film keeps the tools it began with.
 
 ### Hunyuan3D
 

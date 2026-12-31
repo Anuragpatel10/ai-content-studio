@@ -45,11 +45,12 @@ const codeMade = () => ({ ready: true, note: 'Made by code in this studio, not b
 
 /** Change `verified` to "run" only after the adapter has made something real on this computer. */
 const IMAGE: Record<string, Pick<Facts, 'capabilities' | 'needs' | 'cost' | 'paid' | 'local' | 'verified'>> = {
-  comfyui: { capabilities: ['text to image', 'guide picture', 'variations', 'negative prompt'], needs: 'ComfyUI with a checkpoint', ...free, verified: 'fake-server' },
+  comfyui: { capabilities: ['text to image', 'guide picture', 'variations', 'negative prompt'], needs: 'ComfyUI with a checkpoint, or with FLUX.2 klein', ...free, verified: 'run' },
   claude: { capabilities: ['vector drawing', 'several matching views'], needs: 'Claude Code or Codex, signed in', cost: 'Counts towards your Claude or ChatGPT usage limits', paid: false, local: false, verified: 'run' },
   card: { capabilities: ['colour placeholder, not a picture'], needs: '', ...free, verified: 'run' },
 };
 const MODEL: typeof IMAGE = {
+  trellis2: { capabilities: ['one picture to a 3D model with colours'], needs: 'ComfyUI with the four files of TRELLIS.2', ...free, verified: 'run' },
   hunyuan3d: { capabilities: ['one picture to a 3D model'], needs: 'A running Hunyuan3D api_server.py', ...free, verified: 'fake-server' },
   trellis: { capabilities: ['one or more pictures to a 3D model'], needs: 'A running trellis-stable-projectorz server', ...free, verified: 'fake-server' },
   procedural: { capabilities: ['figure built from a design, not from a picture'], needs: 'Blender', ...free, verified: 'run' },

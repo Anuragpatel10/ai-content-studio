@@ -5,7 +5,7 @@ import path from 'node:path';
 import { blenderBin, MOVIE, toolEnv } from './config.ts';
 import { FatalError } from './errors.ts';
 
-export type Worker = 'procedural' | 'process_model' | 'rig' | 'animate' | 'preview';
+export type Worker = 'procedural' | 'process_model' | 'rig' | 'animate' | 'preview' | 'cutout';
 export async function blender<T = any>(worker: Worker, request: Record<string, unknown>, { tmp, signal, log }: { tmp: string; signal: AbortSignal; log?: (m: string, level?: 'info' | 'warn') => void }): Promise<T & { warnings: string[] }> {
   const bin = blenderBin();
   if (!bin) throw new FatalError('Blender was not found. Install Blender 4.2 or newer, or set BLENDER_BIN in server/.env.');

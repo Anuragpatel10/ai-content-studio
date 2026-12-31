@@ -2,11 +2,13 @@
 
 No graphics card is needed for the default setup: the AI runs elsewhere, and Blender, the simple voices and the renderer use the processor. It matters for the voices with feeling (VoxCPM2) and for local picture, video and 3D models.
 
-Developed on an RTX 4060 laptop GPU with 8 GB. VoxCPM2 was measured on it, [see below](#voxcpm2-measured). **No local picture, video or 3D model has been run with this studio yet:** the figures in this table are what the scheduler assumes, or what the projects state.
+Developed on an RTX 4060 laptop GPU with 8 GB. VoxCPM2 was measured on it, [see below](#voxcpm2-measured). FLUX.2 klein and TRELLIS.2 were run on it too. The other figures in this table are what the scheduler assumes, or what the projects state.
 
 | Model | Scheduler asks for | The project says |
 |---|---|---|
 | ComfyUI | 6 GB (`COMFYUI_VRAM_GB`) | depends on the checkpoint |
+| FLUX.2 klein in ComfyUI | 6 GB (`COMFYUI_VRAM_GB`) | measured here: 13 to 50 s for the three views of a character |
+| TRELLIS.2 in ComfyUI | 6 GB (`TRELLIS2_VRAM_GB`) | measured here: 104 to 130 s for a model with texture |
 | Hunyuan3D-2 | 6 GB (`HUNYUAN3D_VRAM_GB`) | [6 GB for shape, 16 GB for shape and texture](https://github.com/Tencent/Hunyuan3D-2) |
 | TRELLIS (half precision) | 7 GB (`TRELLIS_VRAM_GB`) | [fits 8 GB cards](https://github.com/IgorAherne/trellis-stable-projectorz) |
 

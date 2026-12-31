@@ -13,6 +13,7 @@ import { used } from '../trace.ts';
 import { choose, NAMED } from './choose.ts';
 import type { Candidate, Choice } from './choose.ts';
 import { ask, call, reachable, unanswered } from './http.ts';
+import { comfyHas, comfyIdle, fillWorkflow, freeComfy, runWorkflow, uploadImage, workflow } from './image.ts';
 import type { Hooks } from './image.ts';
 
 export type ViewName = 'front' | 'left' | 'back' | 'right';
@@ -117,6 +118,34 @@ export const trellis: ImageTo3DProvider = {
   validateModel: inspectGlb,
 };
 
+/** TRELLIS.2 inside ComfyUI, with colours. The figure is cut out first: the model takes everything in the picture for a part of it. */
+const TRELLIS2 = [['UNETLoader', 'unet_name', 'trellis_2_int8_convrot.safetensors'], ['VAELoader', 'vae_name', 'trellis_2_shape_vae_bf16.safetensors'], ['VAELoader', 'vae_name', 'trellis_2_texture_vae_bf16.safetensors'], ['CLIPVisionLoader', 'clip_name', 'dino_v3_vit_l.safetensors']] as [string, string, string][];
+const trellis2Jobs = new Map<string, { done: boolean; error?: unknown; glb?: Buffer }>(); let trellis2Count = 0;
+export const trellis2: ImageTo3DProvider = {
+  id: 'trellis2', name: 'TRELLIS.2 in ComfyUI', procedural: false, label: 'AI 3D model from TRELLIS.2', multiView: false, usesGpu: () => !config.comfyRemote, vramGb: setting('TRELLIS2_VRAM_GB', 6),
+  async status() {
+    if (!(await reachable(`${config.comfyUrl}/system_stats`))) return { ready: false, note: `ComfyUI is not running at ${config.comfyUrl}` };
+    const none = await comfyHas(TRELLIS2); return none ? { ready: false, note: `ComfyUI runs, but it has no ${none}` } : { ready: true, note: config.comfyUrl };
+  },
+  async generateModel(r, h) {
+    const cut = path.join(r.tmp, 'cutout.png'); await blender('cutout', { input: need(r), out: cut }, { tmp: r.tmp, signal: h.signal, log: h.log });
+    const image = await uploadImage(await fsp.readFile(cut), h.signal); const graph = fillWorkflow(await workflow('trellis2'), { image, seed: r.seed });
+    const id = `trellis2-${++trellis2Count}`; const job: { done: boolean; error?: unknown; glb?: Buffer } = { done: false }; trellis2Jobs.set(id, job);
+    runWorkflow(graph, h.signal, '3d').then(([glb]) => { job.glb = glb; job.done = true; }, (e) => { job.error = e; job.done = true; });
+    return id;
+  },
+  async generateMultiViewModel(r, h) { return this.generateModel(r, h); },
+  async getJobStatus(id) {
+    const j = trellis2Jobs.get(id); if (!j) return { state: 'failed', progress: 0, error: 'the job was lost in a restart' };
+    if (!j.done) return { state: 'running', progress: 0.5 };
+    trellis2Jobs.delete(id); await freeComfy().catch(() => {}); // the memory is needed by the next job
+    return j.error ? { state: 'failed', progress: 0, error: String((j.error as Error).message) } : { state: 'done', progress: 1, result: j.glb };
+  },
+  async downloadModel(_id, s, to) { await fsp.writeFile(to, s.result as Buffer); return {}; },
+  idle: () => comfyIdle(), patienceMin: () => 30,
+  validateModel: inspectGlb,
+};
+
 /** No AI: Blender builds the figure from the design (species, colours, proportions). */
 const kitJobs = new Map<string, { file: string; landmarks: unknown }>();
 export const modelKit: ImageTo3DProvider = {
@@ -135,7 +164,7 @@ export const modelKit: ImageTo3DProvider = {
   validateModel: inspectGlb,
 };
 
-export const MODEL_PROVIDERS: Record<string, ImageTo3DProvider> = { hunyuan3d, trellis, procedural: modelKit };
+export const MODEL_PROVIDERS: Record<string, ImageTo3DProvider> = { trellis2, hunyuan3d, trellis, procedural: modelKit };
 export const modelCandidate = (p: ImageTo3DProvider, ready: boolean): Candidate => ({ id: p.id, name: p.name, ready, gpuGb: p.usesGpu() ? p.vramGb : 0 });
 /** The provider to use now, and why. An explicit choice is never replaced. `film` keeps the models of one film with one tool. */
 export async function modelChoice(film?: unknown): Promise<Choice & { provider: ImageTo3DProvider }> {

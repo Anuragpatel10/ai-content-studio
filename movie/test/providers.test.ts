@@ -51,6 +51,32 @@ test('ComfyUI: reports a failed job, and a cancelled one is removed from its que
   mode = 'wait'; const stop = new AbortController(); setTimeout(() => stop.abort(new Error('stop')), 60);
   await assert.rejects(I.comfyui.generate(req, hooks(stop.signal))); assert.ok(s.seen.some((x) => x.url === '/queue' && x.body.toString().includes('"j"')) && s.seen.some((x) => x.url === '/interrupt')); s.close();
 });
+test('the background of a figure has a colour that the figure does not have', () => {
+  assert.notEqual(I.keyColour(['#f2a154', '#3f7fc4']).name, 'blue'); assert.notEqual(I.keyColour(['#5dbb46', '#f6e9a6']).name, 'green'); assert.notEqual(I.keyColour(['#e86aa6', '#8e44ad']).name, 'magenta'); assert.ok(I.keyColour(['#ffffff', 'red']).hex);
+});
+test('ComfyUI without a checkpoint draws with FLUX.2 klein, and TRELLIS.2 makes the model', async () => {
+  const files: Record<string, [string, string[]]> = { UNETLoader: ['unet_name', ['flux-2-klein-4b-fp8.safetensors', 'trellis_2_int8_convrot.safetensors']], CLIPLoader: ['clip_name', ['qwen_3_4b.safetensors']], VAELoader: ['vae_name', ['flux2-vae.safetensors', 'trellis_2_shape_vae_bf16.safetensors', 'trellis_2_texture_vae_bf16.safetensors']], CLIPVisionLoader: ['clip_name', ['dino_v3_vit_l.safetensors']] };
+  let kind = 'images';
+  const s = await server((q, b, r) => {
+    const node = q.url!.match(/^\/object_info\/(\w+)/)?.[1]; if (node) return json(r, files[node] ? { [node]: { input: { required: { [files[node][0]]: [files[node][1]] } } } } : {});
+    if (q.url === '/upload/image') return json(r, { name: 'up.png', subfolder: '' });
+    if (q.url === '/prompt') { kind = b.toString().includes('SaveGLB') ? '3d' : 'images'; return json(r, { prompt_id: 'p' }); }
+    if (q.url!.startsWith('/history/')) return json(r, { p: { status: { status_str: 'success', completed: true }, outputs: { save: { [kind]: [{ filename: 'f', subfolder: '', type: 'output' }] } } } });
+    if (q.url!.startsWith('/view')) { r.writeHead(200); return r.end(kind === '3d' ? tinyGlb() : PNG); }
+    return json(r, {});
+  });
+  process.env.COMFYUI_URL = s.url; process.env.COMFYUI_REMOTE = '1'; const sent = () => s.seen.filter((x) => x.url === '/prompt').map((x) => JSON.parse(x.body.toString()).prompt);
+  assert.deepEqual(await I.comfyui.status(), { ready: true, note: 'flux-2-klein-4b-fp8.safetensors' });
+  await I.comfyui.generate({ ...req, prompt: 'a rabbit, plain light neutral background', cutOut: true }, hooks()); const [one, two] = sent();
+  assert.match(one.positive.inputs.text, /flat solid saturated pure (blue|green)/); assert.doesNotMatch(one.positive.inputs.text, /neutral/); assert.equal(one.noise.inputs.noise_seed, 7); assert.equal(two.reference.inputs.image, 'up.png'); assert.match(two.positive.inputs.text, /same character as in image 1/);
+  assert.equal((await M.modelProvider()).id, 'trellis2');
+  // A red square on blue: the blue goes, also where a shadow lies on it.
+  const { renderAsync } = await import('@resvg/resvg-js'); const flat = path.join(db.tmp, 'flat.png'); fs.writeFileSync(flat, (await renderAsync('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#1040ff"/><rect y="150" width="200" height="20" fill="#0a28a0"/><rect x="50" y="40" width="100" height="120" fill="#fff"/></svg>')).asPng());
+  const out = await M.makeModel(M.trellis2, model({ image: flat }), path.join(db.tmp, 't2.glb'), hooks(), { pollMs: 5 }); assert.equal(out.report.triangles, 1);
+  const last = sent().at(-1); assert.equal(last.picture.inputs.image, 'up.png'); assert.equal(last.shape.inputs.seed, 3); assert.equal(last.paint.inputs.metallic, undefined);
+  const { share } = JSON.parse(fs.readFileSync(path.join(db.tmp, 'cutout.result.json'), 'utf8')); assert.ok(Math.abs(share - 0.3) < 0.02, `the figure fills ${share}`);
+  files.CLIPVisionLoader[1].length = 0; assert.match((await M.trellis2.status()).note, /dino/); s.close();
+});
 test('without any image model the colour card is used, and is labelled as such', async () => {
   process.env.COMFYUI_URL = 'http://127.0.0.1:9'; const p = await I.imageProvider(); assert.equal(p.id, 'card'); assert.equal(p.procedural, true);
   const out = await p.generate(req, hooks()); assert.equal(out.length, 2); assert.equal(out[0].png.toString('latin1', 1, 4), 'PNG');

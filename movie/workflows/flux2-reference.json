@@ -1,0 +1,20 @@
+{
+  "model": {"class_type": "UNETLoader", "inputs": {"unet_name": "{{checkpoint}}", "weight_dtype": "default"}},
+  "clip": {"class_type": "CLIPLoader", "inputs": {"clip_name": "{{textEncoder}}", "type": "flux2", "device": "default"}},
+  "vae": {"class_type": "VAELoader", "inputs": {"vae_name": "{{vae}}"}},
+  "positive": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["clip", 0], "text": "{{prompt}}"}},
+  "nothing": {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["positive", 0]}},
+  "empty": {"class_type": "EmptyFlux2LatentImage", "inputs": {"width": "{{width}}", "height": "{{height}}", "batch_size": "{{variations}}"}},
+  "steps": {"class_type": "Flux2Scheduler", "inputs": {"steps": 4, "width": "{{width}}", "height": "{{height}}"}},
+  "method": {"class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}},
+  "noise": {"class_type": "RandomNoise", "inputs": {"noise_seed": "{{seed}}"}},
+  "guide": {"class_type": "CFGGuider", "inputs": {"model": ["model", 0], "positive": ["with", 0], "negative": ["without", 0], "cfg": 1}},
+  "sampler": {"class_type": "SamplerCustomAdvanced", "inputs": {"noise": ["noise", 0], "guider": ["guide", 0], "sampler": ["method", 0], "sigmas": ["steps", 0], "latent_image": ["empty", 0]}},
+  "decode": {"class_type": "VAEDecode", "inputs": {"samples": ["sampler", 0], "vae": ["vae", 0]}},
+  "save": {"class_type": "SaveImage", "inputs": {"filename_prefix": "movie", "images": ["decode", 0]}},
+  "reference": {"class_type": "LoadImage", "inputs": {"image": "{{reference}}"}},
+  "scaled": {"class_type": "ImageScaleToTotalPixels", "inputs": {"image": ["reference", 0], "upscale_method": "lanczos", "megapixels": 1.0, "resolution_steps": 16}},
+  "encoded": {"class_type": "VAEEncode", "inputs": {"pixels": ["scaled", 0], "vae": ["vae", 0]}},
+  "with": {"class_type": "ReferenceLatent", "inputs": {"conditioning": ["positive", 0], "latent": ["encoded", 0]}},
+  "without": {"class_type": "ReferenceLatent", "inputs": {"conditioning": ["nothing", 0], "latent": ["encoded", 0]}}
+}

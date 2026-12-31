@@ -72,7 +72,7 @@ Writing and drawing use Claude Code or Codex with your own sign-in. The built-in
 
 ### Built, but not proven with the real service
 
-The connections to ComfyUI (pictures and video), Hunyuan3D, TRELLIS, Runway and Gemini were tested only against stand-in servers. Copying a voice was tested with recordings made by the model itself, not with a microphone. A film with AI Voice Studio voices was tested in its recording step, not from start to end.
+FLUX.2 pictures and TRELLIS.2 models in ComfyUI were made for real. The connections to ComfyUI with a checkpoint and for video, Hunyuan3D, TRELLIS, Runway and Gemini were tested only against stand-in servers. Copying a voice was tested with recordings made by the model itself, not with a microphone. A film with AI Voice Studio voices was tested in its recording step, not from start to end.
 
 ## 3. The system at a glance
 
@@ -457,7 +457,7 @@ The **Team** page shows 52 specialist roles that are mapped to these agents. It 
 | Step | Order | Last resort |
 |---|---|---|
 | Pictures | ComfyUI → AI vector drawing | Coloured placeholder card |
-| 3D models | Hunyuan3D → TRELLIS | Figure built from code in Blender |
+| 3D models | TRELLIS.2 in ComfyUI → Hunyuan3D → TRELLIS | Figure built from code in Blender |
 | Video clips | Wan 2.2 in ComfyUI | A still picture with a slow camera move |
 | Text | Claude or Codex | Built-in rules |
 

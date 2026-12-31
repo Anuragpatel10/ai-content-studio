@@ -13,7 +13,7 @@ import type { Gpu } from '../gpu.ts';
 
 export type Choosable = 'image' | 'image-to-3d' | 'video';
 /** Best first. The number is the quality: equal ones may take each other's place, and 0 only stands in when no real tool is ready. */
-export const QUALITY: Record<Choosable, Record<string, number>> = { image: { comfyui: 2, claude: 1, card: 0 }, 'image-to-3d': { hunyuan3d: 1, trellis: 1, procedural: 0 }, video: { comfyui: 1 } };
+export const QUALITY: Record<Choosable, Record<string, number>> = { image: { comfyui: 2, claude: 1, card: 0 }, 'image-to-3d': { trellis2: 2, hunyuan3d: 1, trellis: 1, procedural: 0 }, video: { comfyui: 1 } };
 /** This many failures in a row, the last one within `REST_MS`, and another tool gets its turn. */
 const FAILS = 2; const REST_MS = 6 * 3600_000;
 /** Speed counts from this many finished jobs of both, and only for a clear difference. */

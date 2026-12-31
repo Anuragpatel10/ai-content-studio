@@ -20,6 +20,8 @@ export const config = {
   get voiceProvider() { return process.env.MOVIE_VOICE_PROVIDER || 'studio'; },
   get comfyUrl() { return (process.env.COMFYUI_URL || 'http://127.0.0.1:8188').replace(/\/$/, ''); },
   get comfyCheckpoint() { return process.env.COMFYUI_CHECKPOINT || ''; },
+  /** FLUX.2 klein draws the pictures when ComfyUI has no checkpoint. */
+  get flux2() { return { checkpoint: process.env.COMFYUI_FLUX2_MODEL || 'flux-2-klein-4b-fp8.safetensors', textEncoder: process.env.COMFYUI_FLUX2_TEXT_ENCODER || 'qwen_3_4b.safetensors', vae: process.env.COMFYUI_FLUX2_VAE || 'flux2-vae.safetensors' }; },
   get comfyRemote() { return process.env.COMFYUI_REMOTE === '1'; },
   get hunyuanUrl() { return (process.env.HUNYUAN3D_URL || 'http://127.0.0.1:8081').replace(/\/$/, ''); },
   get hunyuanKey() { return process.env.HUNYUAN3D_API_KEY || ''; },

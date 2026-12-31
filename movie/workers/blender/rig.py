@@ -2,6 +2,7 @@
 Gives a standing character a skeleton. A usable skeleton in the file is kept; otherwise one is built from landmarks (or estimated
 from the shape) and every vertex is weighted by distance, limb by limb, so nothing leaks from one limb to another.
 """
+import heapq
 import json
 import os
 import re
@@ -69,8 +70,14 @@ def estimate(p):
     """Landmarks from the silhouette of an upright model in an A- or T-pose. In Blender axes."""
     lo, hi = p.min(0), p.max(0)
     H = hi[2] - lo[2]
-    mid = np.median(p[:, 0])
+    mid = np.median(p[(p[:, 2] - lo[2]) / H > 0.6][:, 0])  # of the head: a tail at one side would move the middle
     p = p - [mid, 0, lo[2]]
+    # A tail reaches further than a hand and lies low, so it would be taken for an arm or a foot. It is what sticks out behind the back.
+    back = p[(np.abs(p[:, 0]) < 0.1 * H) & (np.abs(p[:, 2] / H - 0.45) < 0.08)][:, 1]
+    behind = (p[:, 1] > (np.percentile(back, 95) if len(back) else p[:, 1].max()) + 0.03 * H) & (p[:, 2] < 0.6 * H)
+    tail = p[behind] if behind.sum() > 0.01 * len(p) and np.ptp(p[behind][:, 1]) > 0.08 * H else None
+    if tail is not None:
+        p = p[~behind]
     z, ax = p[:, 2] / H, np.abs(p[:, 0]) / H
 
     def width(a, b, q=98):
@@ -80,7 +87,7 @@ def estimate(p):
     crotch = next((a for a in np.arange(0.06, 0.6, 0.01) if ((z >= a) & (z < a + 0.015) & (ax < 0.012)).sum() > 2), 0.3)
     crotch = float(np.clip(crotch, 0.12, 0.52))
     levels = np.arange(crotch + 0.18, 0.90, 0.01)
-    neck = float(levels[np.argmin([width(a, a + 0.02, 92) or 9 for a in levels])]) if len(levels) else 0.75
+    neck = float(levels[np.argmin([width(a - 0.015, a + 0.025) or 9 for a in levels])]) if len(levels) else 0.75
     neck = max(neck, crotch + 0.25)
     leg = p[(z > crotch * 0.3) & (z < crotch * 0.7)]
     lx = float(np.median(np.abs(leg[:, 0]))) if len(leg) else 0.08 * H
@@ -91,7 +98,8 @@ def estimate(p):
     tip = np.array([np.abs(far[:, 0]).mean(), far[:, 1].mean(), far[:, 2].mean()])
     body = (z > crotch + 0.05) & (z < crotch + 0.12)
     sx = float(np.clip(np.percentile(ax[body], 70) * 0.85 if body.any() else 0.1, 0.05, 0.16)) * H
-    sh = np.array([sx, y(neck - 0.06), (neck - 0.055) * H])
+    beside = (np.abs(z - neck + 0.09) < 0.04) & (ax > 0.75 * width(neck - 0.13, neck - 0.05))  # the outside of the shoulder: a chin or a belly would pull the middle forward
+    sh = np.array([sx, float(np.median(p[beside][:, 1])) if beside.any() else y(neck - 0.06), (neck - 0.055) * H])
     c = lambda q: np.array([0, y(q), q * H])
     J = {'hips': c(crotch + 0.03), 'spine': c(crotch + 0.35 * (neck - crotch)), 'chest': c(crotch + 0.65 * (neck - crotch)), 'neck': c(neck - 0.01), 'head': c(neck + 0.035), 'head_top': np.array([0, y(0.9), H]),
          'upper_arm_L': sh, 'lower_arm_L': sh + (tip - sh) * 0.46, 'hand_L': sh + (tip - sh) * 0.84, 'hand_L_tip': tip,
@@ -99,6 +107,10 @@ def estimate(p):
     J['toe_L'] = np.array([lx, float(p[z < 0.05][:, 1].min()) * 0.8, 0.02 * H])
     for k in [k for k in J if '_L' in k]:
         J[k.replace('_L', '_R')] = J[k] * [-1, 1, 1]
+    if tail is not None:
+        root = tail[tail[:, 1] < np.percentile(tail[:, 1], 12)]
+        J['tail'] = np.array([np.median(root[:, 0]), root[:, 1].min(), np.median(root[:, 2])])
+        J['tail_tip'] = tail[np.argmax(np.linalg.norm(tail - J['tail'], axis=1))]
     return {k: v + [mid, 0, lo[2]] for k, v in J.items()}, bool(reach > 0.22)
 
 
@@ -118,8 +130,55 @@ def ramp(pos, at, w=0.18):
     return smooth(at - w, at + w, pos)
 
 
-def weigh(p, J, lab):
-    """Weights for every vertex: {bone: array}."""
+def over_skin(p, e, start):
+    """Distance of every vertex from one of them, along the surface."""
+    n = len(p)
+    ends, to = np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]]
+    order = np.argsort(ends, kind='stable')
+    at, to = np.searchsorted(ends[order], np.arange(n + 1)).tolist(), to[order]
+    far = np.linalg.norm(p[ends[order]] - p[to], axis=1).tolist()
+    to = to.tolist()
+    d = [np.inf] * n
+    d[start] = 0.0
+    todo = [(0.0, start)]
+    while todo:
+        x, i = heapq.heappop(todo)
+        if x > d[i]:
+            continue
+        for k in range(at[i], at[i + 1]):
+            y = x + far[k]
+            if y < d[to[k]]:
+                d[to[k]] = y
+                heapq.heappush(todo, (y, to[k]))
+    return np.array(d)
+
+
+def reaches(p, e, J):
+    """For arms, legs and tail: 1 where the skin belongs to it, 0 where it is only near, as a hip is to a hanging hand. For models in one piece."""
+    near = lambda q: int(np.argmin(np.linalg.norm(p - q, axis=1)))
+    out = {}
+    H = np.ptp(p[:, 2])
+    for S in 'LR':  # cut the figure below the armpit: the piece with the hand is the arm
+        hand, shoulder = near(J[f'hand_{S}_tip']), J[f'upper_arm_{S}'][2]
+        for cut in np.arange(shoulder, p[hand][2] + 0.03 * H, -0.01 * H):
+            low = p[:, 2] < cut
+            lab = pieces(e[low[e].all(1)], len(p))
+            arm = lab == lab[hand]
+            if np.abs(p[arm][:, 0] - J['hips'][0]).min() > 0.25 * abs(J[f'hand_{S}_tip'][0] - J['hips'][0]):  # it does not reach the middle of the body
+                out[f'piece_{S}'] = arm
+                out[f'arm_{S}'] = np.where(arm, 1.0, smooth(cut - 0.01 * H, cut + 0.07 * H, p[:, 2]))
+                break
+    for name, tip, root, a, b in [*((f'leg_{S}', f'toe_{S}', f'upper_leg_{S}', 1.0, 1.5) for S in 'LR'), ('tail', 'tail_tip', 'tail', 0.80, 1.10)]:
+        if tip in J:
+            d = over_skin(p, e, near(J[tip]))
+            L = d[near(J[root])]
+            if np.isfinite(L):
+                out[name] = 1 - smooth(a * L, b * L, d)
+    return out
+
+
+def weigh(p, J, lab, skin={}):
+    """Weights for every vertex: {bone: array}. `skin` comes from reaches()."""
     H = max(v[2] for v in J.values()) - min(v[2] for v in J.values())
     W = {b: np.zeros(len(p)) for b in BONES if b in J or b in ('hips',)}
     z = p[:, 2]
@@ -130,12 +189,21 @@ def weigh(p, J, lab):
     left = np.ones(len(p))  # what the limbs leave for the trunk
     head = trunk['head']
 
-    def limb(names, points, radius, gate, far=1.9, own=False):
+    def limb(names, points, radius, gate, far=1.9, own=False, whole=None):
         nonlocal left
         pts = [J[k] for k in points]
         d, pos = along(p, pts)
         r = radius * (1 + 1.1 * smooth(1.1, 1.8, pos)) if own else radius  # hands are wider than arms: thumbs, wings
         w = (1 - smooth(r * 1.25, r * far, d)) * gate * left
+        if whole is not None:  # known to be the limb, however thick it is
+            w = np.where(whole, left, w)
+        if own and 'normal' in skin:  # the skin of an arm faces away from its middle; the flank beside it faces towards it. Fingers face every way.
+            a, b = pts[0], pts[-1]
+            u = (b - a) / np.linalg.norm(b - a)
+            q = p - a - np.outer((p - a) @ u, u)
+            away = smooth(-0.25, 0.25, (q * skin['normal']).sum(1) / np.maximum(np.linalg.norm(q, axis=1), 1e-6))
+            inner = (np.abs(p[:, 0] - J['hips'][0]) < np.abs((a + np.outer((p - a) @ u, u))[:, 0] - J['hips'][0])) & (pos < 1.7) & (whole is None or ~whole)
+            w = np.where(inner, w * away, w)
         if own:  # a separate piece that ends at the shoulder, such as a waistcoat, stays with the body; a sleeve follows the arm
             reach = np.zeros(lab.max() + 1)
             np.maximum.at(reach, lab, np.where(w > 0.5, pos, 0))
@@ -153,6 +221,9 @@ def weigh(p, J, lab):
         return float(np.clip(np.percentile(d[m], 75), 0.015 * H, 0.075 * H)) if m.sum() > 8 else 0.035 * H
 
     low_head = 1 - head
+    if 'tail' in skin:  # first, or its tip on the ground would become a foot
+        W['tail'] += skin['tail'] * left
+        left = left * (1 - skin['tail'])
     # An elephant's trunk hangs before the chest, but it goes with the head.
     nose = [J[k] for k in sorted(J) if k.startswith('nose_')]
     if nose:
@@ -188,19 +259,19 @@ def weigh(p, J, lab):
         ax = J[arm[1]] - J[arm[0]]
         t = (p - J[arm[0]]) @ ax / np.linalg.norm(ax)
         r = 1.1 * girth(arm, 1.2, 1.9, side > J[arm[1]][0] * sg)  # measured past the elbow, clear of the body
-        limb(arm[:3], arm, r, smooth(-0.2 * r, 1.3 * r, t) * low_head, 1.55, own=True)
+        limb(arm[:3], arm, r, smooth(-0.2 * r, 1.3 * r, t) * low_head * skin.get(f'arm_{S}', 1), 1.55, own=True, whole=skin.get(f'piece_{S}'))
         leg = [f'upper_leg_{S}', f'lower_leg_{S}', f'foot_{S}', f'toe_{S}']
         r = girth(leg, 0.6, 1.7, side > 0)
         hz = J[leg[0]][2]
-        gate = (1 - smooth(hz - 0.8 * r, hz + 0.35 * r, z)) * smooth(-0.25 * r, 0.25 * r, side) * low_head
+        gate = (1 - smooth(hz - 0.8 * r, hz + 0.35 * r, z)) * smooth(-0.25 * r, 0.25 * r, side) * low_head * skin.get(f'leg_{S}', 1)
         # Everything low belongs to a leg, however wide the foot or the trouser is.
         ankle = 1 - smooth(J[f'foot_{S}'][2] + 0.01 * H, J[f'foot_{S}'][2] + 0.05 * H, z)
         before = left.copy()
         limb(leg[:3], leg, r, gate)
-        rest = left * ankle * (side > 0) * low_head
+        rest = left * ankle * (side > 0) * low_head * skin.get(f'leg_{S}', 1)  # not a tail that reaches the ground
         W[f'foot_{S}'] += rest
         left = np.minimum(left - rest, before)
-    if 'tail' in J:
+    if 'tail' in J and 'tail' not in skin:
         a, b = J['tail'], J['tail_tip']
         L = np.linalg.norm(b - a)
         d, _ = along(p, [a, b])
@@ -321,10 +392,17 @@ def run(req):
     first, copy_of, edges = weld(o.data, p, float(hi[2] - lo[2]))
     p = p[first]
     ids, lab = np.unique(pieces(edges, len(p)), return_inverse=True)
-    W = weigh(p, J, lab)
+    skin = {}
+    if guessed:
+        n = np.empty(len(o.data.vertices) * 3, 'f')
+        o.data.vertices.foreach_get('normal', n)
+        n = n.reshape(-1, 3)[first] @ np.array(o.matrix_world.to_3x3().inverted_safe())  # normals turn with the inverse transpose
+        skin = {**reaches(p, edges, J), 'normal': n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)}
+    W = weigh(p, J, lab, skin)
     names = [n for n in BONES if n in W and BONES[n][1] in J and BONES[n][2] in J]
     A = np.stack([W[n] for n in names], 1)
-    A = relax(A, edges)
+    # A generated model has a fine, uneven skin: smooth over a fixed part of its height, not a fixed number of steps
+    A = relax(A, edges, int(np.clip((0.035 * (hi[2] - lo[2]) / np.linalg.norm(p[edges[:, 0]] - p[edges[:, 1]], axis=1).mean()) ** 2 * 2, 5, 60)) if guessed else 5)
     if 'jaw' in names and 'beak' in J:  # the lower half of a beak is a piece of its own
         of = lambda a, b: np.linalg.norm(center - (J[a] + J[b]) / 2, axis=1)
         center = np.stack([np.bincount(lab, p[:, i]) for i in range(3)], 1) / np.bincount(lab)[:, None]

@@ -107,7 +107,7 @@ const VIEWS: View[] = [
   { name: 'three-quarter', prompt: 'full body, three-quarter view' }, { name: 'face', prompt: 'close-up of the face, friendly look' }, { name: 'expressions', prompt: 'the head four times in a two by two grid: happy, surprised, sad, sleepy' },
 ];
 const Pictures = z.object({ provider: z.string(), images: z.array(z.object({ view: z.string(), ref: Ref })).min(1) });
-export async function draw(ctx: Context, r: { id: string; folder: string; prompt: string; negative: string; colors: string[]; views: View[]; width: number; height: number; role: string; references?: string[] }) {
+export async function draw(ctx: Context, r: { id: string; folder: string; prompt: string; negative: string; colors: string[]; views: View[]; width: number; height: number; role: string; references?: string[]; cutOut?: boolean }) {
   const { provider: p, why, passed } = await imageChoice(ctx.project._id); const s = await p.status();
   if (!s.ready) throw new FatalError(`${p.name} is not ready: ${s.note}`);
   if (p.procedural) ctx.log('No image model is available, so colour cards stand in for the pictures.', 'warn');
@@ -115,7 +115,7 @@ export async function draw(ctx: Context, r: { id: string; folder: string; prompt
   choseTool({ category: 'image', id: p.id, why });
   if (p.id !== 'claude') used(p.name); // the drawing notes which AI drew it
   if (r.references?.length && !p.capabilities.references) ctx.log(`${p.name} cannot look at pictures, so it follows the description and not the reference pictures.`, 'warn');
-  const out = await p.generate({ ...(r.references?.length ? { references: r.references } : {}), subject: r.id, prompt: r.prompt, negative: r.negative, views: r.views, width: r.width, height: r.height, seed: seedOf(`${r.id}${ctx.task.history.length}`), colors: r.colors, feedback: ctx.feedback }, { signal: ctx.signal, progress: ctx.progress, log: ctx.log, cost: ctx.cost });
+  const out = await p.generate({ ...(r.references?.length ? { references: r.references } : {}), ...(r.cutOut ? { cutOut: true } : {}), subject: r.id, prompt: r.prompt, negative: r.negative, views: r.views, width: r.width, height: r.height, seed: seedOf(`${r.id}${ctx.task.history.length}`), colors: r.colors, feedback: ctx.feedback }, { signal: ctx.signal, progress: ctx.progress, log: ctx.log, cost: ctx.cost });
   const images = [];
   for (const g of out) images.push({ view: g.view, ref: refOf(await ctx.save({ kind: 'image', name: `${r.id}-${g.view}${g.variation > 1 ? `-${g.variation}` : ''}`, folder: r.folder, ext: 'png', bytes: g.png, provider: p.id, procedural: p.procedural, label: p.label, meta: { ...g.meta, view: g.view, subject: r.id, role: r.role } })) });
   return { provider: p.id, images };
@@ -127,7 +127,7 @@ export const imageGeneration: Agent = {
   actions: {
     'character-references': action({
       input: Which, output: Pictures, timeoutMs: 40 * MIN,
-      async run({ id }, ctx) { const { design: d } = ctx.dep<{ design: CharacterDesign }>(`design.${id}`); return draw(ctx, { id, folder: 'characters', role: 'character', prompt: `${d.prompt}. ${d.description}. Clothes: ${d.clothing}. Materials: ${d.materials}`, negative: `${d.negativePrompt}, ${NEGATIVE}`, colors: Object.values(d.colors), views: VIEWS, width: 1024, height: 1024, references: await picturesOf(await recordOf(ctx.project, id)) }); },
+      async run({ id }, ctx) { const { design: d } = ctx.dep<{ design: CharacterDesign }>(`design.${id}`); return draw(ctx, { id, folder: 'characters', role: 'character', prompt: `${d.prompt}. ${d.description}. Clothes: ${d.clothing}. Materials: ${d.materials}`, negative: `${d.negativePrompt}, ${NEGATIVE}`, colors: Object.values(d.colors), views: VIEWS, width: 1024, height: 1024, cutOut: true, references: await picturesOf(await recordOf(ctx.project, id)) }); },
     }),
     'environment-reference': action({
       input: Which, output: Pictures, timeoutMs: 40 * MIN,
