@@ -228,4 +228,33 @@ def star(root, c):
     part(M, 'star', root)
 
 
-KINDS = {'butterfly': butterfly, 'bird': bird, 'flower': flower, 'lantern': lantern, 'treasure': treasure, 'tree': tree, 'rock': rock, 'mushroom': mushroom, 'ball': ball, 'star': star}
+def finish_line(root, c):
+    """A chequered strip across the way, two poles and a banner. The way goes along x, so people pass between the poles; the flags face the viewer."""
+    M = Mesh()
+    dark, light = rgb('#24242c'), rgb('#f6f3ea')
+    wide, tall, cell = 1.2, 2.3, 0.2
+    for i in range(3):
+        for j in range(12):
+            M.box([(i - 1) * cell, -wide + cell * (j + 0.5), 0.012], [cell, cell, 0.024], dark if (i + j) % 2 else light, 'cloth')
+    for s in (1, -1):
+        y = s * (wide + 0.06)
+        M.tube([[0, y, 0], [0, y, tall]], 0.035, c, 'gloss', 14)
+        M.ball([0, y, tall + 0.03], 0.065, rgb('#f4c95d'), 'gloss', 3)
+        M.tube([[0, y, 0], [0, y, 0.05]], [0.13, 0.10], shade(c, -0.2), 'gloss', 16)
+        # a flag that waves a little
+        n, m = 6, 4
+        w = lambda u: 0.035 * math.sin(u * 5.2) * u
+        for i in range(n):
+            for j in range(m):
+                a, b = i / n, (i + 1) / n
+                x0, x1, z0, z1 = 0.035 + 0.6 * a, 0.035 + 0.6 * b, tall - 0.42 + 0.1 * j, tall - 0.32 + 0.1 * j
+                for t, turn in ((-0.006, 1), (0.006, -1)):
+                    v = [[x0, y + w(a) + t, z0], [x1, y + w(b) + t, z0], [x1, y + w(b) + t, z1], [x0, y + w(a) + t, z1]]
+                    M.add(v, [[0, 1, 2, 3][::turn]], dark if (i + j) % 2 else light, 'cloth')
+    for i in range(3):
+        for j in range(20):
+            M.box([0, -wide + 0.12 * (j + 0.5), tall - 0.36 + 0.1 * i], [0.03, 0.12, 0.1], dark if (i + j) % 2 else light, 'cloth')
+    part(M, 'finish', root)
+
+
+KINDS = {'butterfly': butterfly, 'bird': bird, 'flower': flower, 'lantern': lantern, 'treasure': treasure, 'tree': tree, 'rock': rock, 'mushroom': mushroom, 'ball': ball, 'star': star, 'finish-line': finish_line}

@@ -1,9 +1,9 @@
 /** Short words for writing a test film. A film is a script and the storyboard an AI could have drawn for it, mistakes included. */
 export const LOOKS = {
   bear: { height: 1.5, body: '#8a5a34', clothes: '#c0392b' }, mouse: { height: 0.7, body: '#9a9aa5', clothes: '#2e86de' }, rabbit: { height: 1, body: '#e8dccb', clothes: '#3d9a6a' },
-  tiger: { height: 1.4, body: '#ee9038', clothes: '#2e86de', accent: '#33211a' }, cow: { height: 1.5, body: '#f5eee2', clothes: '#c0392b', accent: '#7a4d30' }, tortoise: { height: 0.85, body: '#8fae5c', clothes: '#d98a1f', accent: '#7a5a34' }, crocodile: { height: 1.45, body: '#6aa653', clothes: '#8e44ad', accent: '#41763a' },
+  tiger: { height: 1.4, body: '#ee9038', clothes: '#2e86de', accent: '#33211a' }, cow: { height: 1.5, body: '#f5eee2', clothes: '#c0392b', accent: '#7a4d30' }, tortoise: { height: 0.6, body: '#8fae5c', clothes: '#d98a1f', accent: '#7a5a34' }, crocodile: { height: 1.45, body: '#6aa653', clothes: '#8e44ad', accent: '#41763a' },
 };
-export const THINGS = { ball: '#e2453c', tree: '#4e8f3f', butterfly: '#ff9d3c', lantern: '#c98a2b', flower: '#e86aa6' };
+export const THINGS = { ball: '#e2453c', tree: '#4e8f3f', butterfly: '#ff9d3c', lantern: '#c98a2b', flower: '#e86aa6', 'finish-line': '#e2453c' };
 /** Somebody in a shot: at('bear', 'sad', [x, z], { to: [x, z], lookAt, rotationY }). */
 export const at = (id, animation, [x, z], { to, ...more } = {}) => ({ id, animation, from: [x, 0, z], to: to ? [to[0], 0, to[1]] : [x, 0, z], ...more });
 /** Things are [id, from, to, motion, who holds it]; all but the first two may be left out. */

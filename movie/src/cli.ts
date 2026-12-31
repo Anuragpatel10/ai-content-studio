@@ -3,6 +3,7 @@
  *   node movie/src/cli.ts demo                          Rabbit Adventure, 20 seconds
  *   node movie/src/cli.ts make "A bear finds a lantern" --title "Lantern" --seconds 20 --language Hindi --height 720
  *   node movie/src/cli.ts make "Why is the sky blue?" --mode explainer       or advert, animation-2d, realistic; auto chooses
+ *   node movie/src/cli.ts version <slug> ["what should be different"]   the same film once more, next to the first
  *   node movie/src/cli.ts resume <slug> | list
  * Approvals are automatic here, unless you add --ask and decide in the dashboard. --supervised stops for the brief, the script and the finished film.
  * Limits: --max-usd 0 --max-credits 0 --max-calls 60 --max-minutes 240 --repairs 2. Paid services stay off while the first two are 0.
@@ -32,13 +33,16 @@ const o = new Orchestrator({ hold: await watchComputer() });
 let code = 0;
 try {
   if (command === 'list') for (const p of await Project.find().sort({ createdAt: -1 }).lean()) console.log(`${p.slug.padEnd(42)} ${p.status.padEnd(22)} ${p.title}`);
-  else if (['demo', 'make', 'resume'].includes(command)) {
+  else if (['demo', 'make', 'version', 'resume'].includes(command)) {
     let id: unknown; let slug: string;
     if (command === 'resume') {
       const p = await Project.findOne({ slug: rest[0] }).lean(); if (!p) throw new Error(`There is no film "${rest[0]}"`);
       id = p._id; slug = p.slug; await o.start();
       if (p.status === 'paused') await o.resume(id); else if (['draft', 'cancelled'].includes(p.status)) await o.begin(id);
       else if (p.status === 'failed') for (const t of await Task.find({ project: id as any, status: { $in: ['failed', 'cancelled'] }, superseded: false }).lean()) await o.retry(id, t.taskId);
+    } else if (command === 'version') {
+      const old = await Project.findOne({ slug: rest[0] }).lean(); if (!old) throw new Error(`There is no film "${rest[0]}"`);
+      const p = await o.newVersion(old._id, { change: rest.slice(1).join(' ') }); id = p._id; slug = p.slug; await o.start(); await o.begin(id);
     } else {
       const text = command === 'demo' ? DEMO.prompt : rest.join(' '); if (!text) throw new Error('Describe the film, for example: make "A bear finds a lantern"');
       if (v.mode !== 'auto' && !MODES.includes(v.mode as any)) throw new Error(`Unknown mode. Use auto or one of: ${MODES.join(', ')}`);

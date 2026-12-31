@@ -200,7 +200,7 @@ A **3D animation** is built from these characters and places. Name them in your 
 
 - **Characters:** rabbit, bear, cat, fox, dog, mouse, lion, elephant, monkey, bird, tiger, cow, tortoise, crocodile, child and adult. For another animal the studio takes the one that is most like it.
 - **Places:** forest, river, village, house (from outside), mountains, room, meadow, school (a classroom) and market.
-- **Things:** butterfly, bird, flower, lantern, treasure, tree, rock, mushroom, ball and star.
+- **Things:** butterfly, bird, flower, lantern, treasure, tree, rock, mushroom, ball, star and a finish line for a race.
 
 | Level | When it stops for you |
 |---|---|
@@ -253,6 +253,8 @@ Claude judges the pages, so open the source of anything that matters. Stories in
 **Library** keeps 3D characters and places, so that they look the same in every film. Choose one or more, then **Make a film with these**. Select a picture to turn the model around, read its description and see which films used it. Saving the same character again keeps the earlier version too.
 
 **Characters can hold things.** Say in your story who picks up, carries or gives away a ball, flower, lantern, treasure, mushroom or star. They cannot throw or eat it yet.
+
+**For a race**, say who wins at the finish line. It has two poles and a chequered banner, and whoever wins goes through it first.
 
 **Real surfaces in new 3D films**, below the library, gives ground, bark, rock, wood and walls the grain of photographs from [Poly Haven](https://polyhaven.com). They are free, also for videos that earn money. The first 3D film loads them once, about 9 MB; without internet that film gets smooth surfaces and its log says so. Films you already have do not change. A new version of an old film follows the switch.
 

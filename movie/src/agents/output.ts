@@ -8,7 +8,7 @@ import { factText, wrongOnes } from '../facts.ts';
 import { frameCount, movieDuration, sceneFrames, CLIPS, Speech } from '../contracts.ts';
 import type { CharacterDesign, Movie, Script } from '../contracts.ts';
 import { RenderJob } from '../db.ts';
-import { feelsAway, onScreen, outOfSight, sleepsAway, strayThings, turnedAway, walksThrough } from '../cinematography.ts';
+import { crowds, feelsAway, onScreen, outOfSight, sleepsAway, strayThings, turnedAway, walksThrough } from '../cinematography.ts';
 import { heightsOf, missingHolds, missingMoves, missingThings, smallOf } from './story.ts';
 import type { MotionFilm, MotionScript } from '../media.ts';
 import { mayCompare } from '../../../server/src/engines/ai.js';
@@ -27,6 +27,7 @@ import { inside, refOf } from '../storage.ts';
 import { action, MIN, Ref } from './base.ts';
 import type { Agent, Context, Problem } from './base.ts';
 import type { Line, Placed } from './staging.ts';
+import { sleepTalk } from './staging.ts';
 import { used } from '../trace.ts';
 
 const Nothing = z.object({}).passthrough();
@@ -258,6 +259,9 @@ export const qualityAssurance: Agent = {
         add('Paths', through, 'Nobody walks through anybody or anything', 'warning', [{ key: 'storyboard', note: `Keep the paths apart: ${through.slice(0, 3).join('; ')}` }]);
         const behind = movie.scenes.flatMap((s) => s.shots.flatMap((x) => outOfSight(x, sizes)));
         add('In sight', behind, 'Nobody hides another who does something', 'warning', [{ key: 'storyboard', note: `Put them side by side, not one before the other: ${behind.slice(0, 3).join('; ')}` }]);
+        const close = movie.scenes.flatMap((s) => s.shots.flatMap((x) => crowds(x, sizes)));
+        add('Before the camera', close, 'Nobody stands right before the camera when the shot is about another', 'warning', [{ key: 'storyboard', note: `Nobody stands between the camera and the one the shot is about: ${close.slice(0, 3).join('; ')}` }]);
+        add('Speakers', sleepTalk(movie.scenes, placed), 'Nobody speaks in their sleep', 'warning');
         add('Actions of the script', script.scenes.flatMap((sc) => { const l = movie.scenes.find((x) => x.sceneId === sc.id)?.shots ?? []; return [...missingMoves(sc, l, script.cast), ...missingHolds(sc, l, script.props)]; }), 'Every movement that the script names is in the film', 'warning');
         const small = smallOf(script); add('Small things', movie.scenes.flatMap((s) => strayThings(s.shots, small)), 'Small things lie still or are in somebody\'s hands', 'warning');
         add('Things of the script', missingThings(script), 'Every single thing that the script names is in its scene', 'warning');

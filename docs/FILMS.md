@@ -16,6 +16,7 @@ npm run movie -- make "A bear finds a lantern" --title Lantern --seconds 20 --he
 npm run movie -- make "बारिश कैसे होती है?" --mode explainer --title Barish --seconds 40 --height 720
 npm run movie -- list
 npm run movie -- resume <slug>
+npm run movie -- version <slug> "what should be different"
 ```
 
 | Option of `make` and `demo` | Default | |

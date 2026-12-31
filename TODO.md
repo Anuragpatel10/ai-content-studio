@@ -75,7 +75,18 @@ Found by the skill `kit-character`, which also shows when they are gone: `node .
 
 ### More characters and places (31 December 2026)
 
-✅ Tiger, cow, tortoise and crocodile; a school (a classroom) and a market. The test film `school-market` of the skill `film-test` has all of them. Not tried yet: whether the AI chooses them well in a real film.
+✅ Tiger, cow, tortoise and crocodile; a school (a classroom) and a market. The test film `school-market` of the skill `film-test` has all of them. Not tried yet: whether the AI chooses the tiger, cow, crocodile, school and market well in a real film.
+
+### Faults seen in the film of the hare and the tortoise (31 December 2026)
+
+The test film `race` of the skill `film-test` has all four situations.
+
+| Id | Task | Status | Needs | Done when |
+|---|---|---|---|---|
+| P2-17 | No finish line in the kit: the AI used a rock, and nobody sees who wins | ✅ | – | A kind `finish-line` that people walk through, and the camera sees the face of the winner |
+| P2-18 | The tortoise is 0.85 m and looks bigger than the rabbit, whose 1 m includes the ears | ✅ | – | It is 0.6 m |
+| P2-19 | In a full scene a line is spoken while its speaker still sleeps or is on the way (`arriveFirst` in `agents/staging.ts`) | ✅ | – | The scene gets more time, first from the other scenes, and the report finds whoever speaks in their sleep |
+| P2-20 | Somebody small stands right before the lens of a shot about another (`planCamera`, `nearLens` in `cinematography.ts`) | ✅ | – | The camera goes around them, and the report names it |
 
 ## Phase 4: learning
 

@@ -6,10 +6,10 @@ import path from 'node:path';
 import test from 'node:test';
 import { fitScenes, checkScript, ruleBoards, ruleScript, keepStanding, missingHolds, missingMoves, missingThings } from '../src/agents/story.ts';
 import { newestSteps } from '../src/steps.ts';
-import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
+import { fitVoices, sleepTalk, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
 import { Hands } from '../engine/Hold.ts';
-import { cutOff, faceAt, feelsAway, hidden, onScreen, outOfSight, planCamera, settle, sleepOn, sleepsAway, stay, strayThings, together, turnedAway, walksThrough } from '../src/cinematography.ts';
+import { across, crowds, cutOff, faceAt, feelsAway, hidden, onScreen, outOfSight, planCamera, settle, sleepOn, sleepsAway, stay, strayThings, together, turnedAway, walksThrough } from '../src/cinematography.ts';
 import { grown, lanes, pieces } from '../engine/EnvironmentManager.ts';
 import { closest, RIGHT_ARM, rightIsNear } from '../src/clips.ts';
 import { AGENT_IDS, CLIPS, MOVES, SceneConfig, Script, sceneFrames, frameCount } from '../src/contracts.ts';
@@ -138,7 +138,7 @@ test('whoever comes to greet speaks when they are there', () => {
   const shot = (n: number, start: number, end: number, actors: any[]) => ({ ...film[0].shots[0], shotId: `s${n}`, start, end, actors, props: [], transition: cut }) as any; const walk = { ...cue('fox', [3, 0, 0], { animation: 'walk' }), to: [0.2, 0, 0] };
   s.shots = [shot(1, 0, 3, [rabbit, walk]), shot(2, 3, 7, [rabbit, cue('fox', [0.2, 0, 0], { animation: 'wave', lookAt: 'rabbit' })])]; const l = (speaker: string, sec: number) => ({ sceneId: s.sceneId, index: 0, speaker, text: 'नमस्ते', file: null, sec }); const at = (...x: any[]) => fitVoices([s], x).placed.map((p) => p.at);
   assert.deepEqual(at(l('fox', 1)), [3.15]); assert.ok(at(l('narrator', 1))[0] < 1, 'the narrator need not wait'); assert.ok(at(l('rabbit', 1))[0] < 1);
-  const two = at(l('fox', 1), l('rabbit', 2.4)); assert.ok(two[0] > 2.9 && two[1] >= two[0] + 1.25 && two[1] + 2.4 <= 6.85, `${two}`); const tight = at(l('fox', 5)); assert.ok(tight[0] + 5 <= 6.85, `${tight}`);
+  const two = at(l('fox', 1), l('rabbit', 2.4)); assert.ok(two[0] > 2.9 && two[1] >= two[0] + 1.25 && two[1] + 2.4 <= 6.85, `${two}`); const tight = fitVoices([s], [l('fox', 5)]); assert.equal(tight.placed[0].at, tight.scenes[0].shots[0].end + 0.15, 'a full scene gets longer, and nobody speaks on the way'); assert.ok(tight.longer > 1.2 && tight.longer < 1.6 && tight.placed[0].at + 5 <= tight.scenes[0].duration - 0.19, `${tight.longer}`);
 });
 // As in the fifth test film.
 test('whoever wakes is first seen asleep, and says nothing in their sleep', () => {
@@ -157,6 +157,28 @@ test('no plant grows where somebody stands, and plants keep their shape', () => 
   const l = lanes({ shots: [{ ...film3(plan('medium', 'rabbit', [cue('rabbit', [0, 0, 0])])), camera: { position: [0, 1, 4], target: [0, 0.5, 0], toPosition: [0, 1, 4], toTarget: [0, 0.5, 0], focalLength: 45 } }] } as any);
   assert.equal(grown(l, 0, 0), 0); assert.equal(grown(l, 0, 1.3), 0, 'towards the camera'); assert.equal(grown(l, 0, -1), 1); assert.equal(grown(l, 2, 0), 1); const edge = grown(l, 0.6, 0); assert.ok(edge > 0 && edge < 1);
   const at = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [5, 0, 0], [6, 0, 0], [5, 1, 0]]; const pos = { count: at.length, getX: (i: number) => at[i][0], getY: (i: number) => at[i][1], getZ: (i: number) => at[i][2] }; const p = pieces(pos, null); assert.equal(new Set(p.slice(0, 6)).size, 1); assert.equal(new Set(p).size, 2);
+});
+// As in the film of the hare and the tortoise.
+test('nobody says sorry in their sleep: a full scene gets longer, and another scene gives the time', () => {
+  const base = structuredClone(film[0]); base.characters = [{ id: 'rabbit', model: 'a.glb', scale: 1 }, { id: 'fox', model: 'a.glb', scale: 1 }]; base.props = []; const fox = cue('fox', [3.8, 0, 0]); const lies = cue('rabbit', [0, 0, 0], { animation: 'sleep' }); const runs = { ...cue('rabbit', [0, 0, 0], { animation: 'run' }), to: [2, 0, 0] }; const there = cue('rabbit', [2, 0, 0], { animation: 'sad', lookAt: 'fox' });
+  const scene = (id: string, l: any[]) => SceneConfig.parse({ ...structuredClone(base), sceneId: id, duration: l.at(-1)[1], shots: l.map(([start, end, says, a], i) => ({ ...film[0].shots[0], shotId: `${id}-${i}`, start, end, says, actors: [a, fox], props: [], transition: { type: 'cut', duration: 0 } })) });
+  const line = (sceneId: string, index: number, speaker: string, sec: number) => ({ sceneId, index, speaker, text: 'एक', file: null, sec }); const end = scene('b', [[0, 2, [], lies], [2, 3.5, [], runs], [3.5, 6, [0, 1], there], [6, 8, [2], there]]); const words = [line('b', 0, 'rabbit', 1.4), line('b', 1, 'fox', 1.2), line('b', 2, 'narrator', 2.4)];
+  const alone = fitVoices([end], words); SceneConfig.parse(alone.scenes[0]); const [, runsIn] = alone.scenes[0].shots; assert.ok(Math.abs(runsIn.end - 3.5) < 0.01 && alone.placed[0].at >= 3.6, `${alone.placed.map((l) => l.at)}`); assert.ok(alone.longer > 0.5 && alone.longer < 2, `${alone.longer}`); assert.deepEqual(sleepTalk(alone.scenes, alone.placed), []);
+  const both = fitVoices([scene('a', [[0, 10, [], there]]), end], words); assert.ok(Math.abs(both.longer) < 0.02, `${both.longer}`); assert.ok(both.scenes[0].duration < 9.5); assert.ok(both.placed[0].at >= both.scenes[0].duration + both.scenes[1].shots[1].end); assert.equal(end.duration, 8, 'the scene that came in is not changed');
+  assert.equal(sleepTalk([end], [{ ...words[0], at: 1 }]).length, 1); for (const f of [alone, both]) f.scenes.forEach((s) => s.shots.forEach((x, i) => assert.ok(x.end > x.start && (!i || s.shots[i - 1].end === x.start))));
+});
+test('the camera does not stand right behind somebody small', () => {
+  const h = { rabbit: 1, tortoise: 0.6 }; const face = { rabbit: faceAt('rabbit') }; const b = plan('low-angle', 'rabbit', [cue('rabbit', [0.6, 0, 0], { animation: 'point', lookAt: 'tortoise' }), cue('tortoise', [-0.7, 0, 0], { lookAt: 'rabbit' })]);
+  const shot = (camera: any) => ({ ...b, shotId: 's', start: 0, end: 3, camera }) as Shot; const old = { position: [-0.9, 0.34, -0.49], target: [0.6, 0.78, 0], toPosition: [-0.9, 0.34, -0.49], toTarget: [0.6, 0.78, 0], focalLength: 20 };
+  assert.match(crowds(shot(old), h).join(), /tortoise stands right before the camera/); for (const i of [0, 1, 2, 3]) { const s = shot(planCamera(b, h, i, face)); assert.deepEqual(crowds(s, h), [], `${i}`); const p = onScreen(s, 'rabbit', 1, 0.5, 0.52)!; assert.ok(Math.abs(p[0]) < 1 && Math.abs(p[1]) < 1.05, `${p}`); }
+});
+test('racers go between the poles of a finish line, and it hides nobody', () => {
+  const h = { rabbit: 1, fox: 1.1, end: 2.3 }; const goes = { ...cue('fox', [1, 0, 0.2], { animation: 'walk' }), to: [3.8, 0, 0.2] }; const l = [plan('wide', 'fox', [goes], [thing('end', [2.2, 0, 1.4])]), plan('wide', 'fox', [cue('fox', [3.8, 0, 0.2])], [thing('end', [2.2, 0, 1.4])])]; const open = new Set(['end']);
+  const moved = across(l, open); assert.deepEqual(moved.map((b) => b.props[0].from), [[2.2, 0, 0.2], [2.2, 0, 0.2]]); assert.equal(across([l[1]], open)[0], l[1], 'nobody goes through it');
+  const [scene] = stay([{ place: 'a', stands: ['end'], shots: moved }], h, (x) => settle(x, 6, h), open); assert.ok(scene.every((b) => b.props[0].open)); assert.deepEqual(scene[0].actors[0].to, [3.8, 0, 0.2], 'nobody walks around it');
+  const s = { ...scene[0], shotId: 's', start: 0, end: 3, camera: planCamera(scene[0], h, 0) } as Shot; assert.deepEqual(walksThrough(s, h), []); assert.deepEqual(hidden(s, h), []); const top = onScreen({ ...s, actors: [{ ...s.actors[0], id: 'end', from: [2.2, 0, 0.2], to: [2.2, 0, 0.2] } as any], props: [] }, 'end', 2.3, 0.5, 1)!; assert.ok(Math.abs(top[0]) < 1 && top[1] < 1.02, `${top}`);
+  for (const i of [0, 1, 2, 3]) assert.ok(planCamera(scene[0], h, i).position[0] > 3.5, 'the camera is ahead of the winner');
+  const one = (action: string, props: string[]) => missingThings({ ...script, props: [{ ...script.props[0], id: 'end', kind: 'finish-line' }], scenes: [{ ...script.scenes[0], action, props }] }); assert.equal(one('Rabbit runs through the finish line.', []).length, 1); assert.deepEqual(one('Rabbit runs through the finish line.', ['end']), []); assert.deepEqual(one('Rabbit eats the last carrot to finish.', []), []);
 });
 // As in the sixth test film.
 test('a single thing that the script names must be in the props', () => {

@@ -42,18 +42,20 @@ export function facing(cue: ActorCue, at: (id: string) => Vec3 | null): number {
 
 /** Swings to the side, in degrees, that are tried when somebody stands before another. */
 const SWINGS = [0, 12, -12, 24, -24, 36, -36, 50, -50];
+/** Wider ones, only for when somebody still stands right before the lens. */
+const WIDER = [65, -65, 80, -80, 100, -100];
 /** The camera of a shot. When somebody would hide another, it moves as little to the side as is needed to see both. */
 export function planCamera(shot: Board, heights: Record<string, number>, index: number, faces: Record<string, number> = {}): Camera {
   const plain = cameraAt(shot, heights, index, faces, 0); if (shot.type === 'over-the-shoulder') return plain;
   const lost = (camera: Camera) => [0.1, 0.9].some((u) => { const p = onScreen({ ...shot, camera }, shot.subject, heights[shot.subject] ?? 1, u, faces[shot.subject]); return !p || Math.abs(p[0]) > 1 || Math.abs(p[1]) > 1.05; })
     // Whoever is the subject of a wide shot is in it from head to foot, all the way.
     || (shot.type === 'wide' && shot.actors.some((a) => a.id === shot.subject) && [0, 0.5, 1].some((u) => { const p = onScreen({ ...shot, camera }, shot.subject, heights[shot.subject] ?? 1, u, 0); return !p || p[1] < -1; }));
-  let best = plain; let least = Infinity;
-  for (const [back, swing] of [1, 1.15, 1.4].flatMap((b) => SWINGS.map((x) => [b, x]))) {
-    if (back > 1 && least < 2) break; // a step back is only for a subject that is outside the picture
+  let best = plain; let least = Infinity; const crowded = () => nearLens({ ...shot, camera: best }, heights).length > 0;
+  for (const [back, swing] of [...[1, 1.15, 1.4].flatMap((b) => SWINGS.map((x) => [b, x])), ...WIDER.map((x) => [1, x])]) {
+    if (Math.abs(swing) > 50 ? !crowded() : back > 1 && least < 2) continue; // a step back is only for a subject that is outside the picture
     const camera = swing || back > 1 ? cameraAt(shot, heights, index, faces, swing, back) : plain;
     if (swing && !camera.follow && (camera.position[2] < Math.min(-4, plain.position[2]) || Math.abs(camera.position[0]) > Math.max(7, Math.abs(plain.position[0])))) continue; // not into the trees around the stage
-    const bad = hidden({ ...shot, camera }, heights).filter((x) => x.share > 0.1).reduce((a, x) => a + x.share * (x.acts || x.id === shot.subject ? 1 : 0.4), 0) + cutOff({ ...shot, camera }, heights) + (lost(camera) ? 2 : 0); if (!bad) return camera;
+    const bad = hidden({ ...shot, camera }, heights).filter((x) => x.share > 0.1).reduce((a, x) => a + x.share * (x.acts || x.id === shot.subject ? 1 : 0.4), 0) + cutOff({ ...shot, camera }, heights) + 1.5 * nearLens({ ...shot, camera }, heights).length + (lost(camera) ? 2 : 0); if (!bad) return camera;
     if (bad + Math.abs(swing) * 0.002 < least) { least = bad + Math.abs(swing) * 0.002; best = camera; }
   }
   return best;
@@ -89,7 +91,9 @@ function cameraAt(shot: Board, heights: Record<string, number>, index: number, f
     const n = Math.hypot(v[0], v[2]); view = n > 0.3 ? [v[0] / n, 0, v[2] / n] : side;
   }
   let height = share * h; let aimAt: Vec3 = [0, aim * h, 0];
-  if (!actor) { height = Math.max(height * 1.6, 0.8); aimAt = [0, 0, 0]; } // a small flying thing needs air around it
+  const gate = !actor && 'open' in cue && !!cue.open;
+  if (gate) { height = Math.max(height, h * 1.3); aimAt = [0, h * 0.5, 0]; } // poles and banner, from the ground up
+  else if (!actor) { height = Math.max(height * 1.6, 0.8); aimAt = [0, 0, 0]; } // a small flying thing needs air around it
   let target = add(mix(cue.from, cue.to, 0.5), aimAt);
   if (other) { // stand beside the line between the two, on the side that sees their faces
     const at2 = (c: { from: Vec3; to: Vec3 }) => (follows ? [mix(c.from, c.to, 0.5)] : [c.from, c.to]); const ends = [...at2(cue), ...at2(other), ...(shown ? [mix(shown.from, shown.to, 0.5)] : [])];
@@ -105,9 +109,13 @@ function cameraAt(shot: Board, heights: Record<string, number>, index: number, f
   }
   if (type === 'wide') { // keep the whole path and everyone in it
     // While somebody walks, the trees need not be in it: the camera can be nearer. The small thing they walk to is.
-    const goal = (c: { id: string; from: Vec3 }) => (heights[c.id] ?? 1) < 0.6 && shot.actors.some((a) => flat(a.from, a.to) > 0.3 && flat(a.to, c.from) < 1.2);
+    // So is the finish line that somebody goes through.
+    const line = shot.props.filter((c) => c.open && shot.actors.some((a) => flat(a.from, a.to) > 0.3 && (goesThrough(a, c) || flat(a.to, c.from) < 1.5)));
+    // The camera is ahead of whoever goes through it, so that the face of the winner is seen, and between the poles.
+    const goer = line.length ? [actor, ...shot.actors].find((x) => x && line.some((l) => goesThrough(x, l))) : undefined; if (goer) view = turn([0, 0, 1], Math.sign(goer.to[0] - goer.from[0]) * 38);
+    const goal = (c: { id: string; from: Vec3 }) => line.some((l) => l.id === c.id) || (heights[c.id] ?? 1) < 0.6 && shot.actors.some((a) => flat(a.from, a.to) > 0.3 && flat(a.to, c.from) < 1.2);
     const walks = shot.actors.some((a) => flat(a.from, a.to) > 0.3); const all = cues.filter((c) => c === cue || !walks || !('motion' in c) || c.motion !== 'none' || goal(c)).flatMap((c) => [c.from, c.to]); const xs = all.map((p) => p[0]); const zs = all.map((p) => p[2]);
-    height = Math.max(height, 2.1, (Math.max(...xs) - Math.min(...xs) + 2.2 * h) / ASPECT);
+    height = Math.max(height, 2.1, ...line.map((l) => 1.25 * (heights[l.id] ?? 1)), (Math.max(...xs) - Math.min(...xs) + 2.2 * h) / ASPECT);
     target = [(Math.max(...xs) + Math.min(...xs)) / 2, Math.max(aim * h, height * 0.32), (Math.max(...zs) + Math.min(...zs)) / 2];
   }
   let rise = RISE[type] ?? 0.05; let d = distance(height, mm); if (type === 'high-angle') d /= Math.hypot(1, rise);
@@ -142,10 +150,21 @@ function cameraAt(shot: Board, heights: Record<string, number>, index: number, f
   return c;
 }
 
-type Path = { id: string; from: Vec3; to: Vec3; motion?: string; heldBy?: string };
+type Path = { id: string; from: Vec3; to: Vec3; motion?: string; heldBy?: string; open?: boolean };
+/** Whether a way along x leads past the x of a thing. */
+const goesThrough = (a: { from: Vec3; to: Vec3 }, c: { from: Vec3 }) => (a.from[0] - c.from[0]) * (a.to[0] - c.from[0]) < 0;
+/** A finish line stands where the way of the racers is, so that they go between its poles: `open` has the ids of such things. */
+export function across(boards: Board[], open: Set<string>): Board[] {
+  const zs = new Map<string, number>();
+  for (const id of open) {
+    const at = boards.flatMap((b) => b.props.filter((p) => p.id === id).flatMap((p) => b.actors.filter((a) => goesThrough(a, p)).map((a) => mix(a.from, a.to, (p.from[0] - a.from[0]) / (a.to[0] - a.from[0]))[2])));
+    if (at.length) zs.set(id, Math.round(((Math.min(...at) + Math.max(...at)) / 2) * 100) / 100);
+  }
+  return zs.size ? boards.map((b) => ({ ...b, props: b.props.map((p) => { const z = zs.get(p.id); return z === undefined ? p : { ...p, from: [p.from[0], 0, z] as Vec3, to: [p.from[0], 0, z] as Vec3 }; }) })) : boards;
+}
 /** How near two may come, by their sizes. Things that fly or are small are no obstacle. */
 const room = (a: Path, b: Path, heights: Record<string, number>) => {
-  const wide = (c: Path) => (c.heldBy ? 0 : c.motion === undefined ? 0.25 * (heights[c.id] ?? 1) : c.motion !== 'none' || c.from[1] > 0.2 || (heights[c.id] ?? 0) < 0.5 ? 0 : 0.12 * heights[c.id]);
+  const wide = (c: Path) => (c.heldBy || c.open ? 0 : c.motion === undefined ? 0.25 * (heights[c.id] ?? 1) : c.motion !== 'none' || c.from[1] > 0.2 || (heights[c.id] ?? 0) < 0.5 ? 0 : 0.12 * heights[c.id]);
   const [x, y] = [wide(a), wide(b)]; return x && y ? x + y : 0;
 };
 const STEPS = 24;
@@ -286,7 +305,7 @@ const eyeAt = (shot: Seen, u: number): Vec3 => { const f = shot.camera.follow ? 
 /** Who is behind somebody or something, and how much of the part that is in the picture (0 to 1). In close shots only the one the camera is on counts. */
 export function hidden(shot: Seen, heights: Record<string, number>): { id: string; by: string; share: number; acts: boolean }[] {
   const size = (id: string) => heights[id] ?? 1; const top = (a: ActorCue) => size(a.id) * (1 - lowered(a.animation));
-  const blocks = [...shot.actors.map((a) => ({ c: a as Path, r: 0.25 * size(a.id), top: top(a) })), ...shot.props.filter((p) => p.motion === 'none' && p.from[1] <= 0.2 && size(p.id) >= 0.5).map((p) => ({ c: p as Path, r: (size(p.id) > 1.5 ? 0.07 : 0.4) * size(p.id), top: size(p.id) }))];
+  const blocks = [...shot.actors.map((a) => ({ c: a as Path, r: 0.25 * size(a.id), top: top(a) })), ...shot.props.filter((p) => !p.open && p.motion === 'none' && p.from[1] <= 0.2 && size(p.id) >= 0.5).map((p) => ({ c: p as Path, r: (size(p.id) > 1.5 ? 0.07 : 0.4) * size(p.id), top: size(p.id) }))];
   const aim = add(mix(shot.camera.target, shot.camera.toTarget, 0.5), sub(eyeAt(shot, 0.5), mix(shot.camera.position, shot.camera.toPosition, 0.5)));
   const who = ['wide', 'two-shot', 'tracking'].includes(shot.type) ? shot.actors : [...shot.actors].sort((a, b) => flat(mix(a.from, a.to, 0.5), aim) - flat(mix(b.from, b.to, 0.5), aim)).slice(0, 1);
   const at = (id: string) => { const c = [...shot.actors, ...shot.props].find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; };
@@ -316,6 +335,22 @@ export function cutOff(shot: Seen & { subject?: string }, heights: Record<string
     const h = heights[a.id] ?? 1; const me = mix(a.from, a.to, u); const eye = eyeAt(shot, u); const n = flat(eye, me); if (n < 0.05) return 0.2; const side: Vec3 = [(me[2] - eye[2]) / n, 0, (eye[0] - me[0]) / n];
     const p = [-0.25, -0.12, 0, 0.12, 0.25].map((x) => project(shot, add(me, [side[0] * x * h, 0.65 * h * (1 - lowered(a.animation)), side[2] * x * h]), u)); const inside = p.filter((q) => q && Math.abs(q[0]) < 1 && Math.abs(q[1]) < 1).length; return inside > 0 && inside < 5 ? 0.2 : 0; // less than being hidden
   })), 0);
+}
+/** Who stands right before the lens, so that a piece of them fills a side of the picture, though the shot is about somebody farther away. */
+export function nearLens(shot: Seen & { subject?: string }, heights: Record<string, number>): string[] {
+  if (shot.type === 'over-the-shoulder') return [];
+  const cues = [...shot.actors, ...shot.props]; const aim = (u: number) => add(mix(shot.camera.target, shot.camera.toTarget, u), sub(eyeAt(shot, u), mix(shot.camera.position, shot.camera.toPosition, u)));
+  return shot.actors.filter((a) => a.id !== shot.subject && [0.1, 0.5, 0.9].some((u) => {
+    const h = heights[a.id] ?? 1; const me = mix(a.from, a.to, u); const eye = eyeAt(shot, u); const n = flat(eye, me); const s = cues.find((c) => c.id === shot.subject);
+    if (n > 1.2 * h || n > 0.6 * flat(eye, s ? mix(s.from, s.to, u) : aim(u))) return false; if (n < 0.3 * h) return true; const side: Vec3 = [(me[2] - eye[2]) / n, 0, (eye[0] - me[0]) / n];
+    return [0.2, 0.45, 0.7].some((y) => [-0.25, 0, 0.25].some((x) => { const q = project(shot, add(me, [side[0] * x * h, y * h * (1 - lowered(a.animation)), side[2] * x * h]), u); return !!q && Math.abs(q[0]) < 1 && Math.abs(q[1]) < 1; }));
+  })).map((a) => a.id);
+}
+/** The same, in words for the report. The finished film no longer knows the subject: it is whoever is nearest to where the camera looks. */
+export function crowds(shot: Shot, heights: Record<string, number>): string[] {
+  const aim = add(mix(shot.camera.target, shot.camera.toTarget, 0.5), sub(eyeAt(shot, 0.5), mix(shot.camera.position, shot.camera.toPosition, 0.5)));
+  const subject = [...shot.actors].sort((a, b) => flat(mix(a.from, a.to, 0.5), aim) - flat(mix(b.from, b.to, 0.5), aim))[0]?.id;
+  return nearLens({ ...shot, subject }, heights).map((id) => `${shot.shotId}: ${id} stands right before the camera`);
 }
 /** Who does something that nobody can see because another is in the way. */
 export const outOfSight = (shot: Shot, heights: Record<string, number>): string[] => (shot.type === 'over-the-shoulder' ? [] : hidden(shot, heights).filter((x) => x.acts && x.share > 0.5).map((x) => `${shot.shotId}: ${x.by} hides ${x.id}, who should be seen (${shot.actors.find((a) => a.id === x.id)!.animation})`));
@@ -356,16 +391,16 @@ export function sleepOn(shots: Board[], asleep: Set<string>): Board[] {
 /**
  * Things that stand, such as a tree, stay where they are: in every shot of a scene, and in later scenes at the same spot. It is the same spot
  * when somebody begins the scene where they were at the end of the last one in that place. `stands`: the ids of such things in the scene.
- * `settled` also gets where every other thing was left, for the small ones that lie on the ground.
+ * `open`: those of them that people walk through. `settled` also gets where every other thing was left, for the small ones that lie on the ground.
  */
-export function stay(scenes: { place: string; stands: string[]; shots: Board[] }[], heights: Record<string, number>, settled: (shots: Board[], i: number, start: Map<string, Vec3>) => Board[]): Board[][] {
+export function stay(scenes: { place: string; stands: string[]; shots: Board[] }[], heights: Record<string, number>, settled: (shots: Board[], i: number, start: Map<string, Vec3>) => Board[], open: Set<string> = new Set()): Board[][] {
   const known = new Map<string, { things: Map<string, Vec3>; left: Map<string, Vec3>; people: Map<string, Vec3>; asleep: Set<string> }>();
   return scenes.map((s, i) => {
     const was = known.get(s.place); const same = !!was && s.shots[0].actors.some((a) => was.people.has(a.id) && flat(was.people.get(a.id)!, a.from) < 0.6);
     const things = new Map<string, Vec3>(same ? was.things : []); let shots = s.shots;
     for (const id of s.stands) {
       const own = shots.flatMap((b) => b.props).find((p) => p.id === id); const at = (same ? was.things.get(id) : undefined) ?? own?.from; if (!at) continue;
-      const cue: z.infer<typeof PropCue> = { id, from: at, to: at, motion: 'none' }; const inside = shots.some((b, k) => b.actors.some((a) => { const r = room(cue, a, heights); return (k === 0 && flat(a.from, at) < r) || (flat(a.from, a.to) <= 0.05 && flat(a.to, at) < r); }));
+      const cue: z.infer<typeof PropCue> = { id, from: at, to: at, motion: 'none', ...(open.has(id) ? { open: true } : {}) }; const inside = shots.some((b, k) => b.actors.some((a) => { const r = room(cue, a, heights); return (k === 0 && flat(a.from, at) < r) || (flat(a.from, a.to) <= 0.05 && flat(a.to, at) < r); }));
       if (inside && !own) continue; // somebody has their place there now
       things.set(id, at); shots = shots.map((b) => ({ ...b, props: [...b.props.filter((p) => p.id !== id), cue] }));
     }

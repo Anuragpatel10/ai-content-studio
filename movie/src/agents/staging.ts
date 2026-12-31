@@ -95,9 +95,9 @@ export const sceneBuilder: Agent = {
 export interface Line { sceneId: string; index: number; speaker: string; text: string; file: string | null; sec: number; /** When each word is spoken, when that is known. */ words?: { text: string; from: number; to: number }[]; /** How the mouth of a character moves. */ mouth?: Mouth }
 export interface Placed extends Line { at: number }
 const LEAD = 0.35; const GAP = 0.25;
-/** Give each scene the time its voices need. Time is moved between scenes first; the film only gets longer when that is not enough. */
-export function fitLengths(scenes: { sceneId: string; duration: number }[], lines: Line[]): { lengths: number[]; placed: Placed[]; longer: number } {
-  const need = scenes.map((s) => { const l = lines.filter((x) => x.sceneId === s.sceneId); return l.length ? LEAD * 2 + l.reduce((a, x) => a + x.sec, 0) + GAP * (l.length - 1) : 0; });
+/** Give each scene the time its voices need, and at least `atLeast` seconds. Time is moved between scenes first; the film only gets longer when that is not enough. */
+export function fitLengths(scenes: { sceneId: string; duration: number }[], lines: Line[], atLeast: number[] = []): { lengths: number[]; placed: Placed[]; longer: number } {
+  const words = scenes.map((s) => { const l = lines.filter((x) => x.sceneId === s.sceneId); return l.length ? LEAD * 2 + l.reduce((a, x) => a + x.sec, 0) + GAP * (l.length - 1) : 0; }); const need = words.map((n, i) => Math.max(n, atLeast[i] ?? 0));
   const total = scenes.reduce((a, s) => a + s.duration, 0);
   const least = scenes.map((s, i) => Math.max(need[i], s.duration * 0.6));
   const over = scenes.reduce((a, s, i) => a + Math.max(0, need[i] - s.duration), 0);
@@ -106,7 +106,7 @@ export function fitLengths(scenes: { sceneId: string; duration: number }[], line
   const lengths = scenes.map((s, i) => (need[i] > s.duration ? need[i] : s.duration - spare[i] * take));
   let film = 0; const placed: Placed[] = [];
   for (const [i, s] of scenes.entries()) {
-    let at = film + LEAD; const mine = lines.filter((x) => x.sceneId === s.sceneId); const room = lengths[i] - need[i];
+    let at = film + LEAD; const mine = lines.filter((x) => x.sceneId === s.sceneId); const room = lengths[i] - words[i];
     if (mine.length && room > 1) at += Math.min(0.6, room / 3);
     for (const l of mine) { placed.push({ ...l, at: r3(at) }); at += l.sec + GAP; }
     film += lengths[i];
@@ -125,28 +125,61 @@ function showEarlier(s: SceneConfig, lines: Placed[], film: number) {
     if (e.wakes) { const k = Math.min(0.9, Math.max(0.05, (at + 0.2 - shot.start) / (shot.end - shot.start))); for (const a of shot.actors) if (a.wakesAt !== undefined) a.wakesAt = Math.min(a.wakesAt, r3(k)); }
   }
 }
-/** Whoever comes to somebody speaks when they are there, not on the way, and nobody speaks in their sleep. Later lines of the scene wait too, as far as the scene has time. */
-function arriveFirst(s: SceneConfig, lines: Placed[], film: number) {
+/** Whoever comes to somebody speaks when they are there, not on the way, and nobody speaks in their sleep. Later lines of the scene wait too, as far as the scene has time.
+ * Returns from when on the scene should be longer, and by how much, so that nobody has to speak too early. */
+function arriveFirst(s: SceneConfig, lines: Placed[], film: number): { from: number; more: number } {
   const walks = (a?: { from: number[]; to: number[] }) => !!a && Math.hypot(a.to[0] - a.from[0], a.to[2] - a.from[2]) > 0.05;
-  let free = film;
+  let free = film; const short = { from: 0, more: 0 };
   for (const [i, l] of lines.entries()) {
-    const e = eventOf(s, l); let from = Math.max(l.at, e ? film + e.at + (e.k && !e.wakes ? 0.1 : 0) : 0); const me = (k: number) => s.shots[k]?.actors.find((a) => a.id === l.speaker);
-    for (const [k, x] of s.shots.entries()) {
-      if (film + x.end <= from || film + x.start > from) continue; const now = me(k);
-      if (now?.animation === 'sleep') { from = film + x.end + 0.15; continue; }
-      if (now?.wakesAt) from = Math.max(from, film + x.start + now.wakesAt * (x.end - x.start) + 0.6);
-      if (!walks(now)) continue;
-      const next = me(k + 1); const meets = next && (walks(next) || s.shots[k + 1].actors.some((a) => a.id === next.lookAt)); if (meets) from = film + x.end + 0.15;
-    }
+    const e = eventOf(s, l); const me = (k: number) => s.shots[k]?.actors.find((a) => a.id === l.speaker);
+    /** The first moment from `from` on at which the speaker is awake and has arrived. */
+    const ready = (from: number) => {
+      for (const [k, x] of s.shots.entries()) {
+        if (film + x.end <= from || film + x.start > from) continue; const now = me(k);
+        if (now?.animation === 'sleep') { from = film + x.end + 0.15; continue; }
+        if (now?.wakesAt) from = Math.max(from, film + x.start + now.wakesAt * (x.end - x.start) + 0.6);
+        if (!walks(now)) continue;
+        const next = me(k + 1); const meets = next && (walks(next) || s.shots[k + 1].actors.some((a) => a.id === next.lookAt)); if (meets) from = film + x.end + 0.15;
+      }
+      return from;
+    };
+    const from = ready(Math.max(l.at, e ? film + e.at + (e.k && !e.wakes ? 0.1 : 0) : 0));
     const last = film + s.duration - 0.2 - lines.slice(i).reduce((a, x) => a + x.sec, 0) - GAP * (lines.length - 1 - i);
-    l.at = r3(Math.max(l.at, free, Math.min(from, last))); free = l.at + l.sec + GAP;
+    const now = Math.max(l.at, free, Math.min(from, last)); const then = ready(now); // the words may have to come so early that the speaker still sleeps
+    if (then < film + s.duration && then - now > short.more) { short.more = then - now; short.from = then - film; }
+    l.at = r3(now); free = l.at + l.sec + GAP;
   }
+  return short;
+}
+/** The same scene with more time at its end: the shots from the one that is on at `from` last longer. Whoever wakes in it wakes at the same moment. */
+function lengthen(s: SceneConfig, from: number, more: number): SceneConfig {
+  const first = s.shots.findIndex((x) => x.end > from); const start = s.shots[first].start; const f = (s.duration - start + more) / (s.duration - start); const to = (t: number) => r3(start + (t - start) * f);
+  const shots = s.shots.map((x, k) => (k < first ? x : { ...x, start: to(x.start), end: to(x.end), actors: x.actors.map((a) => (k === first && a.wakesAt !== undefined ? { ...a, wakesAt: r3(a.wakesAt / f) } : a)) }));
+  return { ...s, shots, duration: shots.at(-1)!.end };
 }
 export function fitVoices(scenes: SceneConfig[], lines: Line[]): { scenes: SceneConfig[]; placed: Placed[]; longer: number } {
-  const { lengths, placed } = fitLengths(scenes, lines); const total = scenes.reduce((a, s) => a + s.duration, 0);
-  const out = scenes.map((s, i) => { const k = lengths[i] / s.duration; const shots = s.shots.map((x) => ({ ...x, actors: x.actors.map((a) => ({ ...a })), start: r3(x.start * k), end: r3(x.end * k) })); return { ...s, shots, duration: shots.at(-1)!.end }; });
-  let film = 0; for (const s of out) { const mine = placed.filter((l) => l.sceneId === s.sceneId); arriveFirst(s, mine, film); showEarlier(s, mine, film); film += s.duration; }
-  return { scenes: out, placed, longer: r3(out.reduce((a, s) => a + s.duration, 0) - total) };
+  const total = scenes.reduce((a, s) => a + s.duration, 0); let shapes = scenes; const least: number[] = scenes.map(() => 0);
+  for (let round = 0; ; round++) {
+    const { out, placed, short } = place(scenes, shapes, lines, least);
+    // A scene in which somebody would speak in their sleep or on the way gets more time, and the others give what they can spare.
+    if (round < 4 && short.some((x) => x.more > 0.05)) { shapes = out.map((s, i) => (short[i].more > 0.05 ? lengthen(s, short[i].from, short[i].more) : shapes[i])); for (const [i, x] of short.entries()) if (x.more > 0.05) least[i] = shapes[i].duration; continue; }
+    let film = 0; for (const s of out) { showEarlier(s, placed.filter((l) => l.sceneId === s.sceneId), film); film += s.duration; }
+    return { scenes: out, placed, longer: r3(out.reduce((a, s) => a + s.duration, 0) - total) };
+  }
+}
+/** One try: `shapes` are the scenes with the shots as they are cut now, `scenes` how long they were asked to be. */
+function place(scenes: SceneConfig[], shapes: SceneConfig[], lines: Line[], least: number[]) {
+  const { lengths, placed } = fitLengths(scenes, lines, least);
+  const out = shapes.map((s, i) => { const k = lengths[i] / s.duration; const shots = s.shots.map((x) => ({ ...x, actors: x.actors.map((a) => ({ ...a })), start: r3(x.start * k), end: r3(x.end * k) })); return { ...s, shots, duration: shots.at(-1)!.end }; });
+  let film = 0; const short = out.map((s) => { const x = arriveFirst(s, placed.filter((l) => l.sceneId === s.sceneId), film); film += s.duration; return x; });
+  return { out, placed, short };
+}
+/** Lines that begin while their speaker is asleep. */
+export function sleepTalk(scenes: SceneConfig[], placed: Placed[]): string[] {
+  let film = 0; return scenes.flatMap((s) => {
+    const from = film; film += s.duration;
+    return placed.filter((l) => l.sceneId === s.sceneId).flatMap((l) => { const t = l.at - from + 0.1; const x = s.shots.find((k) => k.start <= t && t < k.end); const a = x?.actors.find((k) => k.id === l.speaker); return a && (a.animation === 'sleep' || (a.wakesAt ?? 0) * (x!.end - x!.start) > t - x!.start) ? [`${x!.shotId}: ${l.speaker} speaks while asleep`] : []; });
+  });
 }
 /** Cut a sentence into pieces of similar length, at a comma when there is one near, so that no single word is left over. */
 export function splitLine(text: string, max = 44): string[] {

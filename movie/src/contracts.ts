@@ -48,7 +48,7 @@ export const SPECIES = ['rabbit', 'bear', 'cat', 'fox', 'dog', 'mouse', 'lion', 
 export const CLIPS = ['idle', 'walk', 'run', 'jump', 'talk', 'look', 'sit', 'dance', 'wave', 'point', 'clap', 'cheer', 'laugh', 'sad', 'surprised', 'sleep', 'nod'] as const;
 export type Clip = (typeof CLIPS)[number];
 export const PLACES = ['forest', 'river', 'village', 'house', 'mountains', 'interior', 'meadow', 'school', 'market'] as const;
-export const PROP_KINDS = ['butterfly', 'bird', 'flower', 'lantern', 'treasure', 'tree', 'rock', 'mushroom', 'ball', 'star'] as const;
+export const PROP_KINDS = ['butterfly', 'bird', 'flower', 'lantern', 'treasure', 'tree', 'rock', 'mushroom', 'ball', 'star', 'finish-line'] as const;
 
 export const Continuity = z.object({ checked: z.boolean(), corrected: z.number(), left: z.array(z.object({ scenes: z.array(z.string()), problem: z.string() })) });
 export type Continuity = z.infer<typeof Continuity>;
@@ -109,6 +109,8 @@ export const PROP_MOTION = ['none', 'flutter', 'bob', 'spin'] as const;
 export const PropCue = z.object({
   id, from: Vec3, to: Vec3, motion: z.enum(PROP_MOTION),
   heldBy: id.optional().describe('Id of the character who holds this thing in the hands during the shot. It then goes where they go'),
+  /** People walk through it, as through the poles of a finish line. The studio sets this. */
+  open: z.boolean().optional().describe('Leave this out'),
 });
 export type PropCue = z.infer<typeof PropCue>;
 export const Camera = z.object({

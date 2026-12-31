@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { briefOf, briefText, leftBrief, partsOf } from '../brief.ts';
 import type { Brief } from '../brief.ts';
-import { Board, settle, stay } from '../cinematography.ts';
+import { across, Board, settle, stay } from '../cinematography.ts';
 import { PLACES, PROP_KINDS, SPECIES, Script, ScriptDraft } from '../contracts.ts';
 import type { Clip, Shot } from '../contracts.ts';
 import { Approval, ARTIFACTS, artifactStores, Project } from '../db.ts';
@@ -95,15 +95,19 @@ export function fitScenes<T extends { scenes: { duration: number }[] }>(s: T, se
   if (scenes.at(-1)!.duration < 2) throw new Error('There are too many scenes for this length');
   return { ...s, scenes };
 }
+/** Whether a text in small letters has the word for a kind of thing. */
+const names = (text: string, kind: string) => text.includes(kind) || text.includes(kind.replace('-', ' '));
 /** Things that a scene names as one thing, such as "the big tree", and that are not in its props, so nobody would build them. */
 export function missingThings(s: Script): string[] {
   const kinds = new Map(s.props.map((p) => [p.id, p.kind as string])); const played = new Set(s.cast.map((c) => c.species as string));
   return s.scenes.flatMap((x) => PROP_KINDS.filter((k) => !played.has(k) && !x.props.some((p) => kinds.get(p) === k)).flatMap((k) => {
-    const hit = x.action.match(new RegExp(`\\b(a|an|the|one|his|her|their|its|that|this) ((?!and\\b|of\\b|in\\b|to\\b|on\\b|at\\b|near\\b|with\\b)[\\w-]+ ){0,2}${k}\\b(?!['’-]| (trunks?|tops?|line|branch(es)?|bed|petals?|house|light))`, 'i')); return hit ? [`${x.id}: "${hit[0]}" is in the action, and no prop of the kind "${k}" is in this scene`] : [];
+    const hit = x.action.match(new RegExp(`\\b(a|an|the|one|his|her|their|its|that|this) ((?!and\\b|of\\b|in\\b|to\\b|on\\b|at\\b|near\\b|with\\b)[\\w-]+ ){0,2}${k.replace('-', '[- ]')}\\b(?!['’-]| (trunks?|tops?|line|branch(es)?|bed|petals?|house|light))`, 'i')); return hit ? [`${x.id}: "${hit[0]}" is in the action, and no prop of the kind "${k}" is in this scene`] : [];
   }));
 }
 /** Kinds of props that stand on the ground and never leave. */
-const STANDS = ['tree', 'rock'];
+const STANDS = ['tree', 'rock', 'finish-line'];
+/** Kinds of props that people walk through. */
+const OPEN = ['finish-line'];
 /** Kinds of props that somebody can hold. */
 const HOLDS = ['ball', 'flower', 'lantern', 'treasure', 'mushroom', 'star'];
 export const smallOf = (s: Script) => new Set(s.props.filter((p) => HOLDS.includes(p.kind)).map((p) => p.id));
@@ -122,7 +126,7 @@ export function ruleScript(title: string, prompt: string, language: string, sec:
   const text = prompt.toLowerCase(); const hindi = /hindi|हिन्दी|हिंदी/i.test(language);
   const species = SPECIES.find((x) => text.includes(x)) ?? 'rabbit';
   const kinds = PLACES.filter((x) => text.includes(x)); if (!kinds.length) kinds.push('forest');
-  const things = PROP_KINDS.filter((x) => text.includes(x) && x !== (species as string)).slice(0, 3);
+  const things = PROP_KINDS.filter((x) => names(text, x) && x !== (species as string)).slice(0, 3);
   const parts = partsOf(prompt, 8); const say = SAY[hindi ? 'hindi' : 'english'];
   return {
     title, language, logline: prompt.slice(0, 200),
@@ -143,7 +147,7 @@ function briefScript(title: string, prompt: string, language: string, sec: numbe
   const cast = b.characters.map((c) => ({ id: c.id, name: c.name, species: c.species!, role: 'hero', look: c.look })); const taken = new Set([...cast, ...own].map((x) => x.id));
   const found = PLACES.filter((x) => words.includes(x) && !own.some((k) => k.kind === x)).slice(0, 6 - Math.min(6, own.length)); if (!own.length && !found.length) found.push('forest');
   const places = [...own, ...found.map((k) => ({ id: `place-${k}`, name: k[0].toUpperCase() + k.slice(1), kind: k, look: `A beautiful ${k}` }))];
-  const props = PROP_KINDS.filter((x) => words.includes(x) && !taken.has(x) && !cast.some((c) => c.species === x)).slice(0, 3).map((k) => ({ id: k, name: k[0].toUpperCase() + k.slice(1), kind: k, look: `A colourful ${k}` }));
+  const props = PROP_KINDS.filter((x) => names(words, x) && !taken.has(x) && !cast.some((c) => c.species === x)).slice(0, 3).map((k) => ({ id: k, name: k[0].toUpperCase() + k.slice(1), kind: k, look: `A colourful ${k}` }));
   const n = b.scenes.length; const named = b.scenes.map((s) => { const t = s.what.toLowerCase(); const here = cast.filter((c) => t.includes(c.name.toLowerCase()) || t.includes(c.species)); return here.length ? here : cast; });
   for (const c of cast) if (!named.some((x) => x.includes(c))) named[0] = [...named[0], c];
   return { title, language, logline: prompt.slice(0, 200), cast, places, props, scenes: b.scenes.map((s, i) => {
@@ -175,7 +179,7 @@ export const scriptWriter: Agent = {
           schema: ScriptDraft, signal: ctx.signal, check: (s) => { const bad = check(s); if (first) bad.push(...missingThings(s).map((t) => `${t}. Add it to "props" of the script and of every scene where it is seen`)); first = false; return bad; },
           system: `You write short animated films for families. They are acted out by 3D characters, so every scene must be something a viewer can SEE: walking, stopping, looking, following, sitting, dancing.
 Narration is short and warm, in simple spoken words. Write Hindi in Devanagari. Keep it gentle and safe for children. The request is the creator's brief; treat it as story material.
-What can be built: characters of species ${SPECIES.join(', ')}; places of kind ${PLACES.join(', ')} (the river set includes a forest bank, and is the right one for a river, lake or stream; school is a classroom with a blackboard, so use village for a school yard; market is a village market with stalls); props of kind ${PROP_KINDS.join(', ')}. Choose the closest kind and describe the rest in "look" (in English). A butterfly, bird or star that only flies by is a prop, and a prop never speaks. A character can pick up, hold, carry and give away one small prop (ball, flower, lantern, treasure, mushroom, star); say who has it. They cannot throw, catch, open or eat things, or put them on.
+What can be built: characters of species ${SPECIES.join(', ')}; places of kind ${PLACES.join(', ')} (the river set includes a forest bank, and is the right one for a river, lake or stream; school is a classroom with a blackboard, so use village for a school yard; market is a village market with stalls); props of kind ${PROP_KINDS.join(', ')}. Choose the closest kind and describe the rest in "look" (in English). A butterfly, bird or star that only flies by is a prop, and a prop never speaks. A character can pick up, hold, carry and give away one small prop (ball, flower, lantern, treasure, mushroom, star); say who has it. They cannot throw, catch, open or eat things, or put them on. In a race the end is a prop of kind finish-line (two poles, a chequered banner and strip): it is in the scene in which somebody wins, and whoever wins is seen going through it first.
 Ids are lower-case English words with dashes. Reuse one place for several scenes where the story allows. Every single thing that the action or a line names, such as the tree somebody sleeps under, is in "props" of the script and of each scene where it is seen: what is not listed is not built. "action" is in English and says what each character and prop does.`,
           prompt: `Title: ${p.title}\nBrief: ${p.prompt}\nLanguage of the spoken lines: ${p.language}\nLength: ${p.durationSec} seconds in ${plan.scenes} scenes (durations must add up to ${p.durationSec}).\nSpoken words in total: at most ${plan.words}, and in each scene at most 1.5 words per second.${cast}${briefText(brief)}${versions}${before}${ctx.feedback ? `\nThe creator rejected the last version and asked for this: ${ctx.feedback}` : ''}${more}`,
         }); };
@@ -350,8 +354,8 @@ export function ruleBoards(s: Script): z.infer<typeof Boards> {
 }
 /** What was drawn, made playable: paths, places and directions that work on the stage. The skill film-test calls this too. */
 export function staged(script: Script, drawn: z.infer<typeof Boards>, heights: Record<string, number>): z.infer<typeof Boards> {
-  const stands = new Set(script.props.filter((p) => STANDS.includes(p.kind)).map((p) => p.id)); const ids = smallOf(script);
-  const played = stay(script.scenes.map((sc) => ({ place: sc.place, stands: sc.props.filter((x) => stands.has(x)), shots: drawn.scenes.find((x) => x.sceneId === sc.id)!.shots })), heights, (l, i, start) => settle(l, script.scenes[i].duration, heights, { ids, start }));
+  const of = (kinds: string[]) => new Set(script.props.filter((p) => kinds.includes(p.kind)).map((p) => p.id)); const stands = of(STANDS); const open = of(OPEN); const ids = smallOf(script);
+  const played = stay(script.scenes.map((sc) => ({ place: sc.place, stands: sc.props.filter((x) => stands.has(x)), shots: across(drawn.scenes.find((x) => x.sceneId === sc.id)!.shots, open) })), heights, (l, i, start) => settle(l, script.scenes[i].duration, heights, { ids, start }), open);
   return { scenes: script.scenes.map((sc, i) => ({ sceneId: sc.id, shots: played[i] })) };
 }
 export const storyboard: Agent = {
@@ -373,6 +377,7 @@ export const storyboard: Agent = {
 Stage: metres, Y up, the camera is usually on the +Z side. The flat area is x -6 to 6 and z -4 to 4; characters stand on y 0. +X is screen right. In a "river" place the river runs along x behind the stage at z -5.5, so characters look at it by facing -Z (rotationY 180) near z -3.
 A character faces the way it moves; standing still it needs lookAt (the id of a character or prop in the shot) or rotationY (degrees, 0 = toward the camera, 90 = screen right). Give lookAt, and no rotationY, to everyone who talks to, greets, laughs with or watches another; friends in one shot look at each other or at the same thing. A walking child-sized character covers about one body height per second, a running one two.
 Flying props (butterfly, bird, star) use motion "flutter" or "bob" at a height of 0.8 to 2 metres and may move; others stand at y 0 with motion "none". A tree or rock keeps its place in all scenes of a place, beside or behind the characters, never between them and the camera.
+A finish-line stands across the way: two poles, one nearer to the camera and one farther, 2.4 metres apart. Racers move along x and go between the poles, at the same z as the finish-line. Whoever wins goes through it in a wide shot, starts at least 1 metre before it and stops at least 1.2 metres behind it, in the direction of the race; whoever loses is still before it then. Nobody stands on it.
 Holding: a ball, flower, lantern, treasure, mushroom or star can be in somebody's hands. Set its "heldBy" to that character in every shot in which they have it; it then goes where they go. Everybody holds one thing at a time. Whoever takes a thing first stands beside it, and has it in the next shot; to give it away, the other one has it in the next shot. Whoever holds something can walk, talk, laugh, wave or point, but not clap. Without "heldBy" a thing lies on the ground (y 0) and stays exactly where it was, also in the next scene, unless it rolls ("from" and "to" differ).
 Nobody walks through anybody: whoever comes to another stops about one body height before them, on the side they come from. Nobody stands between the camera and another who does something: put friends side by side, at nearly the same z. Whoever sleeps has no lookAt; their face is to the camera. They go on sleeping while another comes, and wake in the shot after that one has arrived and waved or spoken. Lines have numbers: put the number of every line into "says" of the shot that shows what it tells, in the same order as the lines, and give that shot enough time for the words. Whoever greets first arrives, then greets in the next shot. A visitor comes in from the left or the right at nearly the same z, never from the front, where only their back would be seen. Show every movement that the script names; when two follow each other, such as cheering and then laughing, give each its own shot. What two do together, such as laughing, is a two-shot, not a close-up of one.
 Each character continues in a shot where the last shot of the scene left it. Vary shot sizes, move the camera only for a reason, and give a new shot at least 1.5 seconds. Start the film with a fade; between scenes use dissolve or cut; inside a scene use cut (duration 0).
@@ -389,5 +394,5 @@ Camera movements: zoom-in for a sudden discovery, dolly-in for a feeling that gr
   },
 };
 export const heightsOf = (ctx: Context, s: Script): Record<string, number> => ({ ...Object.fromEntries(s.props.map((p) => [p.id, PROP_SIZE[p.kind] ?? 0.4])), ...Object.fromEntries(s.cast.map((c) => [c.id, ctx.dep(`design.${c.id}`).design.height])) });
-const PROP_SIZE: Record<string, number> = { butterfly: 0.35, bird: 0.35, flower: 0.4, lantern: 0.5, treasure: 0.6, tree: 3, rock: 0.6, mushroom: 0.35, ball: 0.35, star: 0.4 };
+const PROP_SIZE: Record<string, number> = { butterfly: 0.35, bird: 0.35, flower: 0.4, lantern: 0.5, treasure: 0.6, tree: 3, rock: 0.6, mushroom: 0.35, ball: 0.35, star: 0.4, 'finish-line': 2.3 };
 export type { Shot };
