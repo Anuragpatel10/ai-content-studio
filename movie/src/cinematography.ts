@@ -50,12 +50,19 @@ export function planCamera(shot: Board, heights: Record<string, number>, index: 
   const lost = (camera: Camera) => [0.1, 0.9].some((u) => { const p = onScreen({ ...shot, camera }, shot.subject, heights[shot.subject] ?? 1, u, faces[shot.subject]); return !p || Math.abs(p[0]) > 1 || Math.abs(p[1]) > 1.05; })
     // Whoever is the subject of a wide shot is in it from head to foot, all the way.
     || (shot.type === 'wide' && shot.actors.some((a) => a.id === shot.subject) && [0, 0.5, 1].some((u) => { const p = onScreen({ ...shot, camera }, shot.subject, heights[shot.subject] ?? 1, u, 0); return !p || p[1] < -1; }));
+  // A feeling is in the face, so somebody startled is not seen from the side or from behind.
+  const feeler = shot.actors.find((a) => a.id === shot.subject && FEELS.includes(a.animation)); const spot = (id: string) => { const c = [...shot.actors, ...shot.props].find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; };
+  const faceless = (camera: Camera) => { if (!feeler) return 0; const d = sub(eyeAt({ ...shot, camera }, 0.5), mix(feeler.from, feeler.to, 0.5)); const n = Math.hypot(d[0], d[2]); const f = heading(facing(feeler, spot)); return n > 0.05 ? Math.max(0, 0.3 - (f[0] * d[0] + f[2] * d[2]) / n) : 0; };
+  // Turning towards the face must not lose what everybody looks at: in a shot of several that weighs more, in a near shot the face does.
+  const sees = (camera: Camera, id: string) => [0.1, 0.5, 0.9].every((u) => { const p = onScreen({ ...shot, camera }, id, heights[id] ?? 1, u); return p && Math.abs(p[0]) < 1 && Math.abs(p[1]) < 1; });
+  const aim = feeler?.lookAt && feeler.lookAt !== feeler.id && spot(feeler.lookAt) && sees(plain, feeler.lookAt) ? feeler.lookAt : null;
+  const gone = (camera: Camera) => (aim && !sees(camera, aim) ? (['wide', 'two-shot', 'establishing'].includes(shot.type) ? 2 : 0.5) : 0);
   let best = plain; let least = Infinity; const crowded = () => nearLens({ ...shot, camera: best }, heights).length > 0;
   for (const [back, swing] of [...[1, 1.15, 1.4].flatMap((b) => SWINGS.map((x) => [b, x])), ...WIDER.map((x) => [1, x])]) {
     if (Math.abs(swing) > 50 ? !crowded() : back > 1 && least < 2) continue; // a step back is only for a subject that is outside the picture
     const camera = swing || back > 1 ? cameraAt(shot, heights, index, faces, swing, back) : plain;
     if (swing && !camera.follow && (camera.position[2] < Math.min(-4, plain.position[2]) || Math.abs(camera.position[0]) > Math.max(7, Math.abs(plain.position[0])))) continue; // not into the trees around the stage
-    const bad = hidden({ ...shot, camera }, heights).filter((x) => x.share > 0.1).reduce((a, x) => a + x.share * (x.acts || x.id === shot.subject ? 1 : 0.4), 0) + cutOff({ ...shot, camera }, heights) + 1.5 * nearLens({ ...shot, camera }, heights).length + (lost(camera) ? 2 : 0); if (!bad) return camera;
+    const bad = hidden({ ...shot, camera }, heights).filter((x) => x.share > 0.1).reduce((a, x) => a + x.share * (x.acts || x.id === shot.subject ? 1 : 0.4), 0) + cutOff({ ...shot, camera }, heights) + 1.5 * nearLens({ ...shot, camera }, heights).length + (lost(camera) ? 2 : 0) + faceless(camera) + gone(camera); if (!bad) return camera;
     if (bad + Math.abs(swing) * 0.002 < least) { least = bad + Math.abs(swing) * 0.002; best = camera; }
   }
   return best;
@@ -330,7 +337,7 @@ export function hidden(shot: Seen, heights: Record<string, number>): { id: strin
 }
 /** How much it disturbs that a piece of somebody else stands at the edge of a near shot: 0 when they are in the picture or outside it. */
 export function cutOff(shot: Seen & { subject?: string }, heights: Record<string, number>): number {
-  if (!['close-up', 'extreme-close-up', 'medium'].includes(shot.type)) return 0;
+  if (!['close-up', 'extreme-close-up', 'medium', 'low-angle'].includes(shot.type)) return 0;
   return shot.actors.filter((a) => a.id !== shot.subject).reduce((sum, a) => sum + Math.max(...[0.1, 0.5, 0.9].map((u) => {
     const h = heights[a.id] ?? 1; const me = mix(a.from, a.to, u); const eye = eyeAt(shot, u); const n = flat(eye, me); if (n < 0.05) return 0.2; const side: Vec3 = [(me[2] - eye[2]) / n, 0, (eye[0] - me[0]) / n];
     const p = [-0.25, -0.12, 0, 0.12, 0.25].map((x) => project(shot, add(me, [side[0] * x * h, 0.65 * h * (1 - lowered(a.animation)), side[2] * x * h]), u)); const inside = p.filter((q) => q && Math.abs(q[0]) < 1 && Math.abs(q[1]) < 1).length; return inside > 0 && inside < 5 ? 0.2 : 0; // less than being hidden
