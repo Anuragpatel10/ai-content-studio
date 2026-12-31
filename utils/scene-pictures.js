@@ -3,7 +3,8 @@
 /** Turns a script into one picture description per scene. FLUX.2 needs plain English that says everything the picture must show. */
 const { scriptScenes } = require('./scene-repair-service');
 
-const LOOK = "Warm children's picture book illustration, soft gouache and coloured pencil texture, rounded friendly shapes, rich sunny colours, gentle light, detailed full-page scenery";
+/** How every story looks: a 3D animated film. */
+const LOOK = 'Still frame from a high-end 3D animated family film, 3D computer animation render, cute characters with big round heads and large glossy expressive eyes, soft detailed fur, feathers and cloth, soft global illumination, warm light, softly blurred background';
 
 async function planScenePictures(writer, script) {
   const scenes = scriptScenes(script);
@@ -14,9 +15,10 @@ ${scenes.map((scene, i) => `Scene ${i + 1} (${scene.label}): ${scene.scriptText}
 
 Rules:
 - Write in English, whatever the language of the script.
-- "characters": for each recurring character, one exact description of kind, size, colours, eyes and clothes. Give a character only what it really has.
-- "look": one style for all pictures, in one sentence. For a story for children use: ${LOOK}. For other videos choose what suits the subject.
+- "characters": for each recurring character, one exact description of kind, size, colours, eyes and clothes, fitting the look: in a story, cute and rounded. Give a character only what it really has.
+- "look": one style for all pictures, in one sentence. For every story, use exactly this: "${LOOK}". For other videos choose what suits the subject.
 - "picture": one moment that can be seen, in 40 to 80 words: how many characters there are (such as "exactly one crow"), what each does, its feelings, the place, the light and the kind of shot. Show things as they are in that scene, such as "dry cracked mud" for a pond without water. List the characters in "who".
+- Animals keep the body of their kind and act with it: a bird has two feathered wings, two legs and no hands or arms. Never write that an animal waves, points, claps or holds with a hand. For a greeting, a bird spreads both feathered wings wide, and a dog lifts a paw.
 - Every picture has a full setting painted to all four edges: foreground, middle and a background with a sky, landscape or room. "place": the setting that most scenes share, in one sentence with its fixed objects and their colours; repeat what is seen of it in each picture. Mostly wide shots that show the whole character and the whole object.
 - Only what an eye could really see: whole, unbroken objects. Never a cutaway, cross-section, see-through wall, diagram or arrow. What is hidden, such as water deep in a pot, is told by the character's face and pose instead.
 - The lower fifth of each picture is calm ground, because captions are put there.
