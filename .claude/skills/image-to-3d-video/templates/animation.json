@@ -1,5 +1,0 @@
-{
-  "input": "/absolute/path/projects/rabbit-adventure/models/processed/rabbit-rigged.v1.glb",
-  "out": "/absolute/path/work/rabbit.animated.glb",
-  "clips": ["idle", "walk", "run", "jump", "talk", "look", "sit", "dance"]
-}

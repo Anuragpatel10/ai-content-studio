@@ -1,13 +1,116 @@
-node_modules
-dist
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment variables and credentials
 .env
-server/.data
-server/uploads
-server/backups
-*Zone.Identifier
-.tools
-projects
-movie/engine/dist
-__pycache__
-/library
-.setup-*
+.env.local
+.env.production
+config/credentials.json
+config/tokens.json
+config/workspaces/
+config/*.key
+config/*.pem
+
+# API Keys and Secrets
+*.key
+*.pem
+*.cert
+*.crt
+
+# Database
+data/*.db
+data/*.sqlite
+data/*.db-journal
+*.db-shm
+*.db-wal
+
+# Logs
+logs/
+*.log
+
+# Temporary files
+temp/
+tmp/
+uploads/
+*.tmp
+
+# OS Files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Build outputs
+dist/
+build/
+
+# YouTube specific
+*.mp4
+!assets/demo/storyboard.mp4
+*.mp3
+*.wav
+*.webm
+*.mkv
+*.avi
+
+# Image files (except examples)
+*.jpg
+*.jpeg
+*.png
+*.gif
+!examples/*.png
+!examples/*.jpg
+!assets/screenshots/*.png
+!assets/demo/artwork/*.jpg
+!assets/youtube-automation-agent.jpg
+
+# Backup files
+*.backup
+*.bak
+backup/
+
+# Cache
+.cache/
+*.cache
+# Generated content outputs
+*.zip
+data/assets/
+data/scene-assets/
+data/production/
+data/audio/
+data/captions/
+data/scripts/
+data/videos/
+data/thumbnails/
+data/shorts/
+data/exports/
+data/localizations/
+data/stock-cache/
+data/workspaces/
+
+# Claude worktrees
+.claude/worktrees/
+
+# This computer
+/data/
+/temp/
+/.tools/
+
+# Which AI writes on this computer
+config/ai.json
+config/ai.json.tmp
+
+# Left by the font reader of FFmpeg
+.uuid

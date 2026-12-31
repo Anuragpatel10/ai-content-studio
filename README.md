@@ -1,122 +1,150 @@
-# Content Studio
+# <img src="dashboard/mark.svg" width="34" alt=""> YouTube Automation Agent
 
-A local studio for planning, writing and making Hindi videos.
-MongoDB, Express, React and Node.js.
+**Turn a topic, article or GitHub repository into a narrated YouTube video and vertical Shorts.** This self-hosted AI video generator lets you edit the script before paying for media, fix individual scenes and download the finished files. Connect a channel when you want to schedule uploads and learn from retention data.
 
-New here? [docs/GUIDE.md](docs/GUIDE.md) explains how to use the application. The other documents are [listed below](#documents).
+[![CI](https://github.com/darkzOGx/youtube-automation-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/darkzOGx/youtube-automation-agent/actions/workflows/ci.yml)
+[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-407947)](package.json)
 
-## Set it up on another computer
+[Download the 11-second sample](https://github.com/darkzOGx/youtube-automation-agent/raw/refs/heads/master/assets/demo/storyboard.mp4) · [Quick start](#quick-start) · [AI providers](#ai-providers) · [CLI](#command-line) · [MCP](#mcp-server) · [Docker](#docker)
 
-On Ubuntu, Debian, or Windows with WSL 2:
+[![Engineering Lab's Overview shows three videos awaiting review, completed jobs and a scheduled release.](assets/screenshots/studio-overview.png)](assets/screenshots/studio-overview.png)
 
-```bash
-git clone https://github.com/Anuragpatel10/ai-content-studio.git
-cd ai-content-studio
-./setup.sh
-```
+*The demo uses a fictional channel and [AI-generated illustrations](assets/demo/artwork/README.md). The sample is a silent MP4 rendered locally from [three slides of plain text](assets/demo/storyboard.txt).*
 
-It installs Node.js, MongoDB, the packages, Claude Code, the browser and Blender for films, and the speech model. It asks before each large part, and leaves alone what is there already. `./setup.sh --check` shows what is missing, and `--basic` leaves out films and the speech model.
+## Quick start
 
-Your own data is not in git. On the old computer, stop the app and run `./setup.sh --pack`. Copy the file to the new computer and run `./setup.sh --data <file>` there. The file holds your voices, films and texts, so keep it private.
-
-## Run it
+Use **Node.js 22.13+** and npm. These instructions follow `master`, which can be ahead of the [latest release](https://github.com/darkzOGx/youtube-automation-agent/releases/latest).
 
 ```bash
-npm install
-npm run dev      # development: http://localhost:5173 (API on port 4000)
+git clone https://github.com/darkzOGx/youtube-automation-agent.git
+cd youtube-automation-agent
+npm ci
+npm run sample
 ```
 
-Or as one server:
+The last command prints the path to a new MP4 in `data/videos/`. It uses Sharp and FFmpeg on your machine. No API key, browser download or YouTube account is required. If the optional FFmpeg binary is unavailable, install FFmpeg or set `FFMPEG_PATH`. [Troubleshooting](docs/troubleshooting.md)
+
+### Make your own video without keys
+
+<a href="assets/screenshots/studio-storyboard.png"><img align="right" width="28%" hspace="8" src="assets/screenshots/studio-storyboard.png" alt="Local storyboard editor with three slides, a bridge preview and Download MP4"></a>
+
+Run `npm run demo` and open [localhost:3456](http://localhost:3456). Choose **Create video → Local storyboard**. Try a vertical frame, pick a backdrop and select **Render MP4**. Download your cut before closing the dialog. The demo uses temporary data and disables publishing.
+
+For your own voiceover and artwork, save a text file like `shots.txt`. Put a blank line between slides.
+
+```text
+Start wide
+Frame the whole bridge between the hills.
+
+Move closer
+Follow one red cable up to the tower.
+```
 
 ```bash
-npm run build
-npm start        # http://localhost:4000
+node bin/cli.js storyboard shots.txt --vertical
 ```
 
-The studio starts empty and never adds sample data. Add a channel first, then make a video.
+Add `--output first-cut.mp4` to name the file, `--audio voice.wav` to time the slides to your recording and `--image photo.jpg` to use your own backdrop. [Storyboard options](docs/features.md#local-storyboards)
 
-`npm test` runs the tests of the server and the AI studio on a separate temporary database.
+<br clear="right">
 
-## Database
+## Make a narrated video
 
-Install [MongoDB](https://www.mongodb.com/docs/manual/administration/install-community/) with its database tools and start it. The app uses the database `content_studio` on `127.0.0.1:27017`.
-To use another MongoDB, copy `server/.env.example` to `server/.env` and set `MONGODB_URI`.
+Stop the demo with **Ctrl+C**. Choose [text and voice providers](#ai-providers), then run `npm start`. You can skip YouTube sign-in.
 
-## Scripts, ideas and pictures
+1. **Write the brief.** In **Create video → AI production**, enter a topic, import a public URL or choose a recipe. Check **Pause for script review before generating media**.
+2. **Edit the narration.** In **Overview → Review script**, check the source notes, rewrite the lines and select **Approve script & render**. The script survives a restart. Approving it starts production and keeps the finished video in review.
+3. **Review the cut.** Open **Pipeline**. Replace a visual, regenerate a line of narration or [rebuild a scene](docs/features.md#scene-repair-studio-and-narration). Check the title, thumbnail, sources, rights and disclosures. Imported claims still need your review.
+4. **Take the files with you.** In **Shorts**, choose and render vertical clips. In **Distribution**, select **Download review ZIP** for the MP4, available thumbnail and captions, rendered Shorts, YouTube metadata and social copy. [What’s included](docs/features.md#review-zip)
 
-Scripts, video ideas, scene pictures and the **Rewrite** button use [Claude Code](https://claude.com/claude-code) or Codex on this computer, with your own sign-in and usage limits.
-Choose under **System > AI**. Claude is used until you change it. Sign in once: run `claude` and type `/login`, or run `codex login`.
+[![Review studio showing the video alongside editable YouTube metadata and approval controls](assets/screenshots/studio-review.png)](assets/screenshots/studio-review.png)
 
-- The topic, note, channel brief, script and studio characters are sent to the AI you chose. Pictures are sent only when you ask it to compare the characters in them, or turn that on for films. Claude gets no tools, except a web search for the facts of a film if you turn that on. Codex runs with its tools switched off, in an empty read-only folder.
-- If `ANTHROPIC_API_KEY` is set where the server runs, Claude Code may bill that API account instead of your subscription.
-- `CLAUDE_MODEL` in `server/.env` sets Claude's default model. **System > AI** can choose another.
-- Check facts before publishing. The AI can be wrong.
-- Each scene picture takes about one to two minutes and counts towards your usage limits. A picture you upload yourself is never replaced.
-- The daily idea run is off until you turn it on under **Ideas**, because it uses the AI every day.
+## AI providers
 
-The code is in `server/src/engines/` (`ai.js`, `writer.js`, `pictures.js`) and `server/src/features/ideas/finder.js`.
+| How you want to work | What to configure |
+| --- | --- |
+| Run on your own hardware | [Ollama or an OpenAI-compatible server](docs/providers.md#local-generation) for scripts, Kokoro or Piper for voice, and local slides for visuals |
+| Use a hosted provider | Run `npm run walkthrough`. Gemini and OpenAI can supply text, narration and images with the right account access. Pair text-only providers such as OpenRouter or DeepSeek with a [voice provider](docs/providers.md#narration). |
+| Add footage | Choose [stock photos or clips](docs/providers.md#images-and-stock-footage), upload a replacement scene or opt into [generated video](docs/providers.md#video). |
 
-## Voices
+Hosted services may charge for requests. The default slideshow renderer can still request images from configured cloud providers. For local production, leave hosted keys unset and use local text and voice servers. The review pause happens **after** text generation.
 
-Narration is recorded on this computer with [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), on the CPU. No account is needed, and the voice step sends no text anywhere.
-The model (145 MB) is downloaded once, on first use, to `server/.data/voices`. Recordings are kept in `server/.data/audio`.
+## Features
 
-- Asha, Mohan and Neel speak Hindi and English. Other languages stop with a message.
-- Numbers are read as Hindi words. Fix other words under **Network > Words the voices say wrongly**, written in Devanagari.
-- **Video & YouTube > Download voice track** gives one WAV timed to the scenes, for any video editor.
-- The model's licence (OpenRAIL-M) allows commercial use, but you must tell viewers the voice is machine-made. The studio adds a line to the video description. Keep it.
-- Voice samples under **Characters** are only stored. Voice cloning is in the AI Voice Studio.
+| Creator task | Tools in the self-hosted studio |
+| --- | --- |
+| Plan a channel | [Channel strategy](docs/features.md#autonomous-channel-operator), a content calendar, reusable recipes and [audience ideas](docs/features.md#audience-engagement-studio) |
+| Finish a cut | [Resume a failed job](docs/features.md#resumable-generation), repair scenes, correct spoken pronunciations and mix music under the voice |
+| Prepare YouTube SEO | Edit titles, descriptions and tags, preview thumbnails in a feed and review [suggested chapters](docs/features.md#review-zip) |
+| Reach another audience | [9:16 Shorts](docs/features.md#shorts-repurposing-studio), animated captions or no captions, and [localized subtitles and dubbing](docs/features.md#localization--dubbing-studio) |
+| Improve the next upload | Review [scene retention](docs/features.md#scene-aware-retention), compare [packaging experiments](docs/features.md#controlled-growth-experiments) and approve lessons from published videos |
+| Manage multiple channels | Keep [workspaces](docs/features.md#multi-channel-command-center) separate, each with its own database, assets, credentials and review settings |
 
-The code is in `server/src/engines/`: `voice.js`, `voice-engine.js` and `hindi.js`.
+## Automation
 
-## AI Voice Studio
+**Manual approval is on by default.** For a connected channel, enable the YouTube Data API v3 and YouTube Analytics API in [Google Cloud](https://console.cloud.google.com/), create a Desktop app OAuth client and run `npm run walkthrough`. If the app is in testing, add the channel owner as a test user.
 
-Voices with feeling, copied voices, a voice for each character, and dialogue, in Hindi and English. It uses [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache-2.0) on your own graphics card, without a paid service.
-Install it with `npm run voice:install` or under **AI Voice Studio > Model Manager**: about 8 GB to download, 15 GB on the disk, and an NVIDIA card with 8 GB. Without it, the rest of the studio works as before.
-See [docs/INSTALLATION.md](docs/INSTALLATION.md#voices-with-feeling).
+Run **Readiness → Run verified check**. This can call paid text and voice providers. Image and video probes have separate opt-ins. In **Review studio → Details**, choose privacy and publish time, then **Approve & schedule**. Simulated output cannot be published.
 
-## Finished videos
+`npm start` runs [scheduled jobs](docs/features.md#automation-schedule) on the server clock. Choose **Pause automation** to stop scheduled work for a channel. **Pause operator** only pauses its strategy. [Anonymous milestone reporting](docs/features.md#activation-measurement-and-privacy) is off by default.
 
-**Produce video** records the voices, draws missing pictures and makes an MP4 with ffmpeg: 1080p, a slow move over each picture, burned-in Hindi captions and AAC sound.
-Files are kept in `server/.data/renders`, newest version only. There is no music: add it in YouTube Studio or a video editor.
+## CLI, MCP and Docker
 
-The code is in `server/src/worker.js` and `server/src/engines/render.js`.
+### Command line
 
-## AI studio
+Run [the CLI](bin/cli.js) from the repository root. `create` uses the default workspace and your configured providers. It leaves publishing to the dashboard.
 
-**AI studio** turns one sentence into a finished MP4: a 3D film, an explainer with animated diagrams, an advertisement, a 2D illustrated story or AI video clips. Agents write, draw, build, animate, record, render, check and repair. You choose how often it asks you, and what it may spend (nothing, unless you allow it).
-It needs a headless Chromium, and Blender for 3D. See [docs/FILMS.md](docs/FILMS.md).
+```bash
+node bin/cli.js recipes
+node bin/cli.js create "Why Concorde retired" --recipe faceless-history --review-script
+node bin/cli.js create --from-url https://github.com/darkzOGx/youtube-automation-agent --short
+```
 
-## YouTube
+`--short` targets a 2–4 minute source video. A direct render also proposes up to three vertical clips. Use `--captions none` to skip subtitle files and Short burn-in.
 
-- Link a channel by its handle or address. The studio reads YouTube's public feed: the latest 15 public videos with their view counts. It checks every six hours while running, so views per day appear from the second day.
-- Watch time, retention, subscribers and comments need a Google sign-in, which is not built. See them in YouTube Studio.
-- The studio does not upload. Download the MP4, upload it yourself, then paste the link. The studio confirms the link with YouTube.
-- **Searches** under Ideas shows YouTube's own search suggestions. They come without numbers.
+Use the ID printed after a completed render with `node bin/cli.js export-pack <productionId> --zip review.zip` or `node bin/cli.js receipt <productionId>`.
 
-## Not built
+### MCP server
 
-Uploading to YouTube.
+Connect the [stdio server](mcp/server.js) to an MCP client using the absolute path to your checkout.
 
-## Security
+```json
+{
+  "mcpServers": {
+    "youtube-automation-agent": {
+      "command": "node",
+      "args": ["/absolute/path/to/youtube-automation-agent/mcp/server.js"]
+    }
+  }
+}
+```
 
-There is no login, so the server only listens on this computer (`127.0.0.1`). Add a login before changing `HOST`.
+Try *“What’s waiting for review, and what’s scheduled for the next seven days?”* The server can also import sources, add ideas, propose Shorts and build export packs in the default workspace. [Agent skill](skills/youtube-automation-agent/SKILL.md)
 
-## Documents
+### Docker
 
-All are in `docs/`.
+Run `docker compose up -d --build`. [Compose](docker-compose.yml) binds the dashboard to localhost and mounts `data/`, `config/`, `logs/` and `uploads/`. The optional [local profile](docs/providers.md#local-generation) adds Ollama. Keep the dashboard private and protect network access. [HTTP API and authentication](docs/api.md)
 
-| Document | About |
-|---|---|
-| [GUIDE](docs/GUIDE.md) | Using the app, your files and backups, privacy |
-| [INSTALLATION](docs/INSTALLATION.md) | Installing by hand: AI studio, Blender, voices, more workers |
-| [SETTINGS](docs/SETTINGS.md) | Every setting, and the tools for pictures, 3D, video and voices |
-| [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | Problems in the AI studio and the AI Voice Studio |
-| [HOW_IT_WORKS](docs/HOW_IT_WORKS.md) | Everything that is built, and how it works |
-| [FILMS](docs/FILMS.md) | Inside the AI studio: agents, steps, 3D engine, frames, Blender |
-| [VOICES](docs/VOICES.md) · [VOICE_MODELS](docs/VOICE_MODELS.md) | Inside the AI Voice Studio · speech models compared |
-| [GPU](docs/GPU.md) | Sharing the graphics card, and what was measured |
-| [API](docs/API.md) | Every HTTP address |
-| [CONTRACTS](docs/CONTRACTS.md) | Interfaces between the parts of the AI studio, for its development agents |
-| [SKILL_USAGE](docs/SKILL_USAGE.md) | The Claude Code skills for models and films, for testing the film engine, for reviewing a film, for testing the dashboard, and for Hindi stories |
-| [TODO](TODO.md) | What is done and what is open |
+## Docs
+
+[Feature guide](docs/features.md) · [Provider setup](docs/providers.md) · [HTTP API](docs/api.md) · [Troubleshooting](docs/troubleshooting.md) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/darkzOGx/youtube-automation-agent/discussions)
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, browser checks and provider extensions. [Share a verified production](examples/README.md) or [refresh the demo screenshots](assets/demo/README.md).
+
+## Built by
+
+[@darkzOGx](https://github.com/darkzOGx) · [X](https://x.com/darkzOGx) · [Ladera Labs](https://laderalabs.io)
+
+<details>
+<summary>More from darkzOGx</summary>
+
+[darkzloop](https://github.com/darkzOGx/darkzloop) · [darkzBOX](https://github.com/darkzOGx/darkzBOX) · [open-sales-researcher](https://github.com/darkzOGx/open-sales-researcher) · [darkzseo](https://github.com/darkzOGx/darkzseo) · [ConstructionBids.ai](https://constructionbids.ai)
+
+</details>
+
+## License
+
+[MIT](LICENSE). See [acknowledgments](docs/providers.md#acknowledgments). Use content you have rights to and follow [YouTube’s Terms of Service](https://www.youtube.com/t/terms) and Community Guidelines.

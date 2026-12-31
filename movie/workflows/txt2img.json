@@ -1,9 +1,0 @@
-{
-  "checkpoint": { "class_type": "CheckpointLoaderSimple", "inputs": { "ckpt_name": "{{checkpoint}}" } },
-  "positive": { "class_type": "CLIPTextEncode", "inputs": { "text": "{{prompt}}", "clip": ["checkpoint", 1] } },
-  "negative": { "class_type": "CLIPTextEncode", "inputs": { "text": "{{negative}}", "clip": ["checkpoint", 1] } },
-  "latent": { "class_type": "EmptyLatentImage", "inputs": { "width": "{{width}}", "height": "{{height}}", "batch_size": "{{variations}}" } },
-  "sampler": { "class_type": "KSampler", "inputs": { "seed": "{{seed}}", "steps": "{{steps}}", "cfg": "{{cfg}}", "sampler_name": "dpmpp_2m", "scheduler": "karras", "denoise": 1, "model": ["checkpoint", 0], "positive": ["positive", 0], "negative": ["negative", 0], "latent_image": ["latent", 0] } },
-  "decode": { "class_type": "VAEDecode", "inputs": { "samples": ["sampler", 0], "vae": ["checkpoint", 2] } },
-  "save": { "class_type": "SaveImage", "inputs": { "filename_prefix": "movie", "images": ["decode", 0] } }
-}
