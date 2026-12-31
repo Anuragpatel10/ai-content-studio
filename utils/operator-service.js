@@ -140,6 +140,9 @@ class OperatorService {
           : `${unlicensedUploads.length} uploaded scene asset${unlicensedUploads.length === 1 ? '' : 's'} lack rights confirmation`));
     }
 
+    // Found by looking at the pictures, listening to the voices and playing the finished film.
+    checks.push(...(production.assets?.checks || []).map(({ id, passed, message, blocking }) => this.check(id, passed, message, blocking === true)));
+
     const blockingFailures = checks.filter(check => check.blocking && !check.passed);
     return {
       passed: blockingFailures.length === 0,

@@ -8,7 +8,7 @@ const ENGINE_IDS = ['api', 'claude', 'codex'];
 const EFFORTS = ['auto', 'low', 'medium', 'high'];
 const LANGUAGES = ['auto', 'hindi', 'english'];
 const MODEL_NAME = /^[\w.:/[\]-]{0,120}$/;
-const DEFAULTS = Object.freeze({ engine: 'api', model: '', effort: 'auto', fallback: false, language: 'auto' });
+const DEFAULTS = Object.freeze({ engine: 'api', model: '', effort: 'auto', fallback: false, language: 'auto', checkPictures: true });
 
 const settingsFile = () => process.env.AI_SETTINGS_FILE || path.join(__dirname, '..', 'config', 'ai.json');
 
@@ -21,7 +21,8 @@ function readAiSettings() {
     model: typeof saved?.model === 'string' && MODEL_NAME.test(saved.model) ? saved.model : '',
     effort: pick('effort', EFFORTS),
     fallback: saved?.fallback === true,
-    language: pick('language', LANGUAGES)
+    language: pick('language', LANGUAGES),
+    checkPictures: saved?.checkPictures !== false
   };
 }
 
@@ -44,6 +45,7 @@ function saveAiSettings(changes = {}) {
     next.model = changes.model;
   }
   if (changes.fallback !== undefined) next.fallback = changes.fallback === true;
+  if (changes.checkPictures !== undefined) next.checkPictures = changes.checkPictures === true;
   const file = settingsFile();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(next, null, 2)}\n`);

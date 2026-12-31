@@ -41,8 +41,8 @@ function createAiSettingsRouter(agent, protect) {
   router.put('/', protect, async (req, res) => {
     try {
       if (agent.demoMode) return res.status(403).json({ success: false, error: 'Settings cannot be saved in the demo. Start the studio with npm start.' });
-      const { engine, model, effort, fallback, language } = req.body || {};
-      const settings = saveAiSettings({ engine, model, effort, fallback, language });
+      const { engine, model, effort, fallback, language, checkPictures } = req.body || {};
+      const settings = saveAiSettings({ engine, model, effort, fallback, language, checkPictures });
       await agent.startWaitingChannels();
       agent.emitEvent('refresh', { reason: 'settings_updated' });
       return res.json({ success: true, settings });

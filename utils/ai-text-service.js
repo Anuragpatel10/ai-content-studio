@@ -209,6 +209,9 @@ class AITextService {
   get model() { const app = this._signedInApp(); return app ? app.model || ENGINES[app.engine].model || 'its own choice of model' : this._model ?? null; }
   set model(value) { this._model = value; }
 
+  /** Only Claude Code and Codex are given pictures, and only when the user lets them look. */
+  canSeePictures() { return Boolean(this._signedInApp()?.checkPictures); }
+
   /** `keepLanguage`: the request says itself in which language to answer, such as a translation. */
   async generateText(prompt, options = {}) {
     const rule = this.useSignedInApp === true && !options.keepLanguage ? LANGUAGE_RULES[readAiSettings().language] : null;
@@ -216,12 +219,12 @@ class AITextService {
     const app = this._signedInApp();
     if (!app) return this._generateWithProvider(request, options);
     try {
-      return await askEngine(app.engine, request, app);
+      return await askEngine(app.engine, request, { ...app, images: options.images });
     } catch (error) {
       if (!app.fallback || !error.unavailable) throw error;
       const other = app.engine === 'claude' ? 'codex' : 'claude';
       this.logger.warn(`${error.message} Trying ${ENGINES[other].name}.`);
-      return askEngine(other, request, { effort: app.effort });
+      return askEngine(other, request, { effort: app.effort, images: options.images });
     }
   }
 

@@ -7,6 +7,10 @@ const { AITextService } = require('../utils/ai-text-service');
 const { localPicturesReady } = require('../utils/local-pictures');
 const { readCast } = require('../utils/cast');
 const { planScenePictures } = require('../utils/scene-pictures');
+const { checkPictures, pictureChecks } = require('../utils/picture-check');
+const { checkFilm } = require('../utils/film-check');
+const { feelingVoiceReady } = require('../utils/feeling-voice');
+const { planLines, recordLines, voiceChecks } = require('../utils/story-voices');
 const { SceneRepairService, scriptScenes, timedScriptScenes } = require('../utils/scene-repair-service');
 
 class ProductionManagementAgent {
@@ -18,7 +22,14 @@ class ProductionManagementAgent {
     this.pipeline = [];
     this.assets = new Map();
     this.aiVideoGenerator = new AIVideoGenerator(credentials, { db, dataRoot: this.dataRoot });
-    this.sceneRepair = new SceneRepairService(db, this.aiVideoGenerator, { logger: this.logger, dataRoot: this.dataRoot });
+    this.sceneRepair = new SceneRepairService(db, this.aiVideoGenerator, {
+      logger: this.logger, dataRoot: this.dataRoot,
+      recordVoices: async (text, file) => (await this.recordCharacterVoices({ hook: { text } }, file)) && file
+    });
+  }
+
+  textWriter() {
+    return new AITextService(this.credentials?.credentials || this.credentials || {}, { allowEnvFallback: this.credentials?.allowEnvFallback });
   }
 
   async initialize() {
@@ -109,6 +120,7 @@ class ProductionManagementAgent {
       
       // Final assembly
       await this.assembleVideo(productionData);
+      await this.checkFinishedFilm(productionData);
 
       // Persist a scene-addressable production manifest for selective review and repair.
       const scenes = await this.sceneRepair.initializeProduction(productionData, productionData.assets.finalVideo?.provider || {});
@@ -386,11 +398,17 @@ class ProductionManagementAgent {
     try {
       const audioPath = path.join(this.dataRoot || path.join(__dirname, '..', 'data'), 'audio', `${productionData.id}_narration.mp3`);
       
+      const voices = await this.recordCharacterVoices(productionData.script, audioPath);
+      if (voices) {
+        productionData.script = { ...productionData.script, sceneSeconds: voices.sceneSeconds };
+        this.addChecks(productionData, voiceChecks(voices));
+      }
+
       // Read the TTS script
       const ttsText = await fs.readFile(productionData.assets.script.ttsPath, 'utf8');
       
       // Generate audio using AI TTS and retain the provider evidence returned by the generator.
-      const generatedPath = await this.aiVideoGenerator.generateTTSAudio(ttsText, audioPath);
+      const generatedPath = voices ? audioPath : await this.aiVideoGenerator.generateTTSAudio(ttsText, audioPath);
       const evidence = this.aiVideoGenerator.lastNarrationResult || {};
       const usable = await this.aiVideoGenerator.isUsableAudioFile(generatedPath);
 
@@ -407,6 +425,7 @@ class ProductionManagementAgent {
         externalTaskId: evidence.externalTaskId || null,
         generatedAt: evidence.generatedAt || new Date().toISOString(),
         cost: evidence.cost || {},
+        ...(voices && { lines: voices.lines.map(({ scene, who, feeling, text }) => ({ scene, who, feeling, text })) }),
         error: usable ? null : 'No live narration provider returned usable audio',
         intentionalSilence: false
       };
@@ -559,12 +578,14 @@ class ProductionManagementAgent {
   /** One picture for each scene, drawn on this computer. Null when that is not possible, so the other ways are used. */
   async drawScenePictures(productionData) {
     if (!localPicturesReady()) return null;
-    const writer = new AITextService(this.credentials?.credentials || this.credentials || {}, { allowEnvFallback: this.credentials?.allowEnvFallback });
+    const writer = this.textWriter();
     if (!writer.isAvailable()) return null;
     try {
       const plan = await planScenePictures(writer, productionData.script, await readCast(this.resolveDataRoot()));
       this.logger.info(`Drawing ${plan.length} pictures with FLUX.2 on this computer...`);
-      const visualAssets = await this.aiVideoGenerator.drawPlannedPictures(plan, path.join(this.resolveDataRoot(), 'assets', productionData.id));
+      const dir = path.join(this.resolveDataRoot(), 'assets', productionData.id);
+      const drawn = await this.aiVideoGenerator.drawPlannedPictures(plan, dir);
+      const visualAssets = await this.checkScenePictures(productionData, writer, plan, drawn, dir);
       productionData.assets.video = {
         visualAssets, picturesLead: true, pictureProvider: 'flux2_local', picturePrompts: plan.map(item => item.prompt),
         duration: productionData.estimatedDuration, format: 'mp4', resolution: '1920x1080', fps: 30, generatedWith: 'AI'
@@ -575,6 +596,55 @@ class ProductionManagementAgent {
       this.logger.error(`Pictures could not be drawn on this computer: ${error.message}`, error);
       return null;
     }
+  }
+
+  addChecks(productionData, checks) {
+    productionData.assets.checks = [...(productionData.assets.checks || []), ...checks];
+  }
+
+  /** The chosen AI looks at the pictures, and the ones with faults are drawn again. Returns the pictures to use. */
+  async checkScenePictures(productionData, writer, plan, files, dir) {
+    const unchecked = message => { this.addChecks(productionData, [{ id: 'pictures', passed: false, blocking: false, message }]); return files; };
+    if (!writer.canSeePictures()) return unchecked('The pictures were not checked. Look at them yourself.');
+    try {
+      const result = await checkPictures((prompt, images) => writer.generateText(prompt, { images, keepLanguage: true }), {
+        plan, files, texts: scriptScenes(productionData.script).map(scene => scene.scriptText), logger: this.logger,
+        redraw: (i, better, round) => this.aiVideoGenerator.drawPlannedPicture(plan, files, i, dir, better, round)
+      });
+      this.addChecks(productionData, pictureChecks(result));
+      return result.files;
+    } catch (error) {
+      this.logger.warn(`The pictures could not be checked: ${error.message}`);
+      return unchecked('The pictures could not be checked. Look at them yourself.');
+    }
+  }
+
+  /** The narration with the own voice of each character. Null when nobody of the cast speaks or it fails: then the narrator reads everything. */
+  async recordCharacterVoices(script, output) {
+    try {
+      const cast = await readCast(this.resolveDataRoot());
+      if (!cast.some(item => item.voice) || !feelingVoiceReady()) return null;
+      const writer = this.textWriter();
+      if (!writer.isAvailable()) return null;
+      const scenes = await planLines(writer, script, cast);
+      if (!scenes) return null;
+      this.logger.info(`Recording ${scenes.flat().length} lines with the voices of the characters...`);
+      return await recordLines(scenes, {
+        cast, output, logger: this.logger, pronounce: await this.aiVideoGenerator.pronouncer(),
+        narrate: (text, file) => this.aiVideoGenerator.generateTTSAudio(text, file)
+      });
+    } catch (error) {
+      this.logger.warn(`The characters could not speak with their own voices, so the narrator reads everything: ${error.message}`);
+      return null;
+    }
+  }
+
+  async checkFinishedFilm(productionData) {
+    const film = productionData.assets.finalVideo;
+    if (!film?.path || film.simulated) return;
+    this.addChecks(productionData, await checkFilm(film.path, {
+      seconds: productionData.assets.audio?.measuredSeconds || null, silent: productionData.assets.audio?.intentionalSilence === true
+    }));
   }
 
   createVisualPromptsFromScript(script) {

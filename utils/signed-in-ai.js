@@ -56,6 +56,10 @@ const silent = engine => new SignedInAiError(`${engine.tool} stopped without an 
 const eventsOf = out => out.split('\n').flatMap(line => { try { return [JSON.parse(line)]; } catch { return []; } });
 
 // Codex is an agent: take away its shell and everything else it could act with. It runs in an empty folder it cannot write to.
+/** A question with pictures ({ label, jpeg }), as the one message that Claude Code reads. */
+const withPictures = (prompt, images) => `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: prompt },
+  ...images.flatMap(({ label, jpeg }) => [{ type: 'text', text: label }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg.toString('base64') } }])] } })}\n`;
+
 const NO_TOOLS = ['shell_tool', 'unified_exec', 'apps', 'plugins', 'hooks', 'goals', 'browser_use', 'computer_use', 'in_app_browser', 'image_generation', 'view_image', 'code_mode_host', 'sleep_tool', 'tool_suggest', 'daemon_auto_start', 'multi_agent'];
 
 const ENGINES = {
@@ -67,11 +71,12 @@ const ENGINES = {
     async signedIn() {
       return Boolean(JSON.parse((await run(this, ['auth', 'status'], { timeoutMs: 10_000 })).out).loggedIn);
     },
-    async ask(prompt, { model, effort }) {
-      const done = await run(this, ['-p', '--output-format', 'json', '--model', model || this.model, '--effort', effort,
-        '--system-prompt', SYSTEM, '--tools', '', '--safe-mode', '--strict-mcp-config', '--no-session-persistence'], { input: prompt });
-      let reply;
-      try { reply = JSON.parse(done.out); } catch { throw silent(this); }
+    async ask(prompt, { model, effort, images = [] }) {
+      const format = images.length ? ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'] : ['--output-format', 'json'];
+      const done = await run(this, ['-p', ...format, '--model', model || this.model, '--effort', effort,
+        '--system-prompt', SYSTEM, '--tools', '', '--safe-mode', '--strict-mcp-config', '--no-session-persistence'], { input: images.length ? withPictures(prompt, images) : prompt });
+      const reply = images.length ? eventsOf(done.out).findLast(event => event.type === 'result') : eventsOf(done.out.trim().replace(/\n/g, ' '))[0];
+      if (!reply) throw silent(this);
       if (reply.is_error) {
         const why = String(reply.result || 'Claude Code reported an error.').slice(0, 300);
         if (reply.api_error_status === 401 || /log ?in/i.test(why)) throw signIn(this);
@@ -95,14 +100,17 @@ const ENGINES = {
       const { code, out, err } = await run(this, ['login', 'status'], { timeoutMs: 10_000 });
       return code === 0 && !/not logged in/i.test(out + err);
     },
-    async ask(prompt, { model, effort }) {
+    async ask(prompt, { model, effort, images = [] }) {
       const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'studio-codex-'));
       try {
         const answerFile = path.join(dir, 'answer.txt');
+        const pictures = images.map((_, i) => path.join(dir, `picture-${i + 1}.jpg`));
+        await Promise.all(images.map(({ jpeg }, i) => fsp.writeFile(pictures[i], jpeg)));
+        const list = images.length ? `\n\nThe pictures, in this order:\n${images.map(({ label }, i) => `Picture ${i + 1}: ${label}`).join('\n')}` : '';
         const done = await run(this, ['exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'read-only',
           '--web-search', 'disabled', '--no-subagents', '--no-read-memories', ...NO_TOOLS.flatMap(tool => ['--disable', tool]), '--color', 'never', '--json',
-          '--effort', effort, ...(model ? ['--model', model] : []), '--cd', dir, '--output-last-message', answerFile, '-'],
-        { input: `${SYSTEM}\nAnswer directly, without using tools.\n\n---\n\n${prompt}`, cwd: dir });
+          '--effort', effort, ...(model ? ['--model', model] : []), ...pictures.flatMap(file => ['--image', file]), '--cd', dir, '--output-last-message', answerFile, '-'],
+        { input: `${SYSTEM}\nAnswer directly, without using tools.\n\n---\n\n${prompt}${list}`, cwd: dir });
         const events = eventsOf(done.out);
         const failed = events.findLast(event => event.type === 'turn.failed') || (done.code ? events.findLast(event => event.type === 'error') : null);
         if (failed) {
@@ -121,9 +129,9 @@ const ENGINES = {
   }
 };
 
-async function askEngine(id, prompt, { model = '', effort = 'auto' } = {}) {
+async function askEngine(id, prompt, { model = '', effort = 'auto', images = [] } = {}) {
   const engine = ENGINES[id];
-  const answer = await engine.ask(prompt, { model, effort: effort === 'auto' ? 'medium' : effort });
+  const answer = await engine.ask(prompt, { model, effort: effort === 'auto' ? 'medium' : effort, images });
   if (typeof answer !== 'string' || !answer.trim()) throw new SignedInAiError(`${engine.name} did not return a usable answer. Try again or reword the topic.`);
   return answer.trim();
 }

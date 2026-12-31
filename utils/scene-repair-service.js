@@ -5,6 +5,7 @@ const { writeCaptionArtifacts } = require('./kinetic-captions-service');
 const sharp = require('sharp');
 const { getMediaDuration, runFFmpeg } = require('./ffmpeg');
 const { ProvenanceService } = require('./provenance-service');
+const { checkFilm } = require('./film-check');
 
 const VIDEO_EXTENSIONS = new Set(['.mp4']);
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
@@ -78,7 +79,9 @@ function durationSeconds(value, fallback = 60) {
 // estimated cuts, captions and repair segments on the same measured clock.
 function timedScriptScenes(script, seconds) {
   const scenes = scriptScenes(script);
-  const weights = scenes.map(scene => Math.max(8, scene.scriptText.trim().split(/\s+/).filter(Boolean).length));
+  // A story with several voices is recorded scene by scene, so the real lengths are known.
+  const known = Array.isArray(script?.sceneSeconds) && script.sceneSeconds.length === scenes.length && script.sceneSeconds.every(value => value > 0);
+  const weights = known ? script.sceneSeconds : scenes.map(scene => Math.max(8, scene.scriptText.trim().split(/\s+/).filter(Boolean).length));
   const total = weights.reduce((sum, count) => sum + count, 0);
   const duration = durationSeconds(seconds, Math.max(30, scenes.length * 8));
   let elapsed = 0;
@@ -147,6 +150,8 @@ class SceneRepairService {
     this.logger = options.logger || { info() {}, warn() {}, error() {} };
     this.dataRoot = options.dataRoot || path.join(__dirname, '..', 'data');
     this.getMediaDuration = options.getMediaDuration || getMediaDuration;
+    /** Records one scene with the voices of its characters. Resolves to null when only the narrator speaks. */
+    this.recordVoices = options.recordVoices || (async () => null);
   }
 
   async ensureManifest(bundle) {
@@ -330,7 +335,7 @@ class SceneRepairService {
       await this.db.updateProductionScene(productionId, sceneId, {
         narrationStatus: 'generating', narrationError: null
       });
-      const generatedPath = await this.videoGenerator.generateTTSAudio(scene.scriptText, outputPath);
+      const generatedPath = await this.recordVoices(scene.scriptText, outputPath) || await this.videoGenerator.generateTTSAudio(scene.scriptText, outputPath);
       const evidence = this.videoGenerator.lastNarrationResult || {};
       if (!await this.videoGenerator.isUsableAudioFile(generatedPath)) {
         throw this.error('Narration regeneration returned no usable audio; configure a live TTS provider and retry', 422, 'NARRATION_UNAVAILABLE');
@@ -635,8 +640,13 @@ class SceneRepairService {
     const previousPath = bundle.assets?.finalVideo?.path || null;
     const containsSyntheticMedia = scenes.some(scene => scene.containsSyntheticMedia);
     const totalSeconds = scenes.reduce((sum, scene) => sum + scene.duration, 0);
+    // What was found in a scene stays true until that scene is changed.
+    const order = bundle.assets?.sceneManifest?.originalOrder || [];
+    const kept = (bundle.assets?.checks || []).filter(check => !check.id.startsWith('film_') &&
+      (check.scene === undefined || scenes.find(scene => scene.id === order[check.scene])?.revision === 1));
+    const checks = [...kept, ...await checkFilm(finalPath, { seconds: totalSeconds, silent: allIntentionalSilence })];
     const assets = {
-      ...bundle.assets,
+      ...bundle.assets, checks,
       audio: {
         ...(bundle.assets?.audio || {}), path: audioPath, simulated: false,
         measuredSeconds: totalSeconds,

@@ -251,6 +251,12 @@ class AIVideoGenerator {
     return `${providerId} (${model}) failed: ${raw}`;
   }
 
+  /** The text with the pronunciations of the channel, as every voice should say it. */
+  async pronouncer() {
+    const { pronunciationLexicon } = await this.getStudioMediaSettings();
+    return text => applyPronunciationLexicon(text, pronunciationLexicon);
+  }
+
   async generateTTSAudio(text, outputPath, options = {}) {
     this.logger.info('Generating TTS audio...');
     this.lastNarrationResult = null;
@@ -539,11 +545,17 @@ class AIVideoGenerator {
     return { references: [...guides.map(item => item.file), ...(place ? [files[0]] : [])], text: text.map(line => `${line}. `).join('') };
   }
 
+  /** `better`: a new description for a picture that had faults. `round` keeps the first one from being overwritten. */
+  async drawPlannedPicture(plan, files, i, dir, better = '', round = 0) {
+    const { references, text } = this.pictureGuides(plan, files, i);
+    const prompt = better && plan[i].describe ? plan[i].describe(better) : plan[i].prompt;
+    return drawLocalPicture(text + prompt, path.join(dir, `scene-${i + 1}${round ? `-${round + 1}` : ''}.png`), { references });
+  }
+
   async drawPlannedPictures(plan, dir) {
     const files = [];
-    for (const [i, { prompt }] of plan.entries()) {
-      const { references, text } = this.pictureGuides(plan, files, i);
-      files.push(await drawLocalPicture(text + prompt, path.join(dir, `scene-${i + 1}.png`), { references }));
+    for (const i of plan.keys()) {
+      files.push(await this.drawPlannedPicture(plan, files, i, dir));
       this.logger.info(`Picture ${i + 1} of ${plan.length} is drawn`);
     }
     return files;

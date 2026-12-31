@@ -394,6 +394,7 @@
               <label><span>Language of the videos</span><select name="language"><option value="auto">Same as the topic</option><option value="hindi">Hindi</option><option value="english">English</option></select></label>
             </div>
             <label class="toggle"><input name="fallback" type="checkbox"><span></span> Use the other one, Claude or Codex, when the chosen one has reached its limit</label>
+            <label class="toggle"><input name="checkPictures" type="checkbox"><span></span> Let Claude or Codex look at the pictures of each video, so that wrong ones are drawn again</label>
           </section>
           <section class="panel">
             <h2>Voice</h2>
@@ -404,6 +405,11 @@
             </div>
             <fieldset id="hindi-voices" class="ai-voices" aria-label="Hindi voice"><div id="hindi-voice-list"></div><small>Free, and made on this computer. They speak Hindi and English.</small></fieldset>
             <audio id="voice-player"></audio>
+          </section>
+          <section class="panel" id="cast-voices">
+            <h2>Voices of the characters</h2>
+            <p class="panel-note" id="cast-voice-note">In a story, each character says its own lines with its own voice and feeling. Made on this computer, free.</p>
+            <div id="cast-voice-list"></div>
           </section>
           <div class="form-actions"><button id="ai-save" type="submit" class="button primary" disabled>Save</button><button id="ai-discard" type="button" class="button secondary" hidden>Discard changes</button><span class="panel-note">Applies from the next script or recording.</span></div>
           <section class="panel">

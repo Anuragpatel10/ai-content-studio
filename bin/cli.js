@@ -12,7 +12,7 @@ const optionsByCommand = {
   create: { 'review-script': toggle, short: toggle, length: value, style: value, recipe: value, 'from-url': value, captions: value },
   storyboard: { vertical: toggle, image: value, audio: value, output: value },
   'export-pack': { zip: value },
-  cast: { picture: value, description: value, 'also-called': value }
+  cast: { picture: value, description: value, 'also-called': value, recording: value, 'with-permission': toggle }
 };
 
 function parseArgs(argv = []) {
@@ -60,6 +60,10 @@ ${chalk.white.bold('Commands:')}
     --picture <file.png>            Its portrait, alone on a plain background
     --description <text>            Its kind, size, colours, eyes and clothes, in English
     --also-called <names>           Its names in the scripts, such as कौआ
+  cast voice <name>                 Give a character its own voice
+    --description <text>            Design one, such as "a cheerful little boy, slightly raspy"
+    --recording <file>              Or copy the voice of a person from 8 to 20 seconds of speech
+    --with-permission               That person allows it
   cast remove <name>                Stop using a character
   storyboard [file.txt]             Render blank-line-separated slides offline (built-in example if omitted)
     --vertical                      Render a 9:16 video instead of 16:9
@@ -223,17 +227,22 @@ async function main(argv = process.argv.slice(2)) {
       return;
     }
     case 'cast': {
-      const { readCast, saveCharacter, removeCharacter } = require('../utils/cast');
+      const { readCast, saveCharacter, saveVoice, removeCharacter } = require('../utils/cast');
       const root = require('node:path').join(__dirname, '..', 'data');
       const [action, ...words] = parsed.args;
       const name = words.join(' ');
       if (action === 'add') {
         if (!parsed.flags.picture) throw new Error('Choose its portrait with --picture.');
         await saveCharacter(root, { name, alsoCalled: parsed.flags['also-called'], description: parsed.flags.description, picture: parsed.flags.picture });
+      } else if (action === 'voice') {
+        const { designVoice, copyVoice, stopFeelingVoice } = require('../utils/feeling-voice');
+        const { recording, description = '' } = parsed.flags;
+        await saveVoice(root, name, { description, copied: Boolean(recording), permission: parsed.flags['with-permission'] },
+          file => (recording ? copyVoice(recording, file) : designVoice(description, file))).finally(stopFeelingVoice);
       } else if (action === 'remove') await removeCharacter(root, name);
-      else if (action) throw new Error('Usage: cast | cast add <name> | cast remove <name>');
+      else if (action) throw new Error('Usage: cast | cast add <name> | cast voice <name> | cast remove <name>');
       const list = await readCast(root);
-      console.log(list.length ? list.map(item => `${chalk.green.bold(item.name)}${item.alsoCalled ? ` (${item.alsoCalled})` : ''}\n  ${item.description}\n  ${item.picture}`).join('\n') : 'No characters are saved yet.');
+      console.log(list.length ? list.map(item => `${chalk.green.bold(item.name)}${item.alsoCalled ? ` (${item.alsoCalled})` : ''}\n  ${item.description}\n  ${item.picture}\n  Voice: ${item.voice ? item.voice.description || 'copied from a recording' : 'none, the narrator speaks its lines'}`).join('\n') : 'No characters are saved yet.');
       return;
     }
     case 'storyboard':
