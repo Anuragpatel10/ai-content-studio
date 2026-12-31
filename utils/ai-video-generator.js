@@ -522,12 +522,12 @@ class AIVideoGenerator {
     }
   }
 
-  /** Draws the planned scenes in order. The first picture of a character is the guide for its later ones, so it keeps its look. */
+  /** Draws the planned scenes in order. A saved portrait, or else the first picture of a character, is the guide for the later ones. */
   async drawPlannedPictures(plan, dir) {
     const files = [];
-    for (const [i, { prompt, cast }] of plan.entries()) {
+    for (const [i, { prompt, cast, portrait }] of plan.entries()) {
       const first = cast.length ? plan.findIndex(item => item.cast[0] === cast[0]) : i;
-      const guide = first < i ? files[first] : null;
+      const guide = first < i ? files[first] : portrait || null;
       const file = path.join(dir, `scene-${i + 1}.png`);
       const text = guide ? `${cast[0]} looks the same as in image 1, with the same shape and colours, but the pose and the place are new. ${prompt}` : prompt;
       files.push(await drawLocalPicture(text, file, { reference: guide }));

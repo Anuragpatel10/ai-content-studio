@@ -6,13 +6,17 @@ const { scriptScenes } = require('./scene-repair-service');
 /** How every story looks: a 3D animated film. */
 const LOOK = 'Still frame from a high-end 3D animated family film, 3D computer animation render, cute characters with big round heads and large glossy expressive eyes, soft detailed fur, feathers and cloth, soft global illumination, warm light, softly blurred background';
 
-async function planScenePictures(writer, script) {
+/** `cast`: the saved characters of the channel. They keep their description and portrait. */
+async function planScenePictures(writer, script, cast = []) {
   const scenes = scriptScenes(script);
   const answer = await writer.generateText(`You direct the pictures of a narrated video. Write one picture description for each of its ${scenes.length} scenes, for an image model that knows nothing about the story.
 
 Title: ${script.title || ''}
 ${scenes.map((scene, i) => `Scene ${i + 1} (${scene.label}): ${scene.scriptText}`).join('\n')}
-
+${cast.length ? `
+Characters of this channel, already designed. When one of them is in this story, use its name exactly as written here in "who" and in the pictures, and do not add it to "characters":
+${cast.map(item => `- ${item.name}${item.alsoCalled ? ` (${item.alsoCalled})` : ''}: ${item.description}`).join('\n')}
+` : ''}
 Rules:
 - Write in English, whatever the language of the script.
 - "characters": for each recurring character, one exact description of kind, size, colours, eyes and clothes, fitting the look: in a story, cute and rounded. Give a character only what it really has.
@@ -29,10 +33,10 @@ Reply with JSON only: {"look":"…","place":"…","characters":[{"name":"…","d
   if (!Array.isArray(plan.scenes) || plan.scenes.length !== scenes.length || plan.scenes.some(scene => typeof scene?.picture !== 'string' || !scene.picture.trim())) {
     throw new Error('The descriptions of the pictures do not match the scenes');
   }
-  const known = new Map((plan.characters || []).map(item => [item.name, item.description]));
+  const known = new Map([...(plan.characters || []), ...cast].map(item => [item.name, item.description])); // the saved ones win
   return plan.scenes.map(({ who, picture }) => {
-    const cast = (Array.isArray(who) ? who : []).filter(name => known.has(name));
-    return { cast, prompt: [...cast.map(name => `${name} is ${known.get(name)}`), picture, plan.look || LOOK, 'No text, no letters'].map(part => part.trim().replace(/\.$/, '')).join('. ') };
+    const seen = (Array.isArray(who) ? who : []).filter(name => known.has(name));
+    return { cast: seen, portrait: cast.find(item => item.name === seen[0])?.picture || null, prompt: [...seen.map(name => `${name} is ${known.get(name)}`), picture, plan.look || LOOK, 'No text, no letters'].map(part => part.trim().replace(/\.$/, '')).join('. ') };
   });
 }
 

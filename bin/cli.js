@@ -11,7 +11,8 @@ const value = { type: 'string' };
 const optionsByCommand = {
   create: { 'review-script': toggle, short: toggle, length: value, style: value, recipe: value, 'from-url': value, captions: value },
   storyboard: { vertical: toggle, image: value, audio: value, output: value },
-  'export-pack': { zip: value }
+  'export-pack': { zip: value },
+  cast: { picture: value, description: value, 'also-called': value }
 };
 
 function parseArgs(argv = []) {
@@ -54,6 +55,12 @@ ${chalk.white.bold('Commands:')}
   setup                             Classic credential setup
   mcp                               Start the stdio MCP server (for Claude Code, Cursor, Antigravity)
   recipes                           List built-in viral channel recipes
+  cast                              List the saved characters of the channel
+  cast add <name>                   Save a character, so it looks the same in every video
+    --picture <file.png>            Its portrait, alone on a plain background
+    --description <text>            Its kind, size, colours, eyes and clothes, in English
+    --also-called <names>           Its names in the scripts, such as कौआ
+  cast remove <name>                Stop using a character
   storyboard [file.txt]             Render blank-line-separated slides offline (built-in example if omitted)
     --vertical                      Render a 9:16 video instead of 16:9
     --image <file>                  Use your own background image
@@ -213,6 +220,20 @@ async function main(argv = process.argv.slice(2)) {
         console.log(`  Format: ${recipe.style} · Length: ${recipe.length} · Captions: ${recipe.captionStyle}`);
         console.log(`  Example: ${chalk.gray(`youtube-automation-agent create --recipe ${recipe.id}`)}\n`);
       }
+      return;
+    }
+    case 'cast': {
+      const { readCast, saveCharacter, removeCharacter } = require('../utils/cast');
+      const root = require('node:path').join(__dirname, '..', 'data');
+      const [action, ...words] = parsed.args;
+      const name = words.join(' ');
+      if (action === 'add') {
+        if (!parsed.flags.picture) throw new Error('Choose its portrait with --picture.');
+        await saveCharacter(root, { name, alsoCalled: parsed.flags['also-called'], description: parsed.flags.description, picture: parsed.flags.picture });
+      } else if (action === 'remove') await removeCharacter(root, name);
+      else if (action) throw new Error('Usage: cast | cast add <name> | cast remove <name>');
+      const list = await readCast(root);
+      console.log(list.length ? list.map(item => `${chalk.green.bold(item.name)}${item.alsoCalled ? ` (${item.alsoCalled})` : ''}\n  ${item.description}\n  ${item.picture}`).join('\n') : 'No characters are saved yet.');
       return;
     }
     case 'storyboard':

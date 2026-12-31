@@ -5,6 +5,7 @@ const { Logger } = require('../utils/logger');
 const { AIVideoGenerator } = require('../utils/ai-video-generator');
 const { AITextService } = require('../utils/ai-text-service');
 const { localPicturesReady } = require('../utils/local-pictures');
+const { readCast } = require('../utils/cast');
 const { planScenePictures } = require('../utils/scene-pictures');
 const { SceneRepairService, scriptScenes, timedScriptScenes } = require('../utils/scene-repair-service');
 
@@ -561,7 +562,7 @@ class ProductionManagementAgent {
     const writer = new AITextService(this.credentials?.credentials || this.credentials || {}, { allowEnvFallback: this.credentials?.allowEnvFallback });
     if (!writer.isAvailable()) return null;
     try {
-      const plan = await planScenePictures(writer, productionData.script);
+      const plan = await planScenePictures(writer, productionData.script, await readCast(this.resolveDataRoot()));
       this.logger.info(`Drawing ${plan.length} pictures with FLUX.2 on this computer...`);
       const visualAssets = await this.aiVideoGenerator.drawPlannedPictures(plan, path.join(this.resolveDataRoot(), 'assets', productionData.id));
       productionData.assets.video = {
