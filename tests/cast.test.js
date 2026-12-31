@@ -41,6 +41,15 @@ test('A saved character keeps its description and portrait in a new story', asyn
   assert.deepEqual(guides(2), ['one'], 'a new character has nothing to be like yet');
   assert.deepEqual(guides(3), ['three', 'crow', 'one']);
 
+  let turns = 0;
+  const crowd = { generateText: async text => {
+    turns += 1;
+    if (turns === 2) assert.match(text, /more than two characters in scene 1\./);
+    return JSON.stringify({ look: '3D film', characters: [], scenes: [{ who: turns === 1 ? ['Crow', 'Fox', 'Cow'] : ['Crow'], picture: 'They meet' }] });
+  } };
+  assert.deepEqual((await planScenePictures(crowd, { hook: { text: 'x' } }, cast))[0].cast, ['Crow']);
+  assert.equal(turns, 2, 'a crowded scene is planned again');
+
   await removeCharacter(root, 'crow');
   assert.deepEqual(await readCast(root), []);
 });
