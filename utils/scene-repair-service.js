@@ -79,9 +79,7 @@ function durationSeconds(value, fallback = 60) {
 // estimated cuts, captions and repair segments on the same measured clock.
 function timedScriptScenes(script, seconds) {
   const scenes = scriptScenes(script);
-  // A story with several voices is recorded scene by scene, so the real lengths are known.
-  const known = Array.isArray(script?.sceneSeconds) && script.sceneSeconds.length === scenes.length && script.sceneSeconds.every(value => value > 0);
-  const weights = known ? script.sceneSeconds : scenes.map(scene => Math.max(8, scene.scriptText.trim().split(/\s+/).filter(Boolean).length));
+  const weights = scenes.map(scene => Math.max(8, scene.scriptText.trim().split(/\s+/).filter(Boolean).length));
   const total = weights.reduce((sum, count) => sum + count, 0);
   const duration = durationSeconds(seconds, Math.max(30, scenes.length * 8));
   let elapsed = 0;
@@ -150,8 +148,6 @@ class SceneRepairService {
     this.logger = options.logger || { info() {}, warn() {}, error() {} };
     this.dataRoot = options.dataRoot || path.join(__dirname, '..', 'data');
     this.getMediaDuration = options.getMediaDuration || getMediaDuration;
-    /** Records one scene with the voices of its characters. Resolves to null when only the narrator speaks. */
-    this.recordVoices = options.recordVoices || (async () => null);
   }
 
   async ensureManifest(bundle) {
@@ -335,7 +331,7 @@ class SceneRepairService {
       await this.db.updateProductionScene(productionId, sceneId, {
         narrationStatus: 'generating', narrationError: null
       });
-      const generatedPath = await this.recordVoices(scene.scriptText, outputPath) || await this.videoGenerator.generateTTSAudio(scene.scriptText, outputPath);
+      const generatedPath = await this.videoGenerator.generateTTSAudio(scene.scriptText, outputPath);
       const evidence = this.videoGenerator.lastNarrationResult || {};
       if (!await this.videoGenerator.isUsableAudioFile(generatedPath)) {
         throw this.error('Narration regeneration returned no usable audio; configure a live TTS provider and retry', 422, 'NARRATION_UNAVAILABLE');

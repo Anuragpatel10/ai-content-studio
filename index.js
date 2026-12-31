@@ -47,7 +47,6 @@ const { SSEHub } = require('./utils/sse-hub');
 const { ChannelWorkspaceManager } = require('./utils/channel-workspace-manager');
 const { createWorkspacesRouter } = require('./routes/workspaces-routes');
 const { createAiSettingsRouter } = require('./routes/ai-settings-routes');
-const { createCastRouter } = require('./routes/cast-routes');
 const crypto = require('crypto');
 
 const WORKSPACE_SCOPED_PROPS = [
@@ -819,7 +818,6 @@ class YouTubeAutomationAgent {
     });
 
     this.app.use('/api/ai', createAiSettingsRouter(this, this.requireAPIKey()));
-    this.app.use('/api/cast', createCastRouter(this, this.requireAPIKey()));
     this.setupOperatorAPI();
   }
 

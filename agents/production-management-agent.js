@@ -9,8 +9,6 @@ const { readCast } = require('../utils/cast');
 const { planScenePictures } = require('../utils/scene-pictures');
 const { checkPictures, pictureChecks } = require('../utils/picture-check');
 const { checkFilm } = require('../utils/film-check');
-const { feelingVoiceReady } = require('../utils/feeling-voice');
-const { planLines, recordLines, voiceChecks } = require('../utils/story-voices');
 const { SceneRepairService, scriptScenes, timedScriptScenes } = require('../utils/scene-repair-service');
 
 class ProductionManagementAgent {
@@ -22,10 +20,7 @@ class ProductionManagementAgent {
     this.pipeline = [];
     this.assets = new Map();
     this.aiVideoGenerator = new AIVideoGenerator(credentials, { db, dataRoot: this.dataRoot });
-    this.sceneRepair = new SceneRepairService(db, this.aiVideoGenerator, {
-      logger: this.logger, dataRoot: this.dataRoot,
-      recordVoices: async (text, file) => (await this.recordCharacterVoices({ hook: { text } }, file)) && file
-    });
+    this.sceneRepair = new SceneRepairService(db, this.aiVideoGenerator, { logger: this.logger, dataRoot: this.dataRoot });
   }
 
   textWriter() {
@@ -398,17 +393,11 @@ class ProductionManagementAgent {
     try {
       const audioPath = path.join(this.dataRoot || path.join(__dirname, '..', 'data'), 'audio', `${productionData.id}_narration.mp3`);
       
-      const voices = await this.recordCharacterVoices(productionData.script, audioPath);
-      if (voices) {
-        productionData.script = { ...productionData.script, sceneSeconds: voices.sceneSeconds };
-        this.addChecks(productionData, voiceChecks(voices));
-      }
-
       // Read the TTS script
       const ttsText = await fs.readFile(productionData.assets.script.ttsPath, 'utf8');
       
       // Generate audio using AI TTS and retain the provider evidence returned by the generator.
-      const generatedPath = voices ? audioPath : await this.aiVideoGenerator.generateTTSAudio(ttsText, audioPath);
+      const generatedPath = await this.aiVideoGenerator.generateTTSAudio(ttsText, audioPath);
       const evidence = this.aiVideoGenerator.lastNarrationResult || {};
       const usable = await this.aiVideoGenerator.isUsableAudioFile(generatedPath);
 
@@ -425,7 +414,6 @@ class ProductionManagementAgent {
         externalTaskId: evidence.externalTaskId || null,
         generatedAt: evidence.generatedAt || new Date().toISOString(),
         cost: evidence.cost || {},
-        ...(voices && { lines: voices.lines.map(({ scene, who, feeling, text }) => ({ scene, who, feeling, text })) }),
         error: usable ? null : 'No live narration provider returned usable audio',
         intentionalSilence: false
       };
@@ -616,26 +604,6 @@ class ProductionManagementAgent {
     } catch (error) {
       this.logger.warn(`The pictures could not be checked: ${error.message}`);
       return unchecked('The pictures could not be checked. Look at them yourself.');
-    }
-  }
-
-  /** The narration with the own voice of each character. Null when nobody of the cast speaks or it fails: then the narrator reads everything. */
-  async recordCharacterVoices(script, output) {
-    try {
-      const cast = await readCast(this.resolveDataRoot());
-      if (!cast.some(item => item.voice) || !feelingVoiceReady()) return null;
-      const writer = this.textWriter();
-      if (!writer.isAvailable()) return null;
-      const scenes = await planLines(writer, script, cast);
-      if (!scenes) return null;
-      this.logger.info(`Recording ${scenes.flat().length} lines with the voices of the characters...`);
-      return await recordLines(scenes, {
-        cast, output, logger: this.logger, pronounce: await this.aiVideoGenerator.pronouncer(),
-        narrate: (text, file) => this.aiVideoGenerator.generateTTSAudio(text, file)
-      });
-    } catch (error) {
-      this.logger.warn(`The characters could not speak with their own voices, so the narrator reads everything: ${error.message}`);
-      return null;
     }
   }
 

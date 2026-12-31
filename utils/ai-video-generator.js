@@ -251,12 +251,6 @@ class AIVideoGenerator {
     return `${providerId} (${model}) failed: ${raw}`;
   }
 
-  /** The text with the pronunciations of the channel, as every voice should say it. */
-  async pronouncer() {
-    const { pronunciationLexicon } = await this.getStudioMediaSettings();
-    return text => applyPronunciationLexicon(text, pronunciationLexicon);
-  }
-
   async generateTTSAudio(text, outputPath, options = {}) {
     this.logger.info('Generating TTS audio...');
     this.lastNarrationResult = null;

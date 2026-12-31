@@ -7,11 +7,11 @@ const { createHash, randomInt } = require('node:crypto');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const { useGraphicsCard } = require('./graphics-card');
 
 const MODELS = { unet: 'flux-2-klein-4b-fp8.safetensors', text: 'qwen_3_4b.safetensors', vae: 'flux2-vae.safetensors' };
 const START_MS = 3 * 60_000;
 const DRAW_MS = 6 * 60_000;
+const IDLE_MS = 2 * 60_000;
 
 const home = () => process.env.COMFYUI_DIR || path.join(__dirname, '..', '.tools', 'comfyui');
 const url = () => (process.env.COMFYUI_URL || 'http://127.0.0.1:8188').replace(/\/$/, '');
@@ -32,20 +32,15 @@ const post = (route, body) => call(route, { method: 'POST', headers: { 'Content-
 const running = () => call('/system_stats').then(() => true, () => false);
 
 let child = null; // only a ComfyUI that was started here is ever stopped
+let idle = null;
+let line = Promise.resolve();
 
-/** Resolves when the memory of the graphics card is free again. */
-async function stopLocalPictures() {
-  const old = child;
+function stopLocalPictures() {
+  clearTimeout(idle);
+  child?.kill();
   child = null;
-  if (!old) return post('/free', { unload_models: true, free_memory: true }).catch(() => {}); // somebody else's: it only makes room
-  if (old.exitCode !== null || old.signalCode) return;
-  await new Promise(resolve => {
-    const force = setTimeout(() => old.kill('SIGKILL'), 8000);
-    old.once('exit', () => { clearTimeout(force); resolve(); });
-    old.kill();
-  });
 }
-process.once('exit', () => child?.kill());
+process.once('exit', stopLocalPictures);
 
 async function start() {
   if (await running()) return;
@@ -65,7 +60,7 @@ async function start() {
     if (await running()) return;
     if (child !== started) throw new Error(`ComfyUI stopped while starting: ${last.trim().split('\n').at(-1)}`);
   }
-  await stopLocalPictures();
+  stopLocalPictures();
   throw new Error('ComfyUI did not start within 3 minutes');
 }
 
@@ -136,7 +131,18 @@ async function draw(prompt, file, { width = 1344, height = 768, seed = randomInt
   return make(workflow({ prompt, width, height, seed, references: uploaded }), file, DRAW_MS);
 }
 
-const next = work => useGraphicsCard('pictures', stopLocalPictures, work);
+/** One job at a time: the graphics card has room for no more. */
+function next(work) {
+  const job = line.then(async () => {
+    clearTimeout(idle);
+    try { return await work(); } finally {
+      idle = setTimeout(stopLocalPictures, IDLE_MS);
+      idle.unref();
+    }
+  });
+  line = job.catch(() => {});
+  return job;
+}
 const drawLocalPicture = (prompt, file, options) => next(() => draw(prompt, file, options));
 
 module.exports = { localPicturesReady, drawLocalPicture, stopLocalPictures };
