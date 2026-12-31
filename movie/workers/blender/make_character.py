@@ -226,6 +226,7 @@ def character(d):
         P = [H(0, -0.13, -0.02), H(0, -0.205, -0.075), H(0, -0.235, -0.15), H(0, -0.255, -0.215), H(0, -0.300, -0.245)]
         for a, b, ra, rb in zip(P, P[1:], (0.056, 0.048, 0.040, 0.034), (0.048, 0.040, 0.034, 0.033)):
             F.cap(a, b, ra * hs, rb * hs, body, 0.012, tag='trunk')
+        J.update({f'nose_{i}': q for i, q in enumerate(P)})
         F.cut(P[-1] + np.array([0, -0.034, -0.004]) * hs, np.array([0.017, 0.02, 0.015]) * hs, 0.008)
     tail(F, sp, J, leg, body, belly, accent)
 
@@ -524,6 +525,7 @@ def color_of(words, names, default):
 
 def clothing(M, F, J, words, color, accent, fat, leg, human):
     torso = lambda p: F.dist(p, ('torso',))
+    front = lambda x, z: F.front(x, z, 'trunk')  # clothes lie on the chest, not on an elephant's trunk
     zb, zn = 0.245 + leg, 0.515 + leg
     dark = shade(color, -0.30)
     SCARF, VEST = ('scarf', 'muffler', 'bandana', 'shawl'), ('waistcoat', 'vest', 'jacket')
@@ -548,13 +550,13 @@ def clothing(M, F, J, words, color, accent, fat, leg, human):
 
         def fn(p):
             sleeve = np.maximum(F.dist(p, ('arm',)) - 0.012, np.abs(p[..., 0]) - 0.215)
-            d = smin(torso(p) - 0.012, sleeve, 0.02)
+            d = smin(F.dist(p, ('torso', 'leg')) - 0.012, sleeve, 0.02)  # with the hips, which are wider than the belly
             hem = np.maximum(ellipsoid(p, [0, 0.004, zb], [0.150 * max(fat, 0.90), 0.122, 0.2]) - 0.004, np.abs(p[..., 2] - zb) - long)
             return np.maximum(smin(d, hem, 0.02), np.maximum(zb - long - p[..., 2], p[..., 2] - zn))
         shell(F, fn, lambda v: trim(v, zb - long), M)
         for i in range(3):
             z = zn - 0.055 - i * 0.055
-            M.ball([0, F.front(0, z) - 0.013, z], [0.0085, 0.005, 0.0085], accent, 'gloss', 2)
+            M.ball([0, front(0, z) - 0.013, z], [0.0085, 0.005, 0.0085], accent, 'gloss', 2)
     elif not wants_scarf or has(words, *VEST):
         def fn(p):  # waistcoat, open at the front
             gap = 0.020 + 0.20 * np.maximum(p[..., 2] - (zb + 0.13), 0) + 0.10 * np.maximum(zb + 0.05 - p[..., 2], 0)
@@ -565,7 +567,7 @@ def clothing(M, F, J, words, color, accent, fat, leg, human):
         shell(F, fn, lambda v: mix(trim(v, zb + 0.012), dark, (v[:, 1] < 0) * (1 - smooth(0.008, 0.012, edge(v)))), M)
         for i in range(2):
             z = zb + 0.075 + i * 0.05
-            M.ball([0.036, F.front(0.036, z) - 0.013, z], [0.0095, 0.006, 0.0095], rgb('#f4c95d'), 'gloss', 2)
+            M.ball([0.036, front(0.036, z) - 0.013, z], [0.0095, 0.006, 0.0095], rgb('#f4c95d'), 'gloss', 2)
     if wants_scarf:
         z0 = J['neck'][2] - 0.004
         n = 40
@@ -573,7 +575,7 @@ def clothing(M, F, J, words, color, accent, fat, leg, human):
         ring = np.stack([np.sin(a) * 0.098 * max(fat, 0.9), -np.cos(a) * 0.090 - 0.004, z0 + 0.012 * np.cos(a * 2) - 0.012 * np.cos(a)], 1)
         ribs = 0.034 + 0.0022 * np.sin(a * 20)
         M.tube(ring, ribs, scarf, 'cloth', 12, caps=False)
-        y = lambda z, x: F.front(x, z) - 0.024
+        y = lambda z, x: front(x, z) - 0.024
         for x0, dx, L in ((0.040, 0.026, 0.135), (0.018, -0.010, 0.100)):
             zs = np.linspace(z0 - 0.006, z0 - L, 7)
             pts = np.array([[x0 + dx * i / 6, y(z, x0 + dx * i / 6), z] for i, z in enumerate(zs)])
@@ -584,7 +586,7 @@ def clothing(M, F, J, words, color, accent, fat, leg, human):
             v = mid + (v - mid) * [1, 0.36, 1]
             band = (np.arange(7) >= 5).repeat(10)
             M.add(v, m0.f, np.where(band[:, None], mix(scarf, np.ones(3), np.array(0.75)), scarf), 'cloth')
-        M.ball([0.030, F.front(0.03, z0 - 0.006) - 0.020, z0 - 0.004], [0.032, 0.022, 0.028], shade(scarf, -0.08), 'cloth', 3)
+        M.ball([0.030, front(0.03, z0 - 0.006) - 0.020, z0 - 0.004], [0.032, 0.022, 0.028], shade(scarf, -0.08), 'cloth', 3)
     if has(words, 'hat', 'cap', 'topi'):
         t = J['head_top']
         M.tube([t + [0, 0, -0.030], t + [0, 0, -0.018], t + [0, 0, 0.05], t + [0, 0, 0.062]], [0.095, 0.105, 0.085, 0.05], color, 'cloth', 20)

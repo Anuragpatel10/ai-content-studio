@@ -27,11 +27,14 @@ export class Hands {
     this.chest = bone('chest') ?? root; this.toRest = this.chest.matrixWorld.clone().invert();
     const a = this.arms[0]; this.shoulder = a ? at(a.upper) : new THREE.Vector3(0.15 * height, 0.5 * height, 0); this.shoulder.x = Math.abs(this.shoulder.x);
     this.long = a ? at(a.upper).distanceTo(at(a.lower)) + at(a.lower).distanceTo(at(a.hand)) : 0.25 * height;
-    // How far the belly reaches forward at the height of the hands.
+    // How far the belly reaches forward at the height of the hands. What moves with the head, such as an elephant's trunk, is not the belly.
+    const head = new Set<string>(); bone('head')?.traverse((o) => { head.add(o.name); });
     let front = 0; const p = new THREE.Vector3(); const y = this.shoulder.y - 0.5 * this.long;
     root.traverse((o) => {
       const m = o as THREE.SkinnedMesh; if (!m.isMesh) return; const n = m.geometry.getAttribute('position').count;
-      for (let i = 0; i < n; i++) { m.getVertexPosition(i, p).applyMatrix4(m.matrixWorld); if (Math.abs(p.x) < 0.12 * height && Math.abs(p.y - y) < 0.5 * this.long) front = Math.max(front, p.z); }
+      const which = m.isSkinnedMesh ? m.geometry.getAttribute('skinIndex') : null; const much = m.geometry.getAttribute('skinWeight');
+      const ofHead = (i: number) => { let w = 0; if (which) for (let k = 0; k < 4; k++) if (head.has(m.skeleton.bones[which.getComponent(i, k)]?.name)) w += much.getComponent(i, k); return w > 0.5; };
+      for (let i = 0; i < n; i++) { if (ofHead(i)) continue; m.getVertexPosition(i, p).applyMatrix4(m.matrixWorld); if (Math.abs(p.x) < 0.12 * height && Math.abs(p.y - y) < 0.5 * this.long) front = Math.max(front, p.z); }
     });
     this.front = Math.min(front, 0.45 * height);
   }

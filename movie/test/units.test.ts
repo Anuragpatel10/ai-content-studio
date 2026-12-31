@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,6 +8,7 @@ import { fitScenes, checkScript, ruleBoards, ruleScript, keepStanding, missingHo
 import { newestSteps } from '../src/steps.ts';
 import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
+import { Hands } from '../engine/Hold.ts';
 import { cutOff, faceAt, feelsAway, hidden, onScreen, outOfSight, planCamera, settle, sleepOn, sleepsAway, stay, strayThings, together, turnedAway, walksThrough } from '../src/cinematography.ts';
 import { grown, lanes, pieces } from '../engine/EnvironmentManager.ts';
 import { closest, RIGHT_ARM, rightIsNear } from '../src/clips.ts';
@@ -65,6 +67,7 @@ test('angles look up and down, a zoom moves only the lens, and the camera follow
     const s = { type, movement: 'static' as const, purpose: '', duration: 3, subject: 'rabbit', actors: [{ id: 'rabbit', from: [0, 0, 0] as any, to: [0, 0, 0] as any, animation: clip }], props: [], transition: { type: 'cut' as const, duration: 0 } };
     const shot = { ...s, shotId: 's', start: 0, end: 3, camera: planCamera(s, heights, 0, { rabbit: faceAt(species) }) } as Shot; const p = onScreen({ ...shot, actors: [{ ...s.actors[0], animation: 'idle' }] }, 'rabbit', 1, 0.5, y)!; assert.ok(Math.abs(p[1]) < 0.55, `${species} ${clip} ${type}: ${p[1]}`);
   }
+  assert.ok(faceAt('adult') > faceAt('child'), 'the face of somebody tall sits higher');
   assert.ok(b('close-up', 'static', 'sleep').target[1] < b('close-up', 'static', 'sit').target[1] && b('close-up', 'static', 'sit').target[1] < b('close-up', 'static').target[1]);
 });
 test('Blender can make every movement, and an older model has a stand-in for each', () => {
@@ -296,6 +299,19 @@ test('things in hands: said or drawn in the air, one each, not too big, and hand
   const go = run([{ ...fox({ animation: 'walk' }), to: [2, 0, 0] }], { ...air, heldBy: 'fox' }).props[0]; assert.ok(Math.abs(go.to[0] - go.from[0] - 2) < 0.01, 'it goes along');
   const film = (props: any[]) => ({ ...film3(plan('wide', 'fox', [fox()], [])), props }) as Shot; assert.deepEqual(strayThings([film([thing('ball', [1, 0, 0])]), film([{ ...air, heldBy: 'fox' }]), film([thing('ball', [0.3, 0, 0])])], ids), []);
   assert.match(strayThings([film([thing('ball', [1, 0, 0])]), film([thing('ball', [3, 0, 0])]), film([air])], ids).join(), /jumps.*hangs in the air/);
+});
+test('hands hold a thing before the belly, and a trunk that moves with the head is not the belly', () => {
+  const figure = (of: 'head' | 'chest') => {
+    const bone = (name: string, x: number, y: number, up?: THREE.Object3D) => { const b = new THREE.Bone(); b.name = name; b.position.set(x, y, 0); up?.add(b); return b; };
+    const chest = bone('chest', 0, 0.45); const bones = [chest, bone('head', 0, 0.15, chest)];
+    for (const [s, k] of [['L', 1], ['R', -1]] as const) { const upper = bone(`upper_arm_${s}`, 0.1 * k, 0.04, chest); const lower = bone(`lower_arm_${s}`, 0.1 * k, -0.06, upper); bones.push(upper, lower, bone(`hand_${s}`, 0.09 * k, -0.06, lower)); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.4, 0.12, 0, 0.4, 0.4, 0.01, 0.4, 0.4], 3)); // the belly, and twice the tip of the trunk
+    const trunk = bones.findIndex((b) => b.name === of); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0, trunk, 0, 0, 0, trunk, 0, 0, 0], 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
+    const mesh = new THREE.SkinnedMesh(g); const root = new THREE.Group(); root.add(chest, mesh); root.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones)); return { root, bones };
+  };
+  const ball = new THREE.Vector3(0.05, 0.05, 0.05); const { root, bones } = figure('head'); const at = new Hands(root, 1).hold(ball, 0); assert.ok(at.z > 0.12 && at.z < 0.2, `before the belly: ${at.z}`);
+  root.updateMatrixWorld(true); for (const b of bones.filter((x) => x.name.startsWith('hand_'))) { const d = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).distanceTo(at); assert.ok(d < 0.07, `${b.name} is at the ball: ${d}`); }
+  assert.ok(new Hands(figure('chest').root, 1).hold(ball, 0).z > 0.4, 'what belongs to the body counts');
 });
 test('a script that puts something into hands finds out when nobody holds it', () => {
   const props = [{ ...script.props[0], id: 'red-ball', name: 'Lal Gend', kind: 'ball' as const }, { ...script.props[0], id: 'tree', name: 'Tree', kind: 'tree' as const }];

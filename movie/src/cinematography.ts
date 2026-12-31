@@ -31,7 +31,7 @@ const FRAME = { wide: [28, 2.6, 0.75], medium: [45, 1.55, 0.6], 'close-up': [70,
 const RISE: Partial<Record<Board['type'], number>> = { wide: 0.16, 'low-angle': -0.28, 'high-angle': 0.75 };
 
 /** Middle of the face as a share of the full height. Long ears count as height, so a rabbit's face is much lower than a bear's. */
-export const faceAt = (species?: string) => (species === 'rabbit' ? 0.52 : 0.7);
+export const faceAt = (species?: string) => (species === 'rabbit' ? 0.52 : species === 'adult' ? 0.78 : 0.7);
 
 export function facing(cue: ActorCue, at: (id: string) => Vec3 | null): number {
   if (cue.rotationY !== undefined) return cue.rotationY;

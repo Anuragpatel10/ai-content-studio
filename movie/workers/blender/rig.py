@@ -153,6 +153,14 @@ def weigh(p, J, lab):
         return float(np.clip(np.percentile(d[m], 75), 0.015 * H, 0.075 * H)) if m.sum() > 8 else 0.035 * H
 
     low_head = 1 - head
+    # An elephant's trunk hangs before the chest, but it goes with the head.
+    nose = [J[k] for k in sorted(J) if k.startswith('nose_')]
+    if nose:
+        d, pos = along(p, nose)
+        r = (0.185 - 0.019 * pos) * sum(np.linalg.norm(b - a) for a, b in zip(nose, nose[1:]))  # it gets thinner to the tip
+        w = 1 - smooth(1.2 * r, 1.6 * r, d)
+        W['head'] += w
+        left = left - w
     for S, sg in (('L', 1), ('R', -1)):
         side = sg * p[:, 0]
         if f'ear_{S}' in J:
@@ -162,7 +170,10 @@ def weigh(p, J, lab):
             lat = np.linalg.norm(p - a - np.outer(t / L, b - a), axis=1)
             m = (t > 0.3 * L) & (t < L) & (lat < 0.5 * L) & (side > 0)
             r = float(np.percentile(lat[m], 98)) if m.sum() > 8 else 0.3 * L
-            w = smooth(-0.02 * L, 0.24 * L, t) * (1 - smooth(r * 1.25, r * 1.7, lat)) * (side > 0) * left
+            # It ends at the tip: below a hanging ear there is an arm.
+            w = smooth(-0.02 * L, 0.24 * L, t) * (1 - smooth(1.10 * L, 1.25 * L, t)) * (1 - smooth(r * 1.25, r * 1.7, lat)) * (side > 0) * left
+            if a[2] - b[2] > 0.5 * L:  # a hanging ear lies on the cheek, which must stay where it is
+                w = w * smooth(-0.16 * L, -0.02 * L, side - sg * (a + np.outer(t / L, b - a))[:, 0])
             W[f'ear_{S}'] += w
             left = left - w
         arm = [f'upper_arm_{S}', f'lower_arm_{S}', f'hand_{S}', f'hand_{S}_tip']

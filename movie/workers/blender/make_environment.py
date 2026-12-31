@@ -629,10 +629,12 @@ def interior(P):
     for i in range(9):
         leaf_(S, [-1.1, 5.0, 2.50], 0.34, 0.06, rot(0, -50 + 12 * (i % 3), i * 40), fol)
     S.build('bookshelf')
-    R = Mesh()  # rug
+    R = Mesh()  # rug. Never bright: in the light of the window it would glow and wash out whoever stands on it
+    calm = lambda c, top: np.asarray(c) * min(1, top / float(np.dot(c, [0.2126, 0.7152, 0.0722])))
+    middle, ring, band = calm(mix(acc, rgb('#f3e3c8'), np.array(0.35)), 0.30), calm(acc, 0.20), calm(rgb('#f3e3c8'), 0.36)
     a = np.linspace(0, 2 * math.pi, 49)[:48]
     rings = [0, 1.0, 1.05, 1.7, 1.75, 2.25, 2.3, 2.6]
-    cols = [mix(acc, np.ones(3), np.array(0.55)), mix(acc, np.ones(3), np.array(0.55)), acc, acc, np.array([0.93, 0.88, 0.76]), np.array([0.93, 0.88, 0.76]), shade(acc, -0.3), shade(acc, -0.3)]
+    cols = [middle, middle, ring, ring, band, band, shade(ring, -0.3), shade(ring, -0.3)]
     v = np.concatenate([np.c_[np.cos(a) * q * 1.35, np.sin(a) * q * 0.85, np.full(48, 0.022 if q < 2.55 else 0.004)] for q in rings])
     R.add(v, [[i * 48 + j, (i + 1) * 48 + j, (i + 1) * 48 + (j + 1) % 48, i * 48 + (j + 1) % 48] for i in range(7) for j in range(48)], np.repeat(cols, 48, 0), 'cloth')
     R.build('rug')

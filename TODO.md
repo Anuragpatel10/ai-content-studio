@@ -67,10 +67,10 @@ Found by the skill `kit-character`, which also shows when they are gone: `node .
 
 | Id | Task | Status | Needs | Done when |
 |---|---|---|---|---|
-| P2-12 | The dog's arms do not move, so it cannot wave or hold. The weight of its hanging ears has no end past the ear tip and takes the arms too (`movie/workers/blender/rig.py`) | ⬜ | – | The check of the dog has no fault, and its sheet shows it waving and holding the ball |
-| P2-13 | Elephant: one scarf end lies over the trunk, held things are away from its hands, and the skin is pulled out in `look` | ⬜ | – | The check of the elephant has no fault, and the scarf hangs on the chest |
-| P2-14 | Adult: close shots aim below the face (`faceAt` in `cinematography.ts`), and skin shows between shirt and hem | ⬜ | – | The check of the adult has no fault, and no skin shows at the hips |
-| P2-15 | Interior: the white rug is so bright that a light character on it looks washed out | ⬜ | – | The rabbit stands out clearly on the rug |
+| P2-12 | The dog's arms do not move, so it cannot wave or hold. The weight of its hanging ears has no end past the ear tip and takes the arms too (`movie/workers/blender/rig.py`) | ✅ | – | The check of the dog has no fault, and its sheet shows it waving and holding the ball |
+| P2-13 | Elephant: one scarf end lies over the trunk, held things are away from its hands, and the skin is pulled out in `look` | ✅ | – | The check of the elephant has no fault, and the scarf hangs on the chest |
+| P2-14 | Adult: close shots aim below the face (`faceAt` in `cinematography.ts`), and skin shows between shirt and hem | ✅ | – | The check of the adult has no fault, and no skin shows at the hips |
+| P2-15 | Interior: the white rug is so bright that a light character on it looks washed out | ✅ | – | The rabbit stands out clearly on the rug |
 
 ## Phase 4: learning
 
