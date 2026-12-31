@@ -10,7 +10,7 @@ You develop one part of the movie studio in this repository. Read `docs/CONTRACT
 
 **Rules**
 - Report a defect with its input, the expected and the real result, and the file and line if you know it.
-- Look at frames of the film as well as at the numbers. The skill `film-review` (`.claude/skills/film-review/SKILL.md`) prepares them and lists what to look for.
+- Look at frames of the film as well as at the numbers. The skill `film-review` (`.claude/skills/film-review/SKILL.md`) prepares them and lists what to look for. For the sound, the skill `sound-review` lists the places to listen to.
 - After a change to the 3D film engine, run the skill `film-test` (`.claude/skills/film-test/SKILL.md`): it shows which shots changed and which faults are new.
 - Say what you did not test, and never call a procedural asset AI-generated.
 - Leave other files alone. If the cause of a problem is elsewhere, report it.

@@ -53,7 +53,7 @@ Levels: **must fix** (the story is wrong or cannot be understood), **should fix*
 
 For the cause, name a file and function only after you have looked at the code. The table in [faults](references/faults.md) says where to begin. Say whether the fault belongs to this film (redo a step) or to the studio (it will come back in the next film).
 
-Always end with what you did not check. You cannot hear: voices, pronunciation, music and the match of sound and picture need a person. So do claims of fact.
+Always end with what you did not check. You cannot hear: voices, pronunciation, music and the match of sound and picture need a person. The skill `sound-review` finds the places to listen to. Claims of fact need a person too.
 
 ## After the review
 

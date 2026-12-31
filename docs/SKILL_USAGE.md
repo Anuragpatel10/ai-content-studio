@@ -94,7 +94,7 @@ The scripts do single steps on files. They do not create tasks, ask for approval
 node .claude/skills/film-review/scripts/review.mjs projects/SLUG
 ```
 
-This prepares the pictures: three for each shot, on one or more sheets per scene, with a text beside them in `renders/review/`. It changes nothing else in the film. It works on 3D films, explainers and adverts, with or without a finished video. Claude cannot hear the film, so listen to voices and music yourself.
+This prepares the pictures: three for each shot, on one or more sheets per scene, with a text beside them in `renders/review/`. It changes nothing else in the film. It works on 3D films, explainers and adverts, with or without a finished video. Claude cannot hear the film: `sound-review` lists places to listen to, and you judge voices and music yourself.
 
 # The film-test skill
 
@@ -128,3 +128,38 @@ node .claude/skills/hindi-story-script/scripts/check.mjs story.txt --voice Asha 
 ```
 
 The first command counts words and points to long sentences, bookish words, mixed तुम and आप, and a spoken moral. The second one also records the story with a studio voice, so that you can listen before you make a video.
+
+# The sound-review skill
+
+`.claude/skills/sound-review/` finds the places in a film where you should listen: a missing line, other words than the script, music over the voice, silence, sudden loudness, crackling, and subtitles at the wrong time. Type `/sound-review` and the name of the film, or run it yourself:
+
+```bash
+node .claude/skills/sound-review/scripts/install.mjs   # once: free speech model, 1.6 GB
+node .claude/skills/sound-review/scripts/sound.mjs projects/SLUG
+```
+
+It needs the studio's voices to be installed (`npm run voice:install`). Everything runs on this computer. The result is a list of places to listen to, not a verdict: the program mishears Hindi sometimes, and only you can say whether a voice sounds right.
+
+# The kit-character skill
+
+`.claude/skills/kit-character/` holds the steps for adding a character or a place to the 3D model kit, and checks one. Type `/kit-character` and what you want to add, or run the check yourself:
+
+```bash
+node .claude/skills/kit-character/scripts/kit.mjs list
+node .claude/skills/kit-character/scripts/kit.mjs character bear
+node .claude/skills/kit-character/scripts/kit.mjs place river
+```
+
+The first command shows whether every character and place is entered in all the files that need it. The others build one in Blender, measure it (size, feet on the ground, face and hands visible, movements, a free and flat stage) and draw a sheet of pictures from all sides and in the main poses. They need Blender, but no AI, database or running studio, and do not touch your films. The check cannot say whether a character is beautiful: look at the sheet.
+
+# The publish-pack skill
+
+`.claude/skills/publish-pack/` prepares a finished film for YouTube: title, description, tags, chapters, a thumbnail with Hindi text, and the facts for "made for kids" and "AI use". It never uploads. Type `/publish-pack` and the name of the film, or run the steps yourself:
+
+```bash
+node .claude/skills/publish-pack/scripts/pack.mjs facts projects/SLUG
+node .claude/skills/publish-pack/scripts/pack.mjs thumbnail projects/SLUG --time 12.5 --text "पहली पंक्ति|दूसरी पंक्ति"
+node .claude/skills/publish-pack/scripts/pack.mjs check projects/SLUG
+```
+
+The files are in `projects/SLUG/publish`. Claude writes the texts between the first and the last step; you answer the two questions in `answers.md`.
