@@ -3,7 +3,7 @@
 
 /** Pictures drawn with FLUX.2 klein in ComfyUI on this computer. Nothing is sent away and nothing is paid. */
 const { spawn } = require('node:child_process');
-const { randomInt } = require('node:crypto');
+const { createHash, randomInt } = require('node:crypto');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -64,27 +64,31 @@ async function start() {
   throw new Error('ComfyUI did not start within 3 minutes');
 }
 
-/** The steps for ComfyUI. With a reference picture the characters keep their look. */
-function workflow({ prompt, width, height, seed, reference }) {
+/** The steps for ComfyUI. The reference pictures are "image 1", "image 2" and so on in the prompt. */
+function workflow({ prompt, width, height, seed, references }) {
   const node = (class_type, inputs) => ({ class_type, inputs });
+  const guides = {};
+  let [words, nothing] = ['words', 'nothing'];
+  references.forEach((image, i) => {
+    guides[`image${i}`] = node('LoadImage', { image });
+    guides[`scaled${i}`] = node('ImageScaleToTotalPixels', { image: [`image${i}`, 0], upscale_method: 'lanczos', megapixels: 1, resolution_steps: 16 });
+    guides[`known${i}`] = node('VAEEncode', { pixels: [`scaled${i}`, 0], vae: ['vae', 0] });
+    guides[`words${i}`] = node('ReferenceLatent', { conditioning: [words, 0], latent: [`known${i}`, 0] });
+    guides[`nothing${i}`] = node('ReferenceLatent', { conditioning: [nothing, 0], latent: [`known${i}`, 0] });
+    [words, nothing] = [`words${i}`, `nothing${i}`];
+  });
   return {
     model: node('UNETLoader', { unet_name: MODELS.unet, weight_dtype: 'default' }),
     clip: node('CLIPLoader', { clip_name: MODELS.text, type: 'flux2', device: 'default' }),
     vae: node('VAELoader', { vae_name: MODELS.vae }),
     words: node('CLIPTextEncode', { clip: ['clip', 0], text: prompt }),
     nothing: node('ConditioningZeroOut', { conditioning: ['words', 0] }),
-    ...(reference && {
-      image: node('LoadImage', { image: reference }),
-      scaled: node('ImageScaleToTotalPixels', { image: ['image', 0], upscale_method: 'lanczos', megapixels: 1, resolution_steps: 16 }),
-      known: node('VAEEncode', { pixels: ['scaled', 0], vae: ['vae', 0] }),
-      wordsLike: node('ReferenceLatent', { conditioning: ['words', 0], latent: ['known', 0] }),
-      nothingLike: node('ReferenceLatent', { conditioning: ['nothing', 0], latent: ['known', 0] })
-    }),
+    ...guides,
     empty: node('EmptyFlux2LatentImage', { width, height, batch_size: 1 }),
     steps: node('Flux2Scheduler', { steps: 4, width, height }),
     method: node('KSamplerSelect', { sampler_name: 'euler' }),
     noise: node('RandomNoise', { noise_seed: seed }),
-    guide: node('CFGGuider', { model: ['model', 0], positive: [reference ? 'wordsLike' : 'words', 0], negative: [reference ? 'nothingLike' : 'nothing', 0], cfg: 1 }),
+    guide: node('CFGGuider', { model: ['model', 0], positive: [words, 0], negative: [nothing, 0], cfg: 1 }),
     sampler: node('SamplerCustomAdvanced', { noise: ['noise', 0], guider: ['guide', 0], sampler: ['method', 0], sigmas: ['steps', 0], latent_image: ['empty', 0] }),
     decode: node('VAEDecode', { samples: ['sampler', 0], vae: ['vae', 0] }),
     save: node('SaveImage', { filename_prefix: 'yt-agent', images: ['decode', 0] })
@@ -93,7 +97,7 @@ function workflow({ prompt, width, height, seed, reference }) {
 
 async function upload(file) {
   const form = new FormData();
-  form.set('image', new Blob([await fsp.readFile(file)], { type: 'image/png' }), `yt-agent-${path.basename(file)}`);
+  form.set('image', new Blob([await fsp.readFile(file)], { type: 'image/png' }), `yt-agent-${createHash('sha256').update(file).digest('hex').slice(0, 12)}.png`);
   form.set('overwrite', 'true');
   return (await (await call('/upload/image', { method: 'POST', body: form })).json()).name;
 }
@@ -120,9 +124,11 @@ async function make(steps, file, limit) {
   throw new Error('ComfyUI took too long');
 }
 
-async function draw(prompt, file, { width = 1344, height = 768, seed = randomInt(2 ** 31), reference = null } = {}) {
+async function draw(prompt, file, { width = 1344, height = 768, seed = randomInt(2 ** 31), references = [] } = {}) {
   await start();
-  return make(workflow({ prompt, width, height, seed, reference: reference && await upload(reference) }), file, DRAW_MS);
+  const uploaded = [];
+  for (const picture of references) uploaded.push(await upload(picture));
+  return make(workflow({ prompt, width, height, seed, references: uploaded }), file, DRAW_MS);
 }
 
 /** One job at a time: the graphics card has room for no more. */

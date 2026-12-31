@@ -36,7 +36,7 @@ Reply with JSON only: {"look":"…","place":"…","characters":[{"name":"…","d
   const known = new Map([...(plan.characters || []), ...cast].map(item => [item.name, item.description])); // the saved ones win
   return plan.scenes.map(({ who, picture }) => {
     const seen = (Array.isArray(who) ? who : []).filter(name => known.has(name));
-    return { cast: seen, portrait: cast.find(item => item.name === seen[0])?.picture || null, prompt: [...seen.map(name => `${name} is ${known.get(name)}`), picture, plan.look || LOOK, 'No text, no letters'].map(part => part.trim().replace(/\.$/, '')).join('. ') };
+    return { cast: seen, portraits: Object.fromEntries(cast.filter(item => seen.includes(item.name)).map(item => [item.name, item.picture])), prompt: [...seen.map(name => `${name} is ${known.get(name)}`), picture, plan.look || LOOK, 'No text, no letters'].map(part => part.trim().replace(/\.$/, '')).join('. ') };
   });
 }
 

@@ -522,15 +522,28 @@ class AIVideoGenerator {
     }
   }
 
-  /** Draws the planned scenes in order. A saved portrait, or else the first picture of a character, is the guide for the later ones. */
+  /** What guides picture `i`: a portrait or earlier picture of each character, and the first picture of the story for the place. */
+  pictureGuides(plan, files, i) {
+    const { cast, portraits = {} } = plan[i];
+    const guides = [];
+    for (const name of cast.slice(0, 3)) {
+      const earlier = plan.findIndex(item => item.cast.includes(name));
+      const file = portraits[name] || (earlier < i ? files[earlier] : null);
+      const same = file && guides.find(item => item.file === file);
+      if (same) same.names.push(name);
+      else if (file) guides.push({ file, names: [name] });
+    }
+    const text = guides.map(({ names }, n) => `${names.join(' and ')} ${names.length > 1 ? 'look' : 'looks'} the same as in image ${n + 1}, with the same shape, size and colours, in a new pose`);
+    const place = i > 0 && !guides.some(item => item.file === files[0]);
+    if (place) text.push(`Image ${guides.length + 1} only shows the place and the light; nobody is copied from it`);
+    return { references: [...guides.map(item => item.file), ...(place ? [files[0]] : [])], text: text.map(line => `${line}. `).join('') };
+  }
+
   async drawPlannedPictures(plan, dir) {
     const files = [];
-    for (const [i, { prompt, cast, portrait }] of plan.entries()) {
-      const first = cast.length ? plan.findIndex(item => item.cast[0] === cast[0]) : i;
-      const guide = first < i ? files[first] : portrait || null;
-      const file = path.join(dir, `scene-${i + 1}.png`);
-      const text = guide ? `${cast[0]} looks the same as in image 1, with the same shape and colours, but the pose and the place are new. ${prompt}` : prompt;
-      files.push(await drawLocalPicture(text, file, { reference: guide }));
+    for (const [i, { prompt }] of plan.entries()) {
+      const { references, text } = this.pictureGuides(plan, files, i);
+      files.push(await drawLocalPicture(text + prompt, path.join(dir, `scene-${i + 1}.png`), { references }));
       this.logger.info(`Picture ${i + 1} of ${plan.length} is drawn`);
     }
     return files;

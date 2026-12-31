@@ -29,8 +29,17 @@ test('A saved character keeps its description and portrait in a new story', asyn
   const plan = await planScenePictures(writer, { title: 'x', hook: { text: 'कौआ आया' }, conclusion: { finalThought: 'अंत' } }, cast);
   assert.match(asked, /Crow \(कौआ\): a tiny round crow/);
   assert.match(plan[0].prompt, /Crow is a tiny round crow\. Squirrel is a red squirrel/);
-  assert.equal(plan[0].portrait, cast[0].picture);
-  assert.equal(plan[1].portrait, null);
+  assert.deepEqual(plan[0].portraits, { Crow: cast[0].picture });
+
+  const { AIVideoGenerator } = require('../utils/ai-video-generator');
+  const generator = new AIVideoGenerator({ credentials: {} });
+  const both = [{ cast: ['Crow'], portraits: { Crow: 'crow' } }, { cast: ['Crow', 'Squirrel'], portraits: { Crow: 'crow', Squirrel: 'squirrel' } }, { cast: ['Fox'] }, { cast: ['Fox', 'Crow'], portraits: { Crow: 'crow' } }];
+  const files = ['one', 'two', 'three'];
+  const guides = i => generator.pictureGuides(both, files, i).references;
+  assert.deepEqual(guides(0), ['crow']);
+  assert.deepEqual(guides(1), ['crow', 'squirrel', 'one'], 'each saved character has its own portrait');
+  assert.deepEqual(guides(2), ['one'], 'a new character has nothing to be like yet');
+  assert.deepEqual(guides(3), ['three', 'crow', 'one']);
 
   await removeCharacter(root, 'crow');
   assert.deepEqual(await readCast(root), []);
