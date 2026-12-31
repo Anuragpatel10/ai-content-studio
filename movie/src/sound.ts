@@ -27,15 +27,24 @@ export const EFFECTS = {
 };
 /** Air moving past: for a change of scene in a motion film. */
 export const whoosh = (r: () => number) => shape(noise(0.7, 1800, 250, r), (_t, u) => 1.6 * Math.sin(u * Math.PI) ** 3);
-export type AmbienceKind = 'forest' | 'river' | 'village' | 'house' | 'mountains' | 'interior' | 'meadow';
+export type AmbienceKind = 'forest' | 'river' | 'village' | 'house' | 'mountains' | 'interior' | 'meadow' | 'school' | 'market';
 export function ambience(kind: AmbienceKind, sec: number, seed: number): Pcm {
   const r = rng(seed); const o = blank(sec);
-  const inside = kind === 'interior' || kind === 'house';
+  const inside = kind === 'interior' || kind === 'house' || kind === 'school';
   const wind = shape(noise(sec, inside ? 250 : 520, 60, r), (t) => 0.55 + 0.45 * Math.sin(t * 0.7 + seed));
   lay(o, wind, 0, inside ? 0.25 : kind === 'mountains' ? 1.1 : 0.5);
   if (kind === 'river') {
     lay(o, shape(noise(sec, 3200, 350, r), (t) => 0.8 + 0.2 * Math.sin(t * 2.1)), 0, 0.55);
     for (let t = 0; t < sec; t += 0.05 + r() * 0.16) { const f = 500 + r() * 900; const b = blank(0.06); for (let i = 0; i < b.length; i++) { const u = i / b.length; b[i] = Math.sin((TAU * f * (1 + u * 0.6) * i) / RATE) * Math.sin(u * Math.PI); } lay(o, b, t, 0.05 * r()); }
+  }
+  // People talking far away, too low to understand: voices that go up and down in syllables. Many in a market, a few beside a classroom.
+  const crowd = kind === 'market' ? 9 : kind === 'school' ? 3 : 0;
+  for (let v = 0; v < crowd; v++) {
+    const pitch = kind === 'school' ? 230 + r() * 90 : 105 + r() * 130; const vowel = 420 + r() * 380; const pace = 2.6 + r() * 1.8; const off = r() * 20; const loud = (kind === 'market' ? 0.045 : 0.02) * (0.5 + r() * 0.5); let turn = 0;
+    for (let i = 0; i < o.length; i++) {
+      const t = i / RATE + off; const says = Math.max(0, Math.sin(t * 0.55 + v * 1.9)) * Math.max(0, Math.sin(TAU * pace * t + 1.4 * Math.sin(t * 2.3))) ** 1.5; turn += (TAU * pitch * (1 + 0.10 * Math.sin(t * 1.7 + v) + 0.04 * Math.sin(t * 7.1))) / RATE;
+      if (says > 0.001) { let s = 0; for (let h = 1; h <= 6; h++) s += Math.sin(turn * h) * Math.exp(-(((h * pitch - vowel) / 330) ** 2)); o[i] += s * says * loud; }
+    }
   }
   if (!inside && kind !== 'mountains') for (let t = 0.5 + r(); t < sec - 0.6; t += 1.6 + r() * 2.8) lay(o, EFFECTS.chirp(r), t, 0.05 + r() * 0.08);
   return o;

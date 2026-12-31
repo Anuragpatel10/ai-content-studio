@@ -128,9 +128,15 @@ class Field:
         hit = np.nonzero(d < 0)[0]
         return float(ys[hit[0]]) if len(hit) else 0.0
 
+    def side(self, y, z):
+        """x of the surface on the left at y, z."""
+        xs = np.arange(0.4, 0, -0.002)
+        hit = np.nonzero(self.dist(np.stack([xs, np.full_like(xs, y), np.full_like(xs, z)], 1)) < 0)[0]
+        return float(xs[hit[0]]) if len(hit) else 0.0
+
 
 # --- Species ------------------------------------------------------------------------------------------------------
-# ears: long, round, big-round, point, flop, flap, human, none. tail: puff, thin, bush, tuft, short, fan, none
+# ears: long, round, big-round, point, flop, flap, side, human, none. tail: puff, thin, bush, tuft, short, fan, thick, none
 SPECIES = {
     'rabbit': dict(ears='long', muzzle=0.050, out=0.0, tail='puff', cheeks=1),
     'bear': dict(ears='round', muzzle=0.066, out=0.03, tail='puff', cheeks=1, belly=1.12),
@@ -142,6 +148,10 @@ SPECIES = {
     'elephant': dict(ears='flap', muzzle=0.03, out=0.0, tail='tuft', cheeks=1, trunk=1, belly=1.1, inner_mouth=0),
     'monkey': dict(ears='monkey', muzzle=0.066, out=0.012, tail='thin', cheeks=0.9, face=1),
     'bird': dict(ears='none', muzzle=0.0, out=0.0, tail='fan', cheeks=1, beak=1, wings=1),
+    'tiger': dict(ears='round', muzzle=0.060, out=0.03, tail='thin', cheeks=1, whiskers=1, stripes=1),
+    'cow': dict(ears='side', muzzle=0.074, out=0.035, tail='tuft', cheeks=0.95, belly=1.1, horns=1, patches=1, nostrils=0.030),
+    'tortoise': dict(ears='none', muzzle=0.050, out=0.012, tail='short', cheeks=0.95, shell=1, nostrils=0.013),
+    'crocodile': dict(ears='none', muzzle=0.074, out=0.150, tail='thick', cheeks=0.9, jaws=1, ridge=1, nostrils=0.026, eyes=0.060),
     'child': dict(ears='human', muzzle=0.0, out=0.0, tail='none', cheeks=0.75, human=1),
     'adult': dict(ears='human', muzzle=0.0, out=0.0, tail='none', cheeks=0.45, human=1, tall=1),
 }
@@ -211,12 +221,27 @@ def character(d):
     mz = sp['muzzle']
     snout = H(0, -0.150 - sp['out'], -0.052)
     if mz:
-        light = belly
+        light = body if sp.get('jaws') else belly
         if sp['out'] > 0.035:
             F.cap(H(0, -0.10, -0.045), snout, mz * 1.25 * hs, mz * 0.8 * hs, light if sp.get('mask') else body, 0.045, tag='head')
         F.both('ell', snout + np.array([0.030, 0.010, 0.0]) * hs, np.array([mz * 0.95, mz * 0.9, mz * 0.80]) * hs, light, 0.022, tag='head')
-        F.ell(snout + np.array([0, 0.018, -0.034]) * hs, np.array([mz * 0.62, mz * 0.6, mz * 0.5]) * hs, light, 0.02, tag='head')
+        F.ell(snout + np.array([0, 0.018, -0.034]) * hs, np.array([mz * 0.62, mz * 0.6, mz * 0.5]) * hs, belly, 0.02, tag='head')
 
+    if sp.get('eyes'):  # eyes that stand out on top of the head
+        F.both('ell', H(0.082, -0.060, 0.088), np.array([0.066, 0.076, 0.074]) * hs, body, 0.03, tag='head')
+    if sp.get('horns'):
+        horn = rgb('#e9d9b4')
+        P = [H(0.075, 0.0, 0.125), H(0.125, -0.005, 0.185), H(0.135, -0.015, 0.245)]
+        for a, b, ra, rb in zip(P, P[1:], (0.030, 0.024), (0.024, 0.010)):
+            F.both('cap', a, b, ra * hs, rb * hs, horn, 0.008, tag='horn')
+    if sp.get('shell'):
+        F.ell([0, 0.098, 0.383], [0.206, 0.112, 0.168], accent, 0.006, tag='shell')
+        F.ell([0, 0.070, 0.383], [0.220, 0.040, 0.179], mix(accent, belly, np.array(0.55)), 0.006, tag='shell')  # the rim
+        J['shell'], J['shell_side'], J['shell_top'] = np.array([0, 0.034, 0.383]), np.array([0.220, 0.034, 0.383]), np.array([0, 0.034, 0.562])
+    if sp.get('ridge'):  # a row of points down the back
+        for i in range(6):
+            z = 0.250 + 0.050 * i
+            F.ell([0, -F.front(0, z) * 0.62 + 0.030, z], [0.014, 0.036, 0.022], accent, 0.008, R=rot(-20, 0, 0), tag='ridge')
     ears(F, sp, J, H, hs, body, belly, accent)
     if sp.get('mane'):
         for i in range(16):
@@ -244,9 +269,28 @@ def character(d):
     if sp.get('face'):  # monkey: heart-shaped pale face
         e = np.minimum(np.hypot((np.abs(r[:, 0]) - 0.058) / 0.074, (r[:, 2] - 0.022) / 0.082), np.hypot(r[:, 0] / 0.125, (r[:, 2] + 0.06) / 0.072))
         c = mix(c, belly, front * (r[:, 1] < -0.05) * (1 - smooth(0.92, 1.05, e)))
+    if sp.get('stripes'):
+        light = float(accent @ [0.2126, 0.7152, 0.0722])
+        c = mix(c, accent * min(1, 0.016 / max(light, 1e-6)), stripes(F, v, r, hc, J) * (1 - smooth(0.25, 0.7, np.linalg.norm(c - body, axis=1) / max(1e-6, np.linalg.norm(belly - body)))))
+    if sp.get('patches'):
+        e = np.full(len(v), 9.0)
+        for m, w in (([0.10, -0.10, 0.10], 0.095), ([-0.13, 0.10, 0.02], 0.115), ([0.06, 0.14, -0.05], 0.085)):  # on the head, one around an eye
+            e = np.minimum(e, np.linalg.norm(r - m, axis=1) / w)
+        for m, w in (([-0.12, -0.03, 0.30], 0.085), ([0.12, 0.07, 0.40], 0.095), ([-0.07, 0.12, 0.42], 0.070), ([0.10, 0.02, 0.17], 0.065), ([-0.22, 0.0, 0.40], 0.050)):
+            e = np.minimum(e, np.linalg.norm(v - m, axis=1) / w)
+        e = e + 0.10 * np.sin(v[:, 0] * 41 + 1) * np.sin(v[:, 2] * 37)
+        plain = 1 - smooth(0.25, 0.6, np.linalg.norm(c - body, axis=1))  # not over the muzzle, the horns and the belly
+        c = mix(c, accent, (1 - smooth(0.90, 1.0, e)) * plain)
+    if sp.get('shell'):  # plates: one row of three down the middle, and one on each side
+        on_shell = (v[:, 1] > 0.10) & (F.dist(v, ('shell',)) < 0.006)
+        at = np.stack([v[:, 0] / 0.088, (v[:, 2] - 0.383) / 0.100], 1)
+        middles = np.array([(0, 0), (0, 1), (0, -1), (1.0, 0.5), (1.0, -0.5), (-1.0, 0.5), (-1.0, -0.5), (0, 2), (0, -2), (2, 0), (-2, 0), (1, 1.5), (1, -1.5), (-1, 1.5), (-1, -1.5)])
+        near = np.sort(np.linalg.norm(at[:, None] - middles, axis=2), 1)
+        line = 1 - smooth(0.07, 0.17, near[:, 1] - near[:, 0])
+        c = np.where(on_shell[:, None], mix(mix(c, mix(accent, rgb('#d9a85a'), np.array(0.55)), 1 - smooth(0.1, 0.45, near[:, 0])), shade(accent, -0.55), line), c)
     blush = mix(body, rgb('#ff6f7d'), np.array(0.42 if human else 0.5))
     e = np.hypot((np.abs(r[:, 0]) - 0.112) / 0.036, (r[:, 2] + 0.052) / 0.025)
-    c = mix(c, blush, front * (r[:, 1] < -0.04) * (1 - smooth(0.35, 1.1, e)) * 0.85)
+    c = mix(c, blush, front * (r[:, 1] < -0.04) * (r[:, 1] > (-0.19 if sp.get('jaws') else -9)) * (1 - smooth(0.35, 1.1, e)) * 0.85)
     # soft shading: a little darker underneath, lighter on top
     c = c * (0.90 + 0.14 * smooth(0.0, 0.9, v[:, 2]))[:, None]
     if human:  # painted stockings/trousers sit on the legs
@@ -275,6 +319,26 @@ def character(d):
     o['landmarks'] = json.dumps(joints)
     o['procedural'] = True
     return {'landmarks': joints, 'height': d['height'], 'species': d['species']}
+
+
+def stripes(F, v, r, hc, J):
+    """How dark a tiger is at each point: wedges that point to the face, bands around the back, the arms, the legs and the tail."""
+    band = lambda t, n, wide: 1 - smooth(wide, wide + 0.10, np.abs((t * n) % 1 - 0.5) * 2)
+    part = lambda *tags: F.dist(v, tags) < 0.004
+    rho, th = np.hypot(r[:, 0], r[:, 2]), np.arctan2(np.abs(r[:, 0]), r[:, 2])
+    head = np.zeros(len(v))
+    for at, wide, start in ((0.0, 0.10, 0.098), (0.42, 0.10, 0.112), (1.72, 0.11, 0.140), (2.08, 0.10, 0.140)):
+        w = wide * smooth(start, start + 0.045, np.where(r[:, 1] < 0.02, rho, rho + 0.055))
+        head = np.maximum(head, (1 - smooth(0.75, 1.0, np.abs(th - at) / np.maximum(w, 1e-4))) * (w > 0.01))
+    around = np.abs(np.arctan2(v[:, 0], -v[:, 1]))  # 0 in front, pi behind
+    torso = band(v[:, 2] + 0.018 * np.cos(around * 2), 13.5, 0.38 * smooth(0.95, 1.7, around)) * (around > 0.95)
+    limb = J['hand_L'] - J['upper_arm_L']
+    t = (np.stack([np.abs(v[:, 0]), v[:, 1], v[:, 2]], 1) - J['upper_arm_L']) @ limb / (limb @ limb)
+    arm = band(t, 4.2, 0.30) * (t > 0.12) * (t < 0.86) * smooth(-0.030, -0.005, v[:, 1] + 0.02)
+    leg = band(v[:, 2], 17.0, 0.30) * (v[:, 2] > 0.085) * smooth(-0.045, -0.015, v[:, 1])
+    tail_ = np.maximum(band(v[:, 2] + v[:, 1] * 0.6, 16.0, 0.42), smooth(0.395, 0.41, v[:, 2]))
+    above = v[:, 2] > J['neck'][2] + 0.03
+    return np.where(part('tail') & (v[:, 1] > 0.12), tail_, np.where(above, head * ~part('ear'), np.where(part('arm', 'hand') & (np.abs(v[:, 0]) > 0.115), arm, np.where(v[:, 2] < 0.225, leg, torso))))
 
 
 def ears(F, sp, J, H, hs, body, belly, accent):
@@ -319,6 +383,8 @@ def ears(F, sp, J, H, hs, body, belly, accent):
         F.both('ell', H(0.245, 0.055, 0.000), np.array([0.120, 0.022, 0.140]) * hs, body, 0.03, R=rot(0, 8, -18), tag='ear')
         F.both('ell', H(0.250, 0.038, -0.002), np.array([0.092, 0.016, 0.110]) * hs, pink, 0.005, R=rot(0, 8, -18), tag='inner')
         J['ear_L'], J['ear_L_tip'] = H(0.150, 0.03, 0.02), H(0.340, 0.08, -0.02)
+    elif kind == 'side':  # stands out to the side and droops a little
+        ear((0.150, 0.02, 0.060), (0.290, 0.03, 0.015), (0.050, 0.024), tilt=0)
     elif kind == 'human':
         F.both('ell', H(0.174, 0.0, -0.02), np.array([0.020, 0.028, 0.036]) * hs, body, 0.012, tag='head')
 
@@ -329,6 +395,16 @@ def tail(F, sp, J, leg, body, belly, accent):
     J['tail'], J['tail_tip'] = np.array([0, 0.095, z]), np.array([0, 0.16, z + 0.03])
     if kind == 'none':
         del J['tail'], J['tail_tip']
+    elif kind == 'short':  # too short to wag, and half under the shell
+        F.cap([0, 0.08, z - 0.03], [0, 0.185, z - 0.065], 0.030, 0.010, body, 0.015, tag='tail')
+        del J['tail'], J['tail_tip']
+    elif kind == 'thick':
+        P = [(0, 0.06, z + 0.035), (0, 0.16, z + 0.020), (0, 0.255, z + 0.040), (0, 0.345, z + 0.095), (0, 0.400, z + 0.160)]
+        R = (0.074, 0.060, 0.045, 0.031, 0.017)
+        for i in range(4):
+            F.cap(P[i], P[i + 1], R[i], R[i + 1], body, 0.02, tag='tail')
+            F.ell(np.add(P[i + 1], [0, -0.02, R[i + 1] + 0.006]), [0.011, 0.024, 0.020], accent, 0.006, R=rot(18, 0, 0), tag='ridge')
+        J['tail_tip'] = np.array(P[-1])
     elif kind == 'puff':
         for p in ((0, 0.125, 0.012), (0.018, 0.135, 0.03), (-0.018, 0.138, 0.0), (0, 0.155, 0.022)):
             F.ell([p[0], p[1], z + p[2]], [0.040] * 3, mix(belly, np.ones(3), np.array(0.3)), 0.012, tag='tail')
@@ -369,7 +445,7 @@ def lathe(axis_z, angles, r, colors):
 def face(M, F, sp, H, hs, hc, snout, mz, body, accent, iris, human, J):
     dark = np.array([0.012, 0.008, 0.010])
     # Eyes: big and set low and wide, which reads as young and friendly.
-    ex, ez = (0.071, -0.008) if human else (0.082, 0.010)
+    ex, ez = (0.071, -0.008) if human else (0.082, sp.get('eyes', 0.010))
     re = (0.042 if human else 0.052) * hs * (0.85 if sp.get('tall') else 1)
     x, z = H(ex, 0, ez)[[0, 2]]
     y = F.front(x, z) + re * 0.42
@@ -418,8 +494,25 @@ def face(M, F, sp, H, hs, hc, snout, mz, body, accent, iris, human, J):
     nz = snout[2] + mz * 0.55 * hs
     ny = F.front(0, nz)
     nose = rgb('#e8697d') if sp['ears'] in ('long', 'big-round', 'point') and not sp.get('mask') else np.array([0.03, 0.02, 0.02])
-    M.ball([0, ny - 0.002 * hs, nz], np.array([0.022, 0.014, 0.015]) * hs * (0.7 + mz * 6), nose, 'gloss', 3, top=shade(nose, 0.18))
     mz0 = snout[2] - mz * 0.22 * hs
+    if sp.get('nostrils'):
+        nz = snout[2] + mz * 0.42 * hs
+        for s in (1, -1):
+            x1 = s * sp['nostrils'] * hs
+            M.ball([x1, F.front(x1, nz) - 0.0005 * hs, nz], np.array([0.009, 0.006, 0.012]) * hs * (0.4 + mz * 9), dark * 4, 'gloss', 2)
+        mouth(M, F, 0, mz0 - 0.004 * hs, 0.044 * hs, dark * 3, hs, smile=1, J=J)
+        if sp.get('jaws'):  # the smile goes on along both sides, with a few small teeth
+            zs = lambda u: mz0 + (-0.004 + 0.008 * min(1, u / 0.3) - 0.010 * math.sin(u * math.pi) + 0.050 * max(0, u - 0.7) / 0.3) * hs
+            y0, y1 = snout[1] - mz * 0.35 * hs, H(0, -0.120, 0)[1]
+            for s in (1, -1):
+                line = [[s * F.side(y0 + (y1 - y0) * u, zs(u)), y0 + (y1 - y0) * u, zs(u)] for u in np.linspace(0, 1, 12)]
+                tip = [[s * x1 * hs, F.front(s * x1 * hs, zs(0)) - 0.0005, zs(0)] for x1 in (0.043, 0.052, 0.060)]
+                M.tube(tip + line, 0.0032 * hs, dark * 3, 'gloss', 6)
+                for i in (2, 4, 6):
+                    x1, y2, z2 = line[i]
+                    M.ball([x1 - s * 0.003 * hs, y2, z2 - 0.006 * hs], np.array([0.0075, 0.0085, 0.013]) * hs, np.array([0.93, 0.92, 0.88]), 'gloss', 2)
+        return
+    M.ball([0, ny - 0.002 * hs, nz], np.array([0.022, 0.014, 0.015]) * hs * (0.7 + mz * 6), nose, 'gloss', 3, top=shade(nose, 0.18))
     M.tube([[0, F.front(0, z1) - 0.001, z1] for z1 in np.linspace(nz - 0.012 * hs, mz0, 4)], 0.0028 * hs, dark * 3, 'gloss', 6)
     mouth(M, F, 0, mz0, 0.034 * hs, dark * 3, hs, J=J)
     if sp['ears'] == 'long':  # the two front teeth

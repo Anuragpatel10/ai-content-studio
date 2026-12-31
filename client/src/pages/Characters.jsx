@@ -80,7 +80,7 @@ export function Characters() {
   );
 }
 
-const FIGURES = ['rabbit', 'bear', 'cat', 'fox', 'dog', 'mouse', 'lion', 'elephant', 'monkey', 'bird', 'child', 'adult'];
+const FIGURES = ['rabbit', 'bear', 'cat', 'fox', 'dog', 'mouse', 'lion', 'elephant', 'monkey', 'bird', 'tiger', 'cow', 'tortoise', 'crocodile', 'child', 'adult'];
 const COLOURS = [['body', 'Body'], ['belly', 'Belly'], ['accent', 'Accent'], ['clothes', 'Clothes'], ['eyes', 'Eyes']];
 const DETAILS = [['body', 'Body', 'Round and small, with short legs'], ['face', 'Face', 'Big brown eyes, freckles, a gap between the teeth'], ['clothes', 'Clothes', 'Yellow kurta, blue scarf'], ['manner', 'How they act and speak', 'Asks many questions, laughs easily']];
 const MAX_REFS = 8;

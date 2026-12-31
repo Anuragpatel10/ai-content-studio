@@ -5,7 +5,7 @@ import { useAct, useGet } from '../../api.js';
 import { Area, Btn, Field, Input, Modal, Select } from '../../ui.jsx';
 import { MODES, modeName, nice } from './shared.jsx';
 
-const SPECIES = ['rabbit', 'bear', 'cat', 'fox', 'dog', 'mouse', 'lion', 'elephant', 'monkey', 'bird', 'child', 'adult'];
+const SPECIES = ['rabbit', 'bear', 'cat', 'fox', 'dog', 'mouse', 'lion', 'elephant', 'monkey', 'bird', 'tiger', 'cow', 'tortoise', 'crocodile', 'child', 'adult'];
 const VOICES = [['Asha', 'Asha (f)'], ['Neel', 'Neel (m)'], ['Mohan', 'Mohan (m)']];
 const MUSIC = { calm: 'Calm music box', wonder: 'Livelier music box', none: 'No music' };
 const solid = (b) => b.mode === 'animation-3d';

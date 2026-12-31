@@ -196,6 +196,12 @@ On the **AI studio** page every film shows where it stands and one button for it
 | 2D illustrated story | Drawn stories | Pictures move as a whole; characters have no moving joints |
 | Realistic video | Shots from an AI video model | Needs a video model, such as ComfyUI, Runway or Gemini |
 
+A **3D animation** is built from these characters and places. Name them in your idea, in any language, and say what is special about them:
+
+- **Characters:** rabbit, bear, cat, fox, dog, mouse, lion, elephant, monkey, bird, tiger, cow, tortoise, crocodile, child and adult. For another animal the studio takes the one that is most like it.
+- **Places:** forest, river, village, house (from outside), mountains, room, meadow, school (a classroom) and market.
+- **Things:** butterfly, bird, flower, lantern, treasure, tree, rock, mushroom, ball and star.
+
 | Level | When it stops for you |
 |---|---|
 | Autonomous | Never |

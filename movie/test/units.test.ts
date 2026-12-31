@@ -67,6 +67,7 @@ test('angles look up and down, a zoom moves only the lens, and the camera follow
     const s = { type, movement: 'static' as const, purpose: '', duration: 3, subject: 'rabbit', actors: [{ id: 'rabbit', from: [0, 0, 0] as any, to: [0, 0, 0] as any, animation: clip }], props: [], transition: { type: 'cut' as const, duration: 0 } };
     const shot = { ...s, shotId: 's', start: 0, end: 3, camera: planCamera(s, heights, 0, { rabbit: faceAt(species) }) } as Shot; const p = onScreen({ ...shot, actors: [{ ...s.actors[0], animation: 'idle' }] }, 'rabbit', 1, 0.5, y)!; assert.ok(Math.abs(p[1]) < 0.55, `${species} ${clip} ${type}: ${p[1]}`);
   }
+  assert.ok(faceAt('crocodile') > faceAt('lion'), 'and so do eyes on top of the head');
   assert.ok(faceAt('adult') > faceAt('child'), 'the face of somebody tall sits higher');
   assert.ok(b('close-up', 'static', 'sleep').target[1] < b('close-up', 'static', 'sit').target[1] && b('close-up', 'static', 'sit').target[1] < b('close-up', 'static').target[1]);
 });
@@ -312,6 +313,11 @@ test('hands hold a thing before the belly, and a trunk that moves with the head 
   const ball = new THREE.Vector3(0.05, 0.05, 0.05); const { root, bones } = figure('head'); const at = new Hands(root, 1).hold(ball, 0); assert.ok(at.z > 0.12 && at.z < 0.2, `before the belly: ${at.z}`);
   root.updateMatrixWorld(true); for (const b of bones.filter((x) => x.name.startsWith('hand_'))) { const d = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld).distanceTo(at); assert.ok(d < 0.07, `${b.name} is at the ball: ${d}`); }
   assert.ok(new Hands(figure('chest').root, 1).hold(ball, 0).z > 0.4, 'what belongs to the body counts');
+});
+test('a market and a classroom have people talking far away, softly, and the same each time', () => {
+  const loud = (p: Float32Array) => Math.sqrt(p.reduce((s, x) => s + x * x, 0) / p.length); const of = (k: Parameters<typeof ambience>[0]) => ambience(k, 4, 5);
+  const [market, school, village, room] = (['market', 'school', 'village', 'interior'] as const).map((k) => loud(of(k))); assert.ok(market > village * 1.05 && market < village * 4, `${market} ${village}`); assert.ok(school > room && school < market, `${school} ${room}`);
+  for (const k of ['market', 'school'] as const) { assert.ok(of(k).every((x) => Math.abs(x) < 1), `${k} is not too loud`); assert.deepEqual(of(k), of(k)); }
 });
 test('a script that puts something into hands finds out when nobody holds it', () => {
   const props = [{ ...script.props[0], id: 'red-ball', name: 'Lal Gend', kind: 'ball' as const }, { ...script.props[0], id: 'tree', name: 'Tree', kind: 'tree' as const }];

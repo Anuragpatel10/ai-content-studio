@@ -20,7 +20,7 @@ class Place:
         self.density = float(d['density'])
         self.river = self.kind == 'river'
         self.taken = []  # (x, y, radius)
-        self.wild = {'mountains': 1.6, 'village': 0.6, 'meadow': 0.8}.get(self.kind, 1.0)
+        self.wild = {'mountains': 1.6, 'village': 0.6, 'market': 0.4, 'meadow': 0.8}.get(self.kind, 1.0)
 
     # --- Ground
     def river_mid(self, x):
@@ -362,7 +362,7 @@ def woodland(P, trees, kinds, flowers=1.0, bushes=1.0, near=6.2):
     P.scatter('rock', [rock_mesh(i, rgb('#8d8a86'), i % 2 == 0) for i in range(3)], int(14 * k), P.ring(5.2, 15), 0.45, (0.4, 1.3), sink=0.08)
     if P.kind in ('forest', 'river', 'mountains'):
         toadstools(P, int(12 * k), P.ring(4.8, 9))
-    grass(P, int(1800 * (0.5 + 0.7 * P.density)))
+    grass(P, int(1800 * (0.5 + 0.7 * P.density) * (0.22 if P.kind == 'market' else 1)))  # many feet walk over a market
     fl = [acc, rgb('#f7f3e8'), mix(acc, rgb('#b78cf0'), np.array(0.7)), rgb('#f4b6c8')]
     P.carpet('flowers', bloom(r, fl, leaf), int(330 * flowers * k), flower_spots(P), clear=1.5)
 
@@ -645,7 +645,210 @@ def interior(P):
     Q.build('pictures')
 
 
-KINDS = {'forest': forest, 'river': river, 'meadow': meadow, 'mountains': mountains, 'village': village, 'house': house, 'interior': interior}
+def school(P):
+    """A classroom, open towards the camera: blackboard, the teacher's table, benches along the sides."""
+    r = P.r
+    wood, acc, fol = rgb('#9c6b41'), P.col['accent'], P.col['foliage']
+    wall, low = rgb('#ead9b4'), rgb('#7d9f95')
+    cream, dark = np.array([0.88, 0.84, 0.74]), shade(wood, -0.35)
+    yb = 5.4
+    F = Mesh()  # stone tiles, never bright
+    F.box([0, -4, -0.08], [18, 23, 0.08], rgb('#7d6a55'), 'wall')
+    for i in range(15):
+        for j in range(18):
+            F.box([-8.4 + i * 1.2, -15.0 + j * 1.2, -0.03], [1.185, 1.185, 0.06], shade(rgb('#b08a66' if (i + j) % 2 else '#a27c5a'), r.uniform(-0.10, 0.04)), 'wall', bevel=0.008)
+    F.build('floor')
+    W = Mesh()
+    W.box([0, yb, 2.2], [18, 0.2, 4.4], wall, 'wall')
+    for s in (1, -1):  # side walls, each with a window; they go on past the camera, or a look to the side would show where they end
+        for y0, y1, z0, z1 in ((-15.5, 0.6, 0, 4.4), (3.4, 5.5, 0, 4.4), (0.6, 3.4, 0, 1.3), (0.6, 3.4, 3.2, 4.4)):
+            W.box([s * 9, (y0 + y1) / 2, (z0 + z1) / 2], [0.2, y1 - y0, z1 - z0], shade(wall, -0.06), 'wall')
+        W.box([s * 8.88, -5, 0.55], [0.06, 21, 1.1], shade(low, -0.06), 'wall').box([s * 8.85, -5, 1.13], [0.10, 21, 0.07], dark, 'wood')
+        W.box([s * 9.5, 2.0, 2.25], [0.04, 3.6, 2.6], rgb('#bfe6ff'), 'glow_white')
+        for y, z, sy, sz in ((0.6, 2.25, 0.12, 2.0), (3.4, 2.25, 0.12, 2.0), (2.0, 1.3, 2.9, 0.12), (2.0, 3.2, 2.9, 0.12), *((0.6 + k * 0.56, 2.25, 0.04, 1.9) for k in range(1, 5))):
+            W.box([s * 8.95, y, z], [0.16, sy, sz], cream, 'wood', bevel=0.012)
+    W.box([0, yb - 0.12, 0.55], [18, 0.06, 1.1], low, 'wall').box([0, yb - 0.15, 1.13], [18, 0.10, 0.07], dark, 'wood')
+    W.box([0, 1.5, 4.5], [18, 8, 0.1], shade(wall, -0.12), 'wall')
+    W.build('walls')
+    B = Mesh()  # blackboard with a chalk drawing: sun, house, hill and rows of writing
+    zc, chalk, y = 2.12, np.array([0.80, 0.82, 0.78]), yb - 0.215
+    B.box([0, yb - 0.15, zc], [5.2, 0.10, 1.9], wood, 'wood', bevel=0.03).box([0, yb - 0.19, zc], [4.9, 0.05, 1.62], rgb('#24483c'), 'cloth')
+    B.box([0, yb - 0.26, zc - 0.98], [4.9, 0.20, 0.05], wood, 'wood', bevel=0.01)
+    draw = lambda pts, c=chalk, w=0.013: B.tube([[a, y, b] for a, b in pts], w, c, 'cloth', 5)
+    ring = lambda cx, cz, q, n=20: [(cx + q * math.cos(k / n * 6.2832), cz + q * math.sin(k / n * 6.2832)) for k in range(n + 1)]
+    draw(ring(-1.75, zc + 0.42, 0.17), rgb('#f3cf5a'))
+    for k in range(8):
+        a = k * math.pi / 4
+        draw([(-1.75 + math.cos(a) * 0.23, zc + 0.42 + math.sin(a) * 0.23), (-1.75 + math.cos(a) * 0.33, zc + 0.42 + math.sin(a) * 0.33)], rgb('#f3cf5a'))
+    draw([(-1.2, zc - 0.5), (-1.2, zc), (-0.45, zc), (-0.45, zc - 0.5), (-1.2, zc - 0.5)])
+    draw([(-1.32, zc), (-0.825, zc + 0.36), (-0.33, zc)], rgb('#ef9a8a'))
+    draw([(-0.93, zc - 0.5), (-0.93, zc - 0.2), (-0.72, zc - 0.2), (-0.72, zc - 0.5)])
+    draw([(-2.3 + k * 0.12, zc - 0.5 + 0.05 * math.sin(k * 0.8)) for k in range(9)], rgb('#9fd08a'))
+    for i in range(4):  # lines under which letters hang, as in Hindi
+        z = zc + 0.52 - i * 0.32
+        x = 0.35
+        while x < 2.0:
+            w = r.uniform(0.22, 0.46)
+            draw([(x, z), (x + w, z)], w=0.010)
+            for q in np.arange(x + 0.05, x + w, 0.11):
+                h = r.uniform(0.07, 0.13)
+                draw([(q, z), (q, z - h)], w=0.009)
+                if r.random() < 0.6:
+                    draw([(q, z - h * 0.45), (q - 0.045, z - h * 0.75), (q - 0.01, z - h)], w=0.008)
+            x += w + 0.10
+    for i, c in enumerate((chalk, rgb('#ef9a8a'), rgb('#f3cf5a'))):
+        B.box([1.2 + i * 0.14, yb - 0.28, zc - 0.94], [0.09, 0.025, 0.025], c, 'cloth')
+    B.box([-1.4, yb - 0.28, zc - 0.92], [0.26, 0.09, 0.07], wood, 'wood', bevel=0.01)
+    B.build('blackboard')
+    T = Mesh()  # the teacher's table with books, a globe and flowers, and a chair
+    tx, ty = 4.6, 4.45
+    T.box([tx, ty, 0.86], [1.9, 0.85, 0.07], wood, 'wood', bevel=0.02).box([tx, ty - 0.30, 0.55], [1.7, 0.04, 0.55], shade(wood, -0.15), 'wood')
+    for sx in (-0.85, 0.85):
+        for sy in (-0.34, 0.34):
+            T.box([tx + sx, ty + sy, 0.41], [0.08, 0.08, 0.83], dark, 'wood')
+    for i, c in enumerate((acc, rgb('#4a6fa5'), rgb('#c9503f'))):
+        T.box([tx - 0.55, ty, 0.92 + i * 0.065], [0.40 - i * 0.04, 0.28, 0.06], c, 'cloth', rot(0, 0, 8 * i - 6), 0.01)
+    T.tube([[tx + 0.45, ty, 0.90], [tx + 0.45, ty, 0.93], [tx + 0.45, ty, 1.02]], [0.13, 0.11, 0.025], dark, 'wood', 14).ball([tx + 0.45, ty, 1.21], 0.19, rgb('#4b93bd'), 'gloss', 3)
+    for a, z, q in ((0.3, 0.05, 0.09), (-0.5, -0.05, 0.07), (0.9, -0.03, 0.06)):  # land on the globe
+        T.ball([tx + 0.45 + 0.145 * math.sin(a), ty - 0.145 * math.cos(a), 1.21 + z], [q, q * 0.5, q], rgb('#7fb15a'), 'gloss', 2)
+    T.box([tx - 0.1, yb - 0.42, 0.46], [0.5, 0.42, 0.05], wood, 'wood', bevel=0.01).box([tx - 0.1, yb - 0.24, 0.92], [0.5, 0.05, 0.50], wood, 'wood', bevel=0.02)
+    T.build('teacher_table')
+    D = Mesh()  # a bench with a desk, for two
+    D.box([0, 0, 0.62], [1.35, 0.46, 0.05], wood, 'wood', rot(6, 0, 0), 0.012).box([0, -0.18, 0.50], [1.25, 0.03, 0.22], shade(wood, -0.12), 'wood').box([0, 0.52, 0.36], [1.35, 0.30, 0.05], wood, 'wood', bevel=0.012)
+    for sx in (-0.6, 0.6):
+        D.box([sx, 0, 0.30], [0.06, 0.40, 0.60], dark, 'wood').box([sx, 0.52, 0.17], [0.06, 0.24, 0.34], dark, 'wood').box([sx, 0.27, 0.06], [0.05, 0.6, 0.05], dark, 'wood')
+    D.box([-0.3, -0.02, 0.665], [0.26, 0.19, 0.035], acc, 'cloth', rot(6, 0, 8), 0.006).box([0.32, 0.0, 0.665], [0.26, 0.19, 0.03], rgb('#4a6fa5'), 'cloth', rot(6, 0, -10), 0.006)
+    desk = D.build('desk', link=False)
+    for i, (x, y) in enumerate(((-7.6, 3.6), (-7.6, 1.9), (-7.6, 0.2), (7.6, 2.6), (7.6, 0.9), (7.6, -0.8))):
+        place(desk, f'desk_{i}', (x, y, 0), (1 if x > 0 else -1) * -math.pi / 2, 1.0)
+    S = Mesh()  # shelf with books and school bags
+    S.box([-5.0, 5.05, 0.55], [2.2, 0.42, 1.1], dark, 'wood', bevel=0.02)
+    for z in (0.10, 0.58):
+        S.box([-5.0, 4.86, z + 0.22], [2.04, 0.10, 0.42], shade(wood, -0.7), 'wood')
+        x = -5.95
+        while x < -4.15:
+            w, h = r.uniform(0.06, 0.12), r.uniform(0.26, 0.38)
+            S.box([x + w / 2, 4.80, z + 0.02 + h / 2], [w * 0.94, 0.2, h], [acc, fol, rgb('#c9503f'), rgb('#e8c25a'), rgb('#4a6fa5'), rgb('#d9ccb0')][r.integers(6)], 'cloth', bevel=0.008)
+            x += w
+    for x, c in ((-5.55, rgb('#c9503f')), (-4.85, rgb('#4a6fa5'))):
+        S.box([x, 5.02, 1.33], [0.44, 0.24, 0.44], c, 'cloth', bevel=0.07).box([x, 4.88, 1.25], [0.32, 0.08, 0.20], shade(c, -0.2), 'cloth', bevel=0.03)
+    S.tube([[-4.25, 5.02, 1.10], [-4.25, 5.02, 1.30]], [0.09, 0.13], rgb('#c8714a'), 'wall', 14)
+    from make_prop import leaf as leaf_
+    for i in range(9):
+        leaf_(S, [-4.25, 5.02, 1.30], 0.32, 0.06, rot(0, -50 + 12 * (i % 3), i * 40), fol)
+    S.build('shelf')
+    C = Mesh()  # charts on the wall and a clock
+    for x, kind in ((-4.0, 'count'), (-5.9, 'fruit')):
+        C.box([x, yb - 0.13, 2.45], [1.35, 0.03, 1.5], np.array([0.80, 0.76, 0.64]), 'cloth').box([x, yb - 0.14, 3.21], [1.45, 0.05, 0.06], dark, 'wood').box([x, yb - 0.14, 1.69], [1.45, 0.05, 0.06], dark, 'wood')
+        for i in range(3):
+            for j in range(3):
+                c = [acc, rgb('#c9503f'), fol, rgb('#4a6fa5')][(i * 2 + j) % 4]
+                px, pz = x - 0.42 + j * 0.42, 2.92 - i * 0.46
+                if kind == 'fruit':
+                    C.ball([px, yb - 0.15, pz], [0.13, 0.02, 0.14], c, 'cloth', 2).ball([px + 0.04, yb - 0.155, pz + 0.16], [0.05, 0.012, 0.025], fol, 'cloth', 1)
+                else:
+                    for k in range(1 + (i * 3 + j) % 4):
+                        C.ball([px - 0.09 + 0.09 * (k % 3), yb - 0.15, pz + 0.06 - 0.11 * (k // 3)], [0.036, 0.015, 0.036], c, 'cloth', 1)
+    C.tube([[3.6, yb - 0.10, 3.75], [3.6, yb - 0.18, 3.75]], 0.34, dark, 'wood', 28).tube([[3.6, yb - 0.18, 3.75], [3.6, yb - 0.19, 3.75]], 0.29, cream, 'wall', 28)
+    C.box([3.6, yb - 0.21, 3.85], [0.03, 0.01, 0.20], dark * 0.3, 'wood').box([3.67, yb - 0.21, 3.75], [0.16, 0.01, 0.03], dark * 0.3, 'wood')
+    C.build('charts')
+
+
+def stall(r, kind, cloth, w=2.9, d=1.5):
+    """A market stall that looks to -Y: a striped roof on four poles, a table, and what is sold."""
+    M = Mesh()
+    wood, pale = rgb('#8d6240'), rgb('#e6d8b8')
+    for sx in (-1, 1):
+        for y, h in ((-d / 2, 2.05), (d / 2, 2.55)):
+            M.tube([[sx * w / 2, y, 0], [sx * w / 2, y, h]], 0.045, shade(wood, -0.15), 'wood', 8)
+    n = 9
+    for i in range(n):  # the roof hangs over in front, with a scalloped edge
+        x0 = -w / 2 - 0.2 + (w + 0.4) * i / n
+        c = cloth if i % 2 == 0 else pale
+        s = (w + 0.4) / n
+        a = np.linspace(0, math.pi, 7)
+        top = [[x0, d / 2 + 0.15, 2.62], [x0 + s, d / 2 + 0.15, 2.62], [x0 + s, 0, 2.38], [x0, 0, 2.38], [x0 + s, -d / 2 - 0.4, 2.02], [x0, -d / 2 - 0.4, 2.02], [x0 + s, -d / 2 - 0.42, 1.88], [x0, -d / 2 - 0.42, 1.88]]
+        edge = [[x0 + s / 2 + s / 2 * math.cos(q), -d / 2 - 0.42, 1.88 - 0.12 * math.sin(q)] for q in a]
+        f = [[0, 3, 2, 1], [3, 5, 4, 2], [5, 7, 6, 4], [14 - k for k in range(7)]]
+        M.add(np.array(top + edge), f, c, 'cloth')
+    M.box([0, 0, 0.74], [w - 0.15, d - 0.25, 0.07], wood, 'wood', bevel=0.015)
+    M.box([0, -d / 2 + 0.12, 0.40], [w - 0.2, 0.05, 0.66], shade(cloth, -0.25), 'cloth')
+    if kind in ('fruit', 'greens'):
+        goods = [('#d8452f', 0.085, 1), ('#f0912b', 0.085, 1), ('#e9c53a', 0.075, 1.25), ('#7ba83c', 0.085, 1)] if kind == 'fruit' else [('#5d9440', 0.13, 0.85), ('#d9553a', 0.075, 0.9), ('#6d3f7c', 0.075, 1.5), ('#c79a5c', 0.075, 0.9)]
+        for k, (c, q, tall) in enumerate(goods):  # baskets that lean to the viewer, each heaped with one thing
+            x = -w / 2 + 0.42 + k * (w - 0.84) / 3
+            M.tube([[x, -0.12, 0.77], [x, -0.12, 0.95]], [0.25, 0.32], rgb('#b98a4e'), 'wood', 14)
+            for i in range(16):
+                a, m = i * 2.4, 0.075 * math.sqrt(i)
+                M.ball([x + math.cos(a) * m, -0.12 + math.sin(a) * m, 0.98 + 0.13 * (1 - (m / 0.30) ** 2)], [q, q, q * tall], shade(rgb(c), r.uniform(-0.16, 0.06)), 'gloss', 1)
+        for k in range(2):  # sacks before the table
+            x = -0.8 + k * 1.6
+            M.ball([x, -d / 2 - 0.12, 0.24], [0.30, 0.26, 0.30], rgb('#b89a6a'), 'cloth', 2).ball([x, -d / 2 - 0.12, 0.47], [0.23, 0.20, 0.09], rgb(('#c9a13a', '#a8452f')[k]), 'gloss', 2, noise=0.12, seed=k)
+    elif kind == 'pots':
+        clay = rgb('#b8623c')
+        for k in range(6):
+            x, y, s = -1.05 + (k % 3) * 1.05, -0.28 if k < 3 else 0.30, (1.0, 0.8, 1.15)[k % 3]
+            z = 0.775
+            M.tube([[x, y, z], [x, y, z + 0.03 * s], [x, y, z + 0.17 * s], [x, y, z + 0.30 * s], [x, y, z + 0.35 * s], [x, y, z + 0.41 * s]], np.array([0.09, 0.13, 0.21, 0.13, 0.085, 0.125]) * s, shade(clay, (-0.15, 0.05, -0.05)[k % 3]), 'cloth', 18)
+            M.tube([[x, y, z + 0.155 * s], [x, y, z + 0.185 * s]], 0.214 * s, pale, 'cloth', 18, caps=False)
+        for x in (-0.75, 0.0, 0.8):
+            M.tube([[x, -d / 2 - 0.15, 0], [x, -d / 2 - 0.15, 0.05], [x, -d / 2 - 0.15, 0.24], [x, -d / 2 - 0.15, 0.42], [x, -d / 2 - 0.15, 0.50], [x, -d / 2 - 0.15, 0.57]], [0.13, 0.18, 0.28, 0.17, 0.11, 0.16], shade(clay, -0.08), 'cloth', 18)
+    else:  # cloth: rolls on the table and lengths that hang from the roof
+        cols = ['#c0397b', '#2f8f8a', '#e8a62e', '#4a5fb0', '#d2502f', '#7a9e3a']
+        for k in range(6):
+            x = -1.1 + k * 0.44
+            M.tube([[x, -0.45, 0.88], [x, 0.35, 0.88]], 0.105, rgb(cols[k]), 'cloth', 12)
+            if k < 5:
+                M.tube([[x + 0.22, -0.45, 1.06], [x + 0.22, 0.35, 1.06]], 0.105, rgb(cols[(k + 3) % 6]), 'cloth', 12)
+        for k in range(4):
+            x = -1.0 + k * 0.67
+            u = np.linspace(-0.24, 0.24, 13)
+            v = np.array([[x + a, d / 2 - 0.12 + 0.035 * math.sin(a * 38 + k), z] for z in (1.15, 2.42) for a in u])
+            f = [[j, j + 1, 14 + j, 13 + j] for j in range(12)]
+            M.add(v, f, rgb(cols[(k * 2 + 1) % 6]), 'cloth')
+    return M.build(f'stall_{kind}', link=False)
+
+
+def market(P):
+    """A village market: stalls behind the stage and at its sides, bunting above, houses at the back."""
+    r, acc = P.r, P.col['accent']
+    P.ground(trail=False, base=mix(P.col['ground'], rgb('#b08a5c'), np.array(0.82)))
+    colours = [rgb('#c0432f'), rgb('#2f7f8c'), rgb('#d98a1f'), rgb('#4f8a3f')]
+    data = {k: stall(r, k, c) for k, c in zip(('fruit', 'cloth', 'greens', 'pots'), colours)}
+    for i, (k, x, y, a) in enumerate((('greens', -5.4, 5.6, 0.12), ('fruit', -1.7, 6.0, 0.03), ('cloth', 2.0, 6.0, -0.03), ('pots', 5.7, 5.6, -0.12), ('pots', -9.0, 2.4, 1.05), ('fruit', 9.2, 2.2, -1.05), ('cloth', -10.2, -1.6, 1.4), ('greens', 10.4, -1.8, -1.4))):
+        place(data[k], f'stall_{i}', (x, y, float(P.height(x, y)) - 0.01), a, 1.0)
+        P.taken.append((x, y, 1.9))
+    walls = ['#f1e2c4', '#e9c9a2', '#dfe3d2', '#f0d2c4']
+    homes = [cottage(r, rgb(walls[i]), c, r.uniform(3.2, 3.9), 2.8, r.uniform(2.2, 2.7)) for i, c in enumerate((rgb('#b5533c'), mix(acc, rgb('#8a5a3a'), np.array(0.5)), rgb('#5b7f95')))]
+    for i, (x, y, a) in enumerate(((-9.2, 10.5, 0.25), (-4.4, 11.6, 0.08), (0.4, 11.9, 0.0), (5.2, 11.5, -0.08), (10.0, 10.2, -0.3), (-14.5, 5.0, 1.1), (14.8, 4.6, -1.1))):
+        place(homes[i % 3], f'house_{i}', (x, y, float(P.height(x, y)) - 0.06), a, 1.12)
+        P.taken.append((x, y, 2.7))
+    B = Mesh()  # bunting on tall poles
+    posts = [(-7.4, 4.9), (-3.55, 5.2), (0.15, 5.3), (3.85, 5.2), (7.6, 4.9)]
+    for x, y in posts:
+        B.tube([[x, y, 0], [x, y, 3.55]], 0.05, rgb('#7a5233'), 'wood', 8).ball([x, y, 3.58], 0.075, acc, 'gloss', 2)
+    flags = [rgb('#d2502f'), rgb('#e8b02e'), rgb('#2f8f8a'), rgb('#c0397b')]
+    for (x0, y0), (x1, y1) in zip(posts, posts[1:]):
+        at = lambda t: np.array([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 3.45 - 1.4 * t * (1 - t)])
+        B.tube([at(t) for t in np.linspace(0, 1, 13)], 0.012, rgb('#e6d8b8'), 'cloth', 5)
+        for k in range(9):
+            a, b = at((k + 0.62) / 9.5), at((k + 1.28) / 9.5)
+            tri = np.array([a, b, (a + b) / 2 - [0, 0, 0.30]])
+            B.add(np.concatenate([tri, tri + [0, 0.006, 0]]), [[0, 2, 1], [3, 4, 5]], flags[k % 4], 'cloth')  # seen from both sides
+    B.build('bunting')
+    C = Mesh()  # empty crates and a few baskets beside the stalls
+    wood = rgb('#a87c4c')
+    for x, y, z, a in ((-7.3, 5.9, 0, 10), (-7.3, 5.9, 0.42, -14), (7.8, 6.0, 0, 20), (-3.5, 6.5, 0, 5), (3.9, 6.6, 0, -12)):
+        for k in range(3):
+            for s in (-1, 1):
+                C.box(np.array([x, y, z + 0.08 + k * 0.14]) + rot(0, 0, a) @ np.array([0, s * 0.24, 0]), [0.62, 0.03, 0.10], shade(wood, -0.06 * k), 'wood', rot(0, 0, a))
+                C.box(np.array([x, y, z + 0.08 + k * 0.14]) + rot(0, 0, a) @ np.array([s * 0.30, 0, 0]), [0.03, 0.48, 0.10], shade(wood, -0.06 * k), 'wood', rot(0, 0, a))
+        C.box([x, y, z + 0.03], [0.58, 0.46, 0.03], shade(wood, -0.2), 'wood', rot(0, 0, a))
+    C.build('crates')
+    woodland(P, 12, ['broad', 'broad'], 0.3, 0.2, near=13)
+
+
+KINDS = {'forest': forest, 'river': river, 'meadow': meadow, 'mountains': mountains, 'village': village, 'house': house, 'interior': interior, 'school': school, 'market': market}
 
 
 def environment(d, seed):

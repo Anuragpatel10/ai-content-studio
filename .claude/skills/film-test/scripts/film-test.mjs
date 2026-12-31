@@ -114,7 +114,7 @@ async function models() {
   const run = (id) => { const tmp = path.join(work, 'tmp', id); fs.mkdirSync(tmp, { recursive: true }); return { tmp, signal }; };
   const jobs = [
     ...people.map((id) => async () => {
-      const r = run(id); const t = (x) => path.join(r.tmp, `${x}.glb`); const l = LOOKS[id]; const design = { id, name: id, species: id, description: '', clothing: 'scarf', materials: '', height: l.height, headScale: 1, colors: { body: l.body, belly: '#f3e3c8', accent: l.clothes, clothes: l.clothes, eyes: '#20160f' }, prompt: '', negativePrompt: '' };
+      const r = run(id); const t = (x) => path.join(r.tmp, `${x}.glb`); const l = LOOKS[id]; const design = { id, name: id, species: id, description: '', clothing: 'scarf', materials: '', height: l.height, headScale: 1, colors: { body: l.body, belly: '#f3e3c8', accent: l.accent ?? l.clothes, clothes: l.clothes, eyes: '#20160f' }, prompt: '', negativePrompt: '' };
       const { landmarks } = await blender('procedural', { kind: 'character', design, out: t('kit') }, r); await blender('process_model', { input: t('kit'), processed: t('processed'), optimized: t('optimized'), targetTriangles: 30_000, textureSize: 1024 }, r);
       await blender('rig', { input: t('optimized'), out: t('rigged'), kind: 'biped', ...(landmarks ? { landmarks } : {}) }, r); await blender('animate', { input: t('rigged'), out: path.join(work, 'people', `${id}.glb`), clips }, r);
     }),

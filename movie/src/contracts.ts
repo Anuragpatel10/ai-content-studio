@@ -44,10 +44,10 @@ export const Vec3 = z.tuple([z.number(), z.number(), z.number()]);
 export type Vec3 = z.infer<typeof Vec3>;
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
-export const SPECIES = ['rabbit', 'bear', 'cat', 'fox', 'dog', 'mouse', 'lion', 'elephant', 'monkey', 'bird', 'child', 'adult'] as const;
+export const SPECIES = ['rabbit', 'bear', 'cat', 'fox', 'dog', 'mouse', 'lion', 'elephant', 'monkey', 'bird', 'tiger', 'cow', 'tortoise', 'crocodile', 'child', 'adult'] as const;
 export const CLIPS = ['idle', 'walk', 'run', 'jump', 'talk', 'look', 'sit', 'dance', 'wave', 'point', 'clap', 'cheer', 'laugh', 'sad', 'surprised', 'sleep', 'nod'] as const;
 export type Clip = (typeof CLIPS)[number];
-export const PLACES = ['forest', 'river', 'village', 'house', 'mountains', 'interior', 'meadow'] as const;
+export const PLACES = ['forest', 'river', 'village', 'house', 'mountains', 'interior', 'meadow', 'school', 'market'] as const;
 export const PROP_KINDS = ['butterfly', 'bird', 'flower', 'lantern', 'treasure', 'tree', 'rock', 'mushroom', 'ball', 'star'] as const;
 
 export const Continuity = z.object({ checked: z.boolean(), corrected: z.number(), left: z.array(z.object({ scenes: z.array(z.string()), problem: z.string() })) });

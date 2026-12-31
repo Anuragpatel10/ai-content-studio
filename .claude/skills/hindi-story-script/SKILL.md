@@ -38,7 +38,7 @@ One scene is one block, with an empty line between scenes. See [the example](exa
 | Videos, **simple** voices | **No.** One voice reads the whole scene, the name too. Let the narrator tell it: मिनी बोली, "उठो!" |
 | 3D film | The AI studio writes its own script from a brief. Give it the story, and correct its lines at the script approval |
 
-In a 3D film every scene must be playable by the kit: the animals, places, things and movements in `movie/src/contracts.ts` (`SPECIES`, `PLACES`, `PROP_KINDS`, `CLIPS`). Nobody can hold things yet.
+In a 3D film every scene must be playable by the kit: the animals, places, things and movements in `movie/src/contracts.ts` (`SPECIES`, `PLACES`, `PROP_KINDS`, `CLIPS`). Small things (ball, flower, lantern, treasure, mushroom, star) can be held, carried and given away, but not thrown, caught or eaten.
 
 ## 4. Check
 

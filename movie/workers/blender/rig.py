@@ -161,6 +161,14 @@ def weigh(p, J, lab):
         w = 1 - smooth(1.2 * r, 1.6 * r, d)
         W['head'] += w
         left = left - w
+    if 'shell' in J:  # a tortoise's shell is hard: all of it moves as one, and an arm that swings past does not bend it
+        c = J['shell']
+        e = np.hypot((p[:, 0] - c[0]) / np.linalg.norm(J['shell_side'] - c), (z - c[2]) / np.linalg.norm(J['shell_top'] - c))
+        w = smooth(-0.004 * H, 0.022 * H, p[:, 1] - c[1]) * (1 - smooth(1.02, 1.10, e)) * left
+        W['chest'] += 0.35 * w  # the same mixture everywhere, so that it stays hard and still follows a bent back
+        W['spine'] += 0.40 * w
+        W['hips'] += 0.25 * w
+        left = left - w
     for S, sg in (('L', 1), ('R', -1)):
         side = sg * p[:, 0]
         if f'ear_{S}' in J:
