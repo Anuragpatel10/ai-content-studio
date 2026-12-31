@@ -1,6 +1,6 @@
 ---
 name: film-test
-description: "Makes the same eight short 3D films after a change to this repository's film engine and compares them with the last accepted pictures: finds new faults (a back to the viewer, things that jump, a ball that floats, a missing movement), says which known faults are gone, and shows every changed shot before and after. Needs no AI, database, voices or running studio. Use it before and after a change in movie/src/cinematography.ts, movie/src/agents/story.ts or staging.ts, movie/engine or movie/workers/blender, when working on a film fault from TODO.md, or when the user asks whether a change broke the films. To judge one finished film, use film-review."
+description: "Makes the same nine short 3D films after a change to this repository's film engine and compares them with the last accepted pictures: finds new faults (a back to the viewer, things that jump, a ball that floats, a missing movement), says which known faults are gone, and shows every changed shot before and after. Needs no AI, database, voices or running studio. Use it before and after a change in movie/src/cinematography.ts, movie/src/agents/story.ts or staging.ts, movie/engine or movie/workers/blender, when working on a film fault from TODO.md, or when the user asks whether a change broke the films. To judge one finished film, use film-review."
 ---
 
 # Film test

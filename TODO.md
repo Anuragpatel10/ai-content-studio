@@ -71,7 +71,7 @@ Found by the skill `kit-character`, which also shows when they are gone: `node .
 | P2-13 | Elephant: one scarf end lies over the trunk, held things are away from its hands, and the skin is pulled out in `look` | ✅ | – | The check of the elephant has no fault, and the scarf hangs on the chest |
 | P2-14 | Adult: close shots aim below the face (`faceAt` in `cinematography.ts`), and skin shows between shirt and hem | ✅ | – | The check of the adult has no fault, and no skin shows at the hips |
 | P2-15 | Interior: the white rug is so bright that a light character on it looks washed out | ✅ | – | The rabbit stands out clearly on the rug |
-| P2-16 | Interior: the side walls end just before the stage, so a close look to the side can show past them, as it did in the new classroom (`interior` in `make_environment.py`) | ⬜ | – | A close shot to the left and one to the right show only the room |
+| P2-16 | Interior: the side walls end just before the stage, so a close look to the side can show past them, as it did in the new classroom (`interior` in `make_environment.py`) | ✅ | – | A close shot to the left and one to the right show only the room |
 
 ### More characters and places (31 December 2026)
 

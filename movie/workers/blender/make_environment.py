@@ -576,16 +576,16 @@ def interior(P):
     wood, acc, fol = rgb('#a8764a'), P.col['accent'], P.col['foliage']
     wall = mix(P.col['ground'], rgb('#f3e3c8'), np.array(0.72))
     F = Mesh()
-    F.box([0, 0, -0.08], [18, 15, 0.08], shade(wood, -0.55), 'wood')
+    F.box([0, -6.25, -0.08], [18, 27.5, 0.08], shade(wood, -0.55), 'wood')
     for i in range(30):  # floor boards
-        F.box([-8.7 + i * 0.6, -1.0, -0.03], [0.585, 13.2, 0.06], shade(wood, r.uniform(-0.18, 0.08)), 'wood', bevel=0.008)
+        F.box([-8.7 + i * 0.6, -7.2, -0.03], [0.585, 25.6, 0.06], shade(wood, r.uniform(-0.18, 0.08)), 'wood', bevel=0.008)
     F.build('floor')
     W = Mesh()
     yb = 5.4
     for x0, x1, z0, z1 in ((-9, 1.6, 0, 4.4), (4.4, 9, 0, 4.4), (1.6, 4.4, 0, 1.2), (1.6, 4.4, 3.1, 4.4)):  # back wall around the window
         W.box([(x0 + x1) / 2, yb, (z0 + z1) / 2], [x1 - x0, 0.2, z1 - z0], wall, 'wall')
-    for s in (1, -1):
-        W.box([s * 9, 0, 2.2], [0.2, 11, 4.4], shade(wall, -0.06), 'wall')
+    for s in (1, -1):  # they go on far past the camera, or a look to the side would show where they end
+        W.box([s * 9, -7.25, 2.2], [0.2, 25.5, 4.4], shade(wall, -0.06), 'wall')
     W.box([0, yb - 0.13, 0.55], [18, 0.07, 1.1], mix(wall, wood, np.array(0.45)), 'wood').box([0, yb - 0.17, 1.12], [18, 0.12, 0.09], wood, 'wood', bevel=0.02).box([0, yb - 0.17, 0.09], [18, 0.12, 0.18], shade(wood, -0.2), 'wood', bevel=0.02)
     W.box([0, 1.5, 4.5], [18, 8, 0.1], shade(wall, -0.12), 'wall')  # ceiling, short of the camera
     for x in (-6.5, -2.2, 6.6):
@@ -653,17 +653,21 @@ def school(P):
     cream, dark = np.array([0.88, 0.84, 0.74]), shade(wood, -0.35)
     yb = 5.4
     F = Mesh()  # stone tiles, never bright
-    F.box([0, -4, -0.08], [18, 23, 0.08], rgb('#7d6a55'), 'wall')
+    F.box([0, -6.25, -0.08], [18, 27.5, 0.08], rgb('#7d6a55'), 'wall')
     for i in range(15):
         for j in range(18):
             F.box([-8.4 + i * 1.2, -15.0 + j * 1.2, -0.03], [1.185, 1.185, 0.06], shade(rgb('#b08a66' if (i + j) % 2 else '#a27c5a'), r.uniform(-0.10, 0.04)), 'wall', bevel=0.008)
+    more = np.random.default_rng(1)  # tiles behind the camera; with chance of their own, so that the books keep their colours
+    for i in range(15):
+        for j in range(-4, 0):
+            F.box([-8.4 + i * 1.2, -15.0 + j * 1.2, -0.03], [1.185, 1.185, 0.06], shade(rgb('#b08a66' if (i + j) % 2 else '#a27c5a'), more.uniform(-0.10, 0.04)), 'wall', bevel=0.008)
     F.build('floor')
     W = Mesh()
     W.box([0, yb, 2.2], [18, 0.2, 4.4], wall, 'wall')
     for s in (1, -1):  # side walls, each with a window; they go on past the camera, or a look to the side would show where they end
-        for y0, y1, z0, z1 in ((-15.5, 0.6, 0, 4.4), (3.4, 5.5, 0, 4.4), (0.6, 3.4, 0, 1.3), (0.6, 3.4, 3.2, 4.4)):
+        for y0, y1, z0, z1 in ((-20, 0.6, 0, 4.4), (3.4, 5.5, 0, 4.4), (0.6, 3.4, 0, 1.3), (0.6, 3.4, 3.2, 4.4)):
             W.box([s * 9, (y0 + y1) / 2, (z0 + z1) / 2], [0.2, y1 - y0, z1 - z0], shade(wall, -0.06), 'wall')
-        W.box([s * 8.88, -5, 0.55], [0.06, 21, 1.1], shade(low, -0.06), 'wall').box([s * 8.85, -5, 1.13], [0.10, 21, 0.07], dark, 'wood')
+        W.box([s * 8.88, -7.25, 0.55], [0.06, 25.5, 1.1], shade(low, -0.06), 'wall').box([s * 8.85, -7.25, 1.13], [0.10, 25.5, 0.07], dark, 'wood')
         W.box([s * 9.5, 2.0, 2.25], [0.04, 3.6, 2.6], rgb('#bfe6ff'), 'glow_white')
         for y, z, sy, sz in ((0.6, 2.25, 0.12, 2.0), (3.4, 2.25, 0.12, 2.0), (2.0, 1.3, 2.9, 0.12), (2.0, 3.2, 2.9, 0.12), *((0.6 + k * 0.56, 2.25, 0.04, 1.9) for k in range(1, 5))):
             W.box([s * 8.95, y, z], [0.16, sy, sz], cream, 'wood', bevel=0.012)

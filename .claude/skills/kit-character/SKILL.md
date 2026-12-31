@@ -61,6 +61,7 @@ Rules of the set. The check measures the first three:
 - **The stage is flat and empty:** x -6 to 6, z -4 to 4 (in Blender y is the other way round: -y is towards the camera). Things that stand there are walked through. Only grass and flowers may: name them `grass…`, `flowers…` or `meadow_flowers…`, and the engine lets them sink where somebody stands.
 - **The camera side is free**, because the cameras stand at +z. `P.free()` keeps scattered things out of both; what you place by hand is not checked by it.
 - **The world does not end** inside a picture. The ground is 96 m wide, and fog hides the rest.
+- **A room has walls on both sides up to z 20**, and floor as far, or a look to the side goes past them. The check looks to both sides in every place whose usual light in `SUN` is `interior`.
 - Names of materials matter. `ground`, `bark`, `rock`, `wood` and `wall` get photographed surfaces, a name with `leaf`, `foliage`, `grass`, `flower` or `petal` sways in the wind, and `water` becomes water.
 - Colours come from `P.col`, so that a design can change them. Chance comes from `P.r`, so that it is the same every time.
 
