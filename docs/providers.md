@@ -92,6 +92,10 @@ The [media generator](../utils/ai-video-generator.js) tries configured OpenAI an
 
 Set `PEXELS_API_KEY` or `PIXABAY_API_KEY` to search and cache stock footage and photos. Check the source and license for each asset before confirming rights. `VIDEO_MOTION_EFFECT=kenburns` applies zoom and pan. Choose `static` for fixed slides with crossfades.
 
+### FLUX.2 on this computer
+
+When FLUX.2 klein is installed in `.tools/comfyui` (or in the folder named by `COMFYUI_DIR`), it draws one picture for every scene, free and offline, and goes before the other picture services. The AI that writes the scripts describes the scenes. ComfyUI is started when needed and stopped when idle. The pictures fill the screen, with the captions drawn on them. Look at every picture before you publish: some come out wrong.
+
 ## Video
 
 Local slideshow rendering is the default. To add generated clips, choose a provider in **Channel setup**, select hybrid mode and set a planned duration and paid-seconds cap. The app uses these settings to decide how many scenes to request. Provider defaults and billing rules can change the actual cost.

@@ -44,6 +44,10 @@ function backdrop(width, height, index, photo) {
 }
 
 async function drawSlide(card, index, count, file, { width, height } = { width: 1920, height: 1080 }) {
+  if (card.pictureOnly) {
+    await sharp(card.image).rotate().resize(width, height, { fit: 'cover' }).flatten().png().toFile(file);
+    return;
+  }
   const vertical = height > width;
   const unit = Math.min(width, height);
   const left = Math.round(unit * 0.105);

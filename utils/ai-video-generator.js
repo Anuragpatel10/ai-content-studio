@@ -14,7 +14,8 @@ const { MediaGenerationService } = require('./media-generation-service');
 const { StockBRollService } = require('./stock-broll-service');
 const { drawSlide, drawSlides, renderSlidesToVideo } = require('./slide-renderer');
 const { timedScriptScenes } = require('./scene-repair-service');
-const { buildBurnFilter } = require('./kinetic-captions-service');
+const { buildBurnFilter, writeCaptionArtifacts } = require('./kinetic-captions-service');
+const { drawLocalPicture } = require('./local-pictures');
 const {
   isLoudnormEnabled,
   buildLoudnormFilter,
@@ -521,6 +522,20 @@ class AIVideoGenerator {
     }
   }
 
+  /** Draws the planned scenes in order. The first picture of a character is the guide for its later ones, so it keeps its look. */
+  async drawPlannedPictures(plan, dir) {
+    const files = [];
+    for (const [i, { prompt, cast }] of plan.entries()) {
+      const first = cast.length ? plan.findIndex(item => item.cast[0] === cast[0]) : i;
+      const guide = first < i ? files[first] : null;
+      const file = path.join(dir, `scene-${i + 1}.png`);
+      const text = guide ? `${cast[0]} looks the same as in image 1, with the same shape and colours, but the pose and the place are new. ${prompt}` : prompt;
+      files.push(await drawLocalPicture(text, file, { reference: guide }));
+      this.logger.info(`Picture ${i + 1} of ${plan.length} is drawn`);
+    }
+    return files;
+  }
+
   async generateImage(prompt, imagePath) {
     await fs.mkdir(path.dirname(imagePath), { recursive: true });
 
@@ -883,7 +898,7 @@ class AIVideoGenerator {
     const weights = scenes.map(scene => scene.duration);
     weights[weights.length - 1] += Math.max(0, duration - weights.reduce((sum, weight) => sum + weight, 0));
     const images = await this.filterLocalImageAssets(visualAssets);
-    const cards = this.createSlideCards(script, scenes, images);
+    const cards = this.createSlideCards(script, scenes, images, options.picturesLead);
     const dir = await fs.mkdtemp(path.join(path.dirname(outputPath), 'slides-'));
     const videoPath = path.join(dir, 'visual.mp4');
     let keepStills = false;
@@ -892,7 +907,11 @@ class AIVideoGenerator {
       await renderSlidesToVideo(stills, duration, videoPath, {
         motionEffect: options.motionEffect, weights
       });
-      await this.addAudioToVideo(videoPath, audioPath, outputPath, options);
+      // The narration is on the slides already, except when the pictures fill the screen.
+      const captions = options.picturesLead && await writeCaptionArtifacts(scenes, options.measuredSeconds || duration,
+        path.join(dir, 'captions'), { styleId: options.captionStyle || 'clean-bottom', width: 1920, height: 1080 });
+      await this.addAudioToVideo(videoPath, audioPath, outputPath, captions?.burnPath
+        ? { ...options, burnCaptions: true, captionsPath: captions.burnPath } : options);
       if (options.productionId) {
         this.slidePaths = stills;
         keepStills = true;
@@ -909,7 +928,7 @@ class AIVideoGenerator {
     // Timeline moves change the printed progress marker, not the scene's subject.
     const original = production.assets?.sceneManifest?.originalOrder?.indexOf(scene.id);
     const image = images[(original >= 0 ? original : scene.position) % Math.max(1, images.length)];
-    const [card] = this.createSlideCards(production.script || {}, [scene], image ? [image] : []);
+    const [card] = this.createSlideCards(production.script || {}, [scene], image ? [image] : [], production.assets?.video?.picturesLead);
     const dir = path.join(this.dataRoot, 'assets', 'scenes');
     await fs.mkdir(dir, { recursive: true });
     const file = path.join(dir, randomUUID() + '.png');
@@ -921,7 +940,7 @@ class AIVideoGenerator {
     };
   }
 
-  createSlideCards(script, scenes, images) {
+  createSlideCards(script, scenes, images, picturesLead = false) {
     const brief = (text, limit) => {
       const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
       if (cleaned.length <= limit) return cleaned;
@@ -934,7 +953,8 @@ class AIVideoGenerator {
       return {
         title: brief(title, 110),
         body: title === scriptText ? '' : brief(scriptText, 165),
-        image: images.length ? images[index % images.length] : null
+        image: images.length ? images[index % images.length] : null,
+        pictureOnly: Boolean(picturesLead && images.length)
       };
     });
   }

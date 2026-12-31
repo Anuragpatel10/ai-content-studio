@@ -13,3 +13,11 @@ test('Hindi is drawn with the font of the project and joined letters', async () 
   assert.ok(joined.width < apart.width * 0.85, `${joined.width} and ${apart.width}`);
   assert.match(buildBurnFilter('/tmp/a.ass'), /shaping=complex/);
 });
+
+test('A caption line ends where the speaker pauses', () => {
+  const { buildSRT } = require('../utils/kinetic-captions-service');
+  const lines = buildSRT([{ scriptText: 'घड़े में पानी है, कौआ बहुत प्यासा है, पर उसकी चोंच पानी तक पहुँचती ही नहीं, तो बताओ, अब वह क्या करे?', duration: 8 }], 8, { styleId: 'clean-bottom' })
+    .split('\n').filter(line => /\p{Script=Devanagari}/u.test(line));
+  assert.equal(lines[0], 'घड़े में पानी है, कौआ बहुत प्यासा है,');
+  assert.equal(lines.at(-1).endsWith('करे?'), true);
+});

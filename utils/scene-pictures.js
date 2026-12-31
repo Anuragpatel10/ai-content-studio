@@ -1,0 +1,37 @@
+'use strict';
+
+/** Turns a script into one picture description per scene. FLUX.2 needs plain English that says everything the picture must show. */
+const { scriptScenes } = require('./scene-repair-service');
+
+const LOOK = "Warm children's picture book illustration, soft gouache and coloured pencil texture, rounded friendly shapes, rich sunny colours, gentle light, detailed full-page scenery";
+
+async function planScenePictures(writer, script) {
+  const scenes = scriptScenes(script);
+  const answer = await writer.generateText(`You direct the pictures of a narrated video. Write one picture description for each of its ${scenes.length} scenes, for an image model that knows nothing about the story.
+
+Title: ${script.title || ''}
+${scenes.map((scene, i) => `Scene ${i + 1} (${scene.label}): ${scene.scriptText}`).join('\n')}
+
+Rules:
+- Write in English, whatever the language of the script.
+- "characters": for each recurring character, one exact description of kind, size, colours, eyes and clothes. Give a character only what it really has.
+- "look": one style for all pictures, in one sentence. For a story for children use: ${LOOK}. For other videos choose what suits the subject.
+- "picture": one moment that can be seen, in 40 to 80 words: how many characters there are (such as "exactly one crow"), what each does, its feelings, the place, the light and the kind of shot. Show things as they are in that scene, such as "dry cracked mud" for a pond without water. List the characters in "who".
+- Every picture has a full setting painted to all four edges: foreground, middle and a background with a sky, landscape or room. "place": the setting that most scenes share, in one sentence with its fixed objects and their colours; repeat what is seen of it in each picture. Mostly wide shots that show the whole character and the whole object.
+- Only what an eye could really see: whole, unbroken objects. Never a cutaway, cross-section, see-through wall, diagram or arrow. What is hidden, such as water deep in a pot, is told by the character's face and pose instead.
+- The lower fifth of each picture is calm ground, because captions are put there.
+- No text, letters, numbers, logos or split pictures. The last scenes, such as a goodbye, also show the characters and never a button or a screen.
+
+Reply with JSON only: {"look":"…","place":"…","characters":[{"name":"…","description":"…"}],"scenes":[{"who":["…"],"picture":"…"}]}`, { maxTokens: 6000, keepLanguage: true });
+  const plan = JSON.parse(answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1));
+  if (!Array.isArray(plan.scenes) || plan.scenes.length !== scenes.length || plan.scenes.some(scene => typeof scene?.picture !== 'string' || !scene.picture.trim())) {
+    throw new Error('The descriptions of the pictures do not match the scenes');
+  }
+  const known = new Map((plan.characters || []).map(item => [item.name, item.description]));
+  return plan.scenes.map(({ who, picture }) => {
+    const cast = (Array.isArray(who) ? who : []).filter(name => known.has(name));
+    return { cast, prompt: [...cast.map(name => `${name} is ${known.get(name)}`), picture, plan.look || LOOK, 'No text, no letters'].map(part => part.trim().replace(/\.$/, '')).join('. ') };
+  });
+}
+
+module.exports = { planScenePictures };

@@ -3,6 +3,9 @@ const path = require('path');
 const fs = require('fs').promises;
 const { Logger } = require('../utils/logger');
 const { AIVideoGenerator } = require('../utils/ai-video-generator');
+const { AITextService } = require('../utils/ai-text-service');
+const { localPicturesReady } = require('../utils/local-pictures');
+const { planScenePictures } = require('../utils/scene-pictures');
 const { SceneRepairService, scriptScenes, timedScriptScenes } = require('../utils/scene-repair-service');
 
 class ProductionManagementAgent {
@@ -254,7 +257,10 @@ class ProductionManagementAgent {
     
     try {
       const { script } = productionData;
-      
+
+      const drawn = await this.drawScenePictures(productionData);
+      if (drawn) return drawn;
+
       // Generate visual assets using DALL-E
       const visualPrompts = this.createVisualPromptsFromScript(script);
       const visualAssets = [];
@@ -476,7 +482,8 @@ class ProductionManagementAgent {
           estimatedDuration: productionData.assets.audio.measuredSeconds || productionData.estimatedDuration,
           allowSilent: productionData.assets.audio.intentionalSilence === true,
           captionStyle: productionData.captionStyle,
-          motionEffect: productionData.motionEffect
+          motionEffect: productionData.motionEffect,
+          picturesLead: productionData.assets.video.picturesLead === true
         }
       );
 
@@ -548,6 +555,27 @@ class ProductionManagementAgent {
   }
 
   // Helper method to create visual prompts from script content
+  /** One picture for each scene, drawn on this computer. Null when that is not possible, so the other ways are used. */
+  async drawScenePictures(productionData) {
+    if (!localPicturesReady()) return null;
+    const writer = new AITextService(this.credentials?.credentials || this.credentials || {}, { allowEnvFallback: this.credentials?.allowEnvFallback });
+    if (!writer.isAvailable()) return null;
+    try {
+      const plan = await planScenePictures(writer, productionData.script);
+      this.logger.info(`Drawing ${plan.length} pictures with FLUX.2 on this computer...`);
+      const visualAssets = await this.aiVideoGenerator.drawPlannedPictures(plan, path.join(this.resolveDataRoot(), 'assets', productionData.id));
+      productionData.assets.video = {
+        visualAssets, picturesLead: true, pictureProvider: 'flux2_local', picturePrompts: plan.map(item => item.prompt),
+        duration: productionData.estimatedDuration, format: 'mp4', resolution: '1920x1080', fps: 30, generatedWith: 'AI'
+      };
+      productionData.timeline.videoGenerated = new Date().toISOString();
+      return visualAssets;
+    } catch (error) {
+      this.logger.error(`Pictures could not be drawn on this computer: ${error.message}`, error);
+      return null;
+    }
+  }
+
   createVisualPromptsFromScript(script) {
     const prompts = [];
     

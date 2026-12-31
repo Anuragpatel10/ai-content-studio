@@ -258,7 +258,7 @@ test('Script review survives restart, renders only the approved edit, and export
   const env = process.env;
   // Never let a developer's .env select real providers or notification endpoints.
   process.env = Object.fromEntries(Object.entries(env).filter(([key]) =>
-    /^(path|systemroot|temp|tmp|home|userprofile|ffmpeg_path|ffprobe_path|windir|lang|ai_settings_file|hindi_voice_dir)$/i.test(key)));
+    /^(path|systemroot|temp|tmp|home|userprofile|ffmpeg_path|ffprobe_path|windir|lang|ai_settings_file|comfyui_dir|hindi_voice_dir)$/i.test(key)));
   process.env.API_KEY = 'review-test';
   process.env.LOCAL_LLM_BASE_URL = 'http://127.0.0.1:1/v1';
   let agent, server;

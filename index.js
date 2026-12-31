@@ -26,6 +26,7 @@ const { ShortsRepurposingService } = require('./utils/shorts-repurposing-service
 const { AudienceEngagementService } = require('./utils/audience-engagement-service');
 const { GrowthExperimentService } = require('./utils/growth-experiment-service');
 const { AITextService } = require('./utils/ai-text-service');
+const { localPicturesReady } = require('./utils/local-pictures');
 const { DiscoverabilityService } = require('./utils/discoverability-service');
 const { listRecipes, applyRecipeToGeneration } = require('./utils/channel-recipes');
 const { listCaptionStyles, isValidCaptionStyle } = require('./utils/kinetic-captions-service');
@@ -429,7 +430,7 @@ class YouTubeAutomationAgent {
 
     const hasText = this.credentials.hasAITextProvider();
     const hasGemini = Boolean(creds.gemini?.apiKey || process.env.GEMINI_API_KEY);
-    const hasImages = Boolean(creds.openai?.apiKey || process.env.OPENAI_API_KEY || hasGemini);
+    const hasImages = Boolean(localPicturesReady() || creds.openai?.apiKey || process.env.OPENAI_API_KEY || hasGemini);
     const hasElevenLabs = Boolean(
       (creds.elevenLabs?.apiKey || process.env.ELEVENLABS_API_KEY) &&
       (creds.elevenLabs?.voiceId || process.env.ELEVENLABS_VOICE_ID)

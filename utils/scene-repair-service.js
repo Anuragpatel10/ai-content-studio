@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const fs = require('fs').promises;
 const path = require('path');
+const { writeCaptionArtifacts } = require('./kinetic-captions-service');
 const sharp = require('sharp');
 const { getMediaDuration, runFFmpeg } = require('./ffmpeg');
 const { ProvenanceService } = require('./provenance-service');
@@ -620,7 +621,14 @@ class SceneRepairService {
 
     const audioPath = await this.rebuildNarration(productionId, scenes, bundle.assets?.audio?.path, timestamp);
     const allIntentionalSilence = scenes.every(scene => scene.narrationStatus === 'intentional_silence');
-    await this.videoGenerator.addAudioToVideo(visualPath, audioPath, finalPath, { allowSilent: allIntentionalSilence });
+    // Full-screen pictures carry no text of their own, so their captions are drawn into the video.
+    const burned = captionsPath && bundle.assets?.video?.picturesLead
+      ? await writeCaptionArtifacts(scenes, scenes.reduce((sum, scene) => sum + scene.duration, 0), captionsPath.replace(/\.srt$/, '_burned'),
+        { styleId: bundle.assets.captions?.shortStyle || 'clean-bottom', width: 1920, height: 1080 })
+      : null;
+    await this.videoGenerator.addAudioToVideo(visualPath, audioPath, finalPath, {
+      allowSilent: allIntentionalSilence, ...(burned?.burnPath && { burnCaptions: true, captionsPath: burned.burnPath })
+    });
     await fs.unlink(visualPath).catch(() => {});
     if (captionsPath) await fs.writeFile(captionsPath, this.buildSRT(scenes));
     const stats = await fs.stat(finalPath);

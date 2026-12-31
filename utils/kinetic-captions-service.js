@@ -56,7 +56,7 @@ const CAPTION_STYLES = {
     uppercase: false,
     fontName: 'Arial',
     fontSize9x16: 54,
-    fontSize16x9: 48,
+    fontSize16x9: 60,
     primaryColour: '&H00FFFFFF',
     highlightColour: '&H00FFFFFF',
     outlineColour: '&H00000000',
@@ -170,9 +170,16 @@ function buildTimedWords(scenes = [], totalDuration = 0) {
 function chunkTimedWords(timedWords, wordsPerChunk = 3) {
   const chunks = [];
   const size = Math.max(1, Number(wordsPerChunk) || 3);
-  for (let index = 0; index < timedWords.length; index += size) {
-    const group = timedWords.slice(index, index + size);
-    if (!group.length) continue;
+  const pause = item => /[,;:.!?।॥]["'”’)]*$/u.test(item?.word || '');
+  for (let index = 0; index < timedWords.length;) {
+    let count = size;
+    if (size >= 5) { // whole lines read best when they end where the speaker pauses
+      const window = timedWords.slice(index, index + size + 1);
+      const last = window.findLastIndex(pause);
+      if (last >= 2) count = last + 1;
+    }
+    const group = timedWords.slice(index, index + count);
+    index += count;
     chunks.push({
       words: group,
       start: group[0].start,
@@ -199,7 +206,9 @@ function buildKineticASS(scenes, totalDuration, options = {}) {
   const width = Number(options.width || 1080);
   const height = Number(options.height || 1920);
   const vertical = height >= width;
-  const fontSize = vertical ? (style.fontSize9x16 || 76) : (style.fontSize16x9 || 56);
+  // Hindi letters come out much smaller than Latin ones at the same size.
+  const hindi = !vertical && scenes.some(scene => /\p{Script=Devanagari}/u.test(scene.scriptText || ''));
+  const fontSize = Math.round((vertical ? (style.fontSize9x16 || 76) : (style.fontSize16x9 || 56)) * (hindi ? 1.8 : 1));
   const marginV = vertical ? (style.marginV9x16 || 320) : (style.marginV16x9 || 80);
   const marginH = vertical ? 64 : 110;
 
