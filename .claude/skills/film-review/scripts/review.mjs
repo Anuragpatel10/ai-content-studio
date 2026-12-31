@@ -61,9 +61,9 @@ if (!motion) {
         const actor = x.actors.includes(c); const key = `${s.environment.id}/${c.id}`; const old = last.get(key);
         const moves = !actor && c.motion !== 'none' || ['butterfly', 'bird'].includes(kinds.get(c.id));
         // Inside a scene time goes on, so nobody may jump. Between scenes a character may have walked; a thing that lies there may not.
-        if (old && !moves && flat(old.to, c.from) > 0.4 && (old.n === sc.n || !actor)) hint(sc, t, `${c.id} jumps ${flat(old.to, c.from).toFixed(1)} m, from ${old.shot} to ${x.shotId}`);
-        last.set(key, { to: c.to, n: sc.n, shot: x.shotId });
-        if (!actor && c.motion === 'none') { const by = x.actors.find((a) => flat(mid(a.from, a.to), mid(c.from, c.to)) < 0.45); if (by && Math.max(c.from[1], c.to[1]) > 0.25) hint(sc, t, `${c.id} is ${Math.max(c.from[1], c.to[1]).toFixed(1)} m high at ${by.id}. Is it held, or does it float or sit on the head?`); }
+        if (old && !moves && !c.heldBy && !old.held && flat(old.to, c.from) > 0.4 && (old.n === sc.n || !actor)) hint(sc, t, `${c.id} jumps ${flat(old.to, c.from).toFixed(1)} m, from ${old.shot} to ${x.shotId}`);
+        last.set(key, { to: c.to, n: sc.n, shot: x.shotId, held: !!c.heldBy });
+        if (!actor && c.motion === 'none' && !c.heldBy) { const by = x.actors.find((a) => flat(mid(a.from, a.to), mid(c.from, c.to)) < 0.45); if (by && Math.max(c.from[1], c.to[1]) > 0.25) hint(sc, t, `${c.id} is ${Math.max(c.from[1], c.to[1]).toFixed(1)} m high at ${by.id}. Is it held, or does it float or sit on the head?`); }
         if (actor && SHOWN.includes(c.animation) && x.type !== 'over-the-shoulder') {
           const me = mid(c.from, c.to); const to = Math.atan2(eye[0] - me[0], eye[2] - me[2]) * 180 / Math.PI; const off = Math.abs(((facing(c, at) - to + 540) % 360 + 360) % 360 - 180);
           if (off > 100) hint(sc, t, `${c.id} has the movement "${c.animation}" with the back to the viewer (${Math.round(off)}° away, ${x.shotId})`);

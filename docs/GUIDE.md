@@ -246,6 +246,8 @@ Claude judges the pages, so open the source of anything that matters. Stories in
 
 **Library** keeps 3D characters and places, so that they look the same in every film. Choose one or more, then **Make a film with these**. Select a picture to turn the model around, read its description and see which films used it. Saving the same character again keeps the earlier version too.
 
+**Characters can hold things.** Say in your story who picks up, carries or gives away a ball, flower, lantern, treasure, mushroom or star. They cannot throw or eat it yet.
+
 **Real surfaces in new 3D films**, below the library, gives ground, bark, rock, wood and walls the grain of photographs from [Poly Haven](https://polyhaven.com). They are free, also for videos that earn money. The first 3D film loads them once, about 9 MB; without internet that film gets smooth surfaces and its log says so. Films you already have do not change. A new version of an old film follows the switch.
 
 **Who is in it** in the New film form lets you choose up to six of your **Characters**. They look and sound as you saved them. To use the same 3D model each time, save it to the library: a model that was made from one of your characters is linked to it by itself. For another model, open it in the library and choose **Link**, or **Save as a new character**. If you change the looks of a character later, the next film makes a new model.

@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fitScenes, checkScript, ruleBoards, ruleScript, keepStanding, missingMoves, missingThings } from '../src/agents/story.ts';
+import { fitScenes, checkScript, ruleBoards, ruleScript, keepStanding, missingHolds, missingMoves, missingThings } from '../src/agents/story.ts';
 import { newestSteps } from '../src/steps.ts';
 import { fitVoices, subtitlesOf } from '../src/agents/staging.ts';
 import { AGENTS } from '../src/agents/index.ts';
-import { cutOff, faceAt, hidden, onScreen, outOfSight, planCamera, settle, sleepOn, sleepsAway, stay, together, turnedAway, walksThrough } from '../src/cinematography.ts';
+import { cutOff, faceAt, feelsAway, hidden, onScreen, outOfSight, planCamera, settle, sleepOn, sleepsAway, stay, strayThings, together, turnedAway, walksThrough } from '../src/cinematography.ts';
 import { grown, lanes, pieces } from '../engine/EnvironmentManager.ts';
 import { closest, RIGHT_ARM, rightIsNear } from '../src/clips.ts';
 import { AGENT_IDS, CLIPS, MOVES, SceneConfig, Script, sceneFrames, frameCount } from '../src/contracts.ts';
@@ -212,7 +212,7 @@ test('a wave is made with the arm that the camera sees', () => {
 test('characters move without jumps, and the walk fits the distance', () => {
   for (const s of shots) { const at = new Map<string, any>(); for (const b of s) for (const a of b.actors) { if (at.has(a.id)) assert.deepEqual(a.from, at.get(a.id)); at.set(a.id, a.to); } }
   const [b] = settle([{ ...shots[0][0], actors: [{ id: 'rabbit', from: [-6, 0, 0], to: [6, 0, 9], animation: 'walk' }] }], 2, heights); assert.equal(b.actors[0].animation, 'run'); assert.ok(b.actors[0].to[2] <= 4);
-  const still = (more: object) => ({ ...shots[0][0], props: [], actors: [{ id: 'rabbit', from: [1, 0, 0] as any, to: [1, 0, 0] as any, animation: 'sad' as const, ...more }] });
+  const still = (more: object) => ({ ...shots[0][0], props: [], actors: [{ id: 'rabbit', from: [1, 0, 0] as any, to: [1, 0, 0] as any, animation: 'idle' as const, ...more }] });
   const l = settle([{ ...still({}), actors: [{ id: 'rabbit', from: [-1, 0, 0], to: [1, 0, 0], animation: 'walk' }] }, still({}), still({ rotationY: 10 }), still({})], 12, heights); assert.deepEqual(l.map((x) => x.actors[0].rotationY), [undefined, 90, 10, 10], 'standing still keeps the last direction');
   const cam = planCamera({ ...l[1], type: 'close-up' }, heights, 0); assert.ok(cam.position[0] > 2, 'and the camera goes to where the face is');
 });
@@ -275,4 +275,46 @@ test('mouths come from the sounds, or from the loudness, and only for characters
   const l = { sceneId: 'scene-2', speaker: 'rabbit', at: 12.5, sec: 1, mouth: m }; const s = { sceneId: 'scene-2', characters: [{ id: 'rabbit', model: 'x', scale: 1 }] };
   assert.deepEqual(speechOf(s, 10, [l, { ...l, speaker: 'narrator' }, { ...l, sceneId: 'scene-1' }, { ...l, mouth: undefined }]), [{ id: 'rabbit', at: 2.5, sec: 1, mouth: m }]);
   const one = structuredClone(film[0]); assert.ok(SceneConfig.parse(one)); assert.equal(SceneConfig.parse(one).speech, undefined, 'older films stay as they are'); assert.equal(SceneConfig.parse({ ...one, speech: [{ id: 'rabbit', at: 0, sec: 1, mouth: [[0, 'open']] }] }).speech!.length, 1);
+});
+
+const ids = new Set(['ball', 'lamp']); const big = { ...sizes, ball: 0.35, lamp: 0.5, mouse: 0.5 };
+test('a small thing lies where it was left, until somebody takes it or it rolls', () => {
+  const at = (x: number, more = {}) => ({ ...thing('ball', [x, 0, 1]), ...more }); const b = (...props: any[]) => plan('wide', 'rabbit', [cue('rabbit', [0, 0, 0]), cue('fox', [1.5, 0, 0])], props);
+  const run = (l: any[], start?: Map<string, any>) => settle(l, 3 * l.length, big, { ids, start }).map((x) => x.props[0]);
+  assert.deepEqual(run([b(at(1)), b(at(-2)), b(at(3))]).map((p) => p.to), [[1, 0, 1], [1, 0, 1], [1, 0, 1]]); assert.deepEqual(run([b(at(-2))], new Map([['ball', [1, 0, 1]]]))[0].to, [1, 0, 1], 'also from the scene before');
+  const [, roll, after] = run([b(at(1)), b(at(1, { to: [3, 0, 1] })), b(at(0))]); assert.deepEqual([roll.from, roll.to, after.to], [[1, 0, 1], [3, 0, 1], [3, 0, 1]]);
+  const [, held, , down] = run([b(at(1)), b(at(1, { heldBy: 'fox' })), b(at(1, { heldBy: 'fox' })), b(at(-5))]); assert.equal(held.heldBy, 'fox'); assert.ok(held.to[1] > 0.3 && Math.abs(held.to[0] - 1.5) < 0.4); assert.equal(down.to[1], 0); assert.ok(Math.abs(down.to[0] - 1.5) < 0.5, 'put down beside whoever had it');
+  const scenes = [{ place: 'a', stands: [], shots: [b(at(1))] }, { place: 'a', stands: [], shots: [b(at(-2))] }, { place: 'b', stands: [], shots: [b(at(-2))] }]; assert.deepEqual(stay(scenes, big, (l, _i, start) => settle(l, 3, big, { ids, start })).map((x) => x[0].props[0].to[0]), [1, 1, -2]);
+});
+test('things in hands: said or drawn in the air, one each, not too big, and hands that are full do not clap', () => {
+  const run = (actors: any[], ...props: any[]) => settle([plan('medium', actors[0].id, actors, props)], 3, big, { ids })[0]; const fox = (more = {}) => cue('fox', [0, 0, 0], more); const air = thing('ball', [0.1, 0.9, 0]);
+  assert.equal(run([fox()], air).props[0].heldBy, 'fox'); assert.equal(run([fox()], { ...air, motion: 'bob' }).props[0].heldBy, undefined); assert.equal(run([fox()], thing('butterfly', [0.1, 0.9, 0])).props[0].heldBy, undefined, 'a butterfly sits where it wants');
+  assert.deepEqual(run([fox()], { ...air, from: [3, 0.9, 0], to: [3, 0.9, 0] }).props[0].to, [3, 0, 0], 'nothing hangs in the air');
+  const two = run([fox()], { ...thing('ball', [0, 0, 0]), heldBy: 'fox' }, { ...thing('lamp', [0, 0, 0]), heldBy: 'fox' }); assert.deepEqual(two.props.map((p) => p.heldBy), ['fox', undefined]);
+  assert.equal(run([cue('mouse', [0, 0, 0])], { ...thing('lamp', [0, 0, 0]), heldBy: 'mouse' }).props[0].heldBy, undefined, 'too big'); assert.equal(run([fox()], { ...air, heldBy: 'nobody' }).props[0].heldBy, 'fox');
+  const a = run([fox({ animation: 'clap', lookAt: 'ball' })], { ...air, heldBy: 'fox' }).actors[0]; assert.deepEqual([a.animation, a.lookAt], ['cheer', undefined]);
+  const go = run([{ ...fox({ animation: 'walk' }), to: [2, 0, 0] }], { ...air, heldBy: 'fox' }).props[0]; assert.ok(Math.abs(go.to[0] - go.from[0] - 2) < 0.01, 'it goes along');
+  const film = (props: any[]) => ({ ...film3(plan('wide', 'fox', [fox()], [])), props }) as Shot; assert.deepEqual(strayThings([film([thing('ball', [1, 0, 0])]), film([{ ...air, heldBy: 'fox' }]), film([thing('ball', [0.3, 0, 0])])], ids), []);
+  assert.match(strayThings([film([thing('ball', [1, 0, 0])]), film([thing('ball', [3, 0, 0])]), film([air])], ids).join(), /jumps.*hangs in the air/);
+});
+test('a script that puts something into hands finds out when nobody holds it', () => {
+  const props = [{ ...script.props[0], id: 'red-ball', name: 'Lal Gend', kind: 'ball' as const }, { ...script.props[0], id: 'tree', name: 'Tree', kind: 'tree' as const }];
+  const n = (action: string, heldBy?: string) => missingHolds({ ...script.scenes[0], action, props: ['red-ball', 'tree'] }, [{ props: [{ id: 'red-ball', heldBy }] }], props).length;
+  for (const t of ['Mini picks up the red ball', 'The bear is holding a big shiny ball', 'She carries the Lal Gend home', 'He hugs his ball']) { assert.equal(n(t), 1, t); assert.equal(n(t, 'fox'), 0, t); }
+  for (const t of ['Mini looks at the ball', 'Mini hugs the tree', 'She holds still and watches the ball', 'Mini never picks up the ball', 'They hug and the ball rolls away']) assert.equal(n(t), 0, t);
+});
+test('a sad scene shows somebody sad, and the thing somebody walks to is in the picture', () => {
+  const n = (action: string, animation = 'sit') => missingMoves({ ...script.scenes[0], cast: ['fox'], action }, [{ actors: [{ animation }] }]).length;
+  assert.equal(n('Bholu sits alone on the bank, slumped and sad'), 1); assert.equal(n('Bholu sits alone, sad', 'sad'), 0); for (const t of ['Bholu is no longer sad', 'He is not sad']) assert.equal(n(t), 0, t);
+  const s = film3(plan('wide', 'fox', [{ ...cue('fox', [-3.2, 0, 0], { animation: 'walk' }), to: [-0.1, 0, 0] }], [thing('ball', [0.5, 0, 0])])); const p = onScreen({ ...s, camera: planCamera(plan('wide', 'fox', s.actors, s.props), big, 0) }, 'ball', 0.35, 0.5)!; assert.ok(Math.abs(p[0]) < 0.9, `${p}`);
+});
+test('who shows a feeling never has their back to the viewer', () => {
+  const back = plan('wide', 'fox', [cue('fox', [0, 0, -3], { animation: 'sad', rotationY: 180 })]); assert.match(feelsAway(film3(back)).join(), /fox has their back/); assert.equal(feelsAway(film3(plan('wide', 'fox', [cue('fox', [0, 0, -3], { rotationY: 180 })]))).length, 0, 'to look at the river is fine');
+  const beside = settle([plan('two-shot', 'fox', [cue('fox', [-0.5, 0, 0], { animation: 'laugh', lookAt: 'rabbit' }), cue('rabbit', [0.5, 0, 0], { animation: 'laugh', lookAt: 'fox' })])], 3, sizes)[0]; assert.deepEqual(beside.actors.map((a) => a.lookAt), ['rabbit', 'fox'], 'friends still look at each other');
+  let k = 0; let bad = 0; const next = () => { k = (k * 16807 + 11) % 2147483647; return k / 2147483647; };
+  for (let i = 0; i < 600; i++) {
+    const who = (id: string, x: number) => cue(id, [x + next(), 0, next() * 5 - 3], { animation: ['sad', 'surprised', 'laugh', 'idle', 'cheer'][Math.floor(next() * 5)], ...(next() < 0.5 ? { lookAt: id === 'fox' ? 'rabbit' : 'butterfly' } : { rotationY: next() * 360 }) });
+    const b = plan(['wide', 'medium', 'two-shot', 'close-up', 'low-angle'][i % 5], 'fox', [who('fox', -2), who('rabbit', 0.8)], [thing('butterfly', [next() * 6 - 3, 1, next() * 6 - 3], 'flutter')]); const [s] = settle([b], 3, sizes); bad += feelsAway(film3(s, i)).length;
+  }
+  assert.ok(bad <= 6, `${bad} of 600`);
 });

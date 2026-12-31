@@ -82,9 +82,9 @@ const turnOf = (x, a) => {
 function faultsOf(f, { movie, script, heights, notes }) {
   const list = []; const add = (name, detail = '') => list.push({ name, detail }); const last = new Map();
   for (const n of notes) add(n);
-  for (const m of [...script.scenes.flatMap((sc) => story.missingMoves(sc, movie.scenes.find((x) => x.sceneId === sc.id).shots, script.cast)), ...story.missingThings(script)]) add(m);
+  for (const m of [...script.scenes.flatMap((sc) => story.missingMoves(sc, movie.scenes.find((x) => x.sceneId === sc.id).shots, script.cast)), ...story.missingThings(script), ...script.scenes.flatMap((sc) => story.missingHolds(sc, movie.scenes.find((x) => x.sceneId === sc.id).shots, script.props)), ...movie.scenes.flatMap((s) => G.strayThings(s.shots, story.smallOf(script)))]) add(m);
   for (const s of movie.scenes) for (const x of s.shots) {
-    for (const m of [...G.turnedAway(x), ...G.sleepsAway(x), ...G.walksThrough(x, heights), ...G.outOfSight(x, heights)]) add(m);
+    for (const m of [...G.turnedAway(x), ...G.sleepsAway(x), ...G.feelsAway(x), ...G.walksThrough(x, heights), ...G.outOfSight(x, heights)]) add(m);
     for (const a of x.actors) { const off = turnOf(x, a); if (x.type !== 'over-the-shoulder' && SHOWN.includes(a.animation) && off > 100) add(`${x.shotId}: ${a.id} is ${a.animation} with the back to the viewer`, `${off}° away`); }
     for (const c of [...x.actors, ...x.props]) {
       const actor = x.actors.includes(c); const key = `${s.environment.id}/${c.id}`; const old = last.get(key);

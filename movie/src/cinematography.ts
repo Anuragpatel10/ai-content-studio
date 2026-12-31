@@ -104,8 +104,9 @@ function cameraAt(shot: Board, heights: Record<string, number>, index: number, f
     const [xs, zs] = [ends.map((p) => p[0]), ends.map((p) => p[2])]; target = [(Math.max(...xs) + Math.min(...xs)) / 2, usual * tall, (Math.max(...zs) + Math.min(...zs)) / 2];
   }
   if (type === 'wide') { // keep the whole path and everyone in it
-    // While somebody walks, the trees need not be in it: the camera can be nearer.
-    const walks = shot.actors.some((a) => flat(a.from, a.to) > 0.3); const all = cues.filter((c) => c === cue || !walks || !('motion' in c) || c.motion !== 'none').flatMap((c) => [c.from, c.to]); const xs = all.map((p) => p[0]); const zs = all.map((p) => p[2]);
+    // While somebody walks, the trees need not be in it: the camera can be nearer. The small thing they walk to is.
+    const goal = (c: { id: string; from: Vec3 }) => (heights[c.id] ?? 1) < 0.6 && shot.actors.some((a) => flat(a.from, a.to) > 0.3 && flat(a.to, c.from) < 1.2);
+    const walks = shot.actors.some((a) => flat(a.from, a.to) > 0.3); const all = cues.filter((c) => c === cue || !walks || !('motion' in c) || c.motion !== 'none' || goal(c)).flatMap((c) => [c.from, c.to]); const xs = all.map((p) => p[0]); const zs = all.map((p) => p[2]);
     height = Math.max(height, 2.1, (Math.max(...xs) - Math.min(...xs) + 2.2 * h) / ASPECT);
     target = [(Math.max(...xs) + Math.min(...xs)) / 2, Math.max(aim * h, height * 0.32), (Math.max(...zs) + Math.min(...zs)) / 2];
   }
@@ -141,10 +142,10 @@ function cameraAt(shot: Board, heights: Record<string, number>, index: number, f
   return c;
 }
 
-type Path = { id: string; from: Vec3; to: Vec3; motion?: string };
+type Path = { id: string; from: Vec3; to: Vec3; motion?: string; heldBy?: string };
 /** How near two may come, by their sizes. Things that fly or are small are no obstacle. */
 const room = (a: Path, b: Path, heights: Record<string, number>) => {
-  const wide = (c: Path) => (c.motion === undefined ? 0.25 * (heights[c.id] ?? 1) : c.motion !== 'none' || c.from[1] > 0.2 || (heights[c.id] ?? 0) < 0.5 ? 0 : 0.12 * heights[c.id]);
+  const wide = (c: Path) => (c.heldBy ? 0 : c.motion === undefined ? 0.25 * (heights[c.id] ?? 1) : c.motion !== 'none' || c.from[1] > 0.2 || (heights[c.id] ?? 0) < 0.5 ? 0 : 0.12 * heights[c.id]);
   const [x, y] = [wide(a), wide(b)]; return x && y ? x + y : 0;
 };
 const STEPS = 24;
@@ -172,6 +173,23 @@ export function walksThrough(shot: Shot, heights: Record<string, number>): strin
   return shot.actors.flatMap((a, i) => all.filter((b, k) => (k > i) && collide(a, b, heights)).map((b) => `${shot.shotId}: ${a.id} and ${b.id} walk through each other`));
 }
 
+/** Things that can be held, and where they were left at the end of the scene before. */
+export interface Small { ids: Set<string>; start?: Map<string, Vec3> }
+/** Feelings, which a viewer reads in the face. */
+const FEELS = ['sad', 'surprised', 'laugh', 'cheer', 'clap', 'dance'];
+/** Who holds what. A thing that was drawn in the air beside somebody, without a word about it, is in their hands. Everybody holds one thing, and nothing that is too big for them. */
+function inHands(b: Board, heights: Record<string, number>, small: Set<string>): Board {
+  const full = new Set<string>(); const fits = (p: PropCue, id: string) => (heights[p.id] ?? 0.4) <= 0.8 * (heights[id] ?? 1);
+  const props = [...b.props].sort((x, y) => Number(!!y.heldBy) - Number(!!x.heldBy)).map((p): PropCue => {
+    const { heldBy, ...loose } = p; const mid = mix(p.from, p.to, 0.5); const far = (a: ActorCue) => flat(mix(a.from, a.to, 0.5), mid) / (heights[a.id] ?? 1);
+    const by = b.actors.find((a) => a.id === heldBy)?.id ?? (small.has(p.id) && p.motion === 'none' && p.from[1] > 0.1 && p.to[1] > 0.1 ? b.actors.filter((a) => far(a) < 0.8 && p.from[1] < 1.3 * (heights[a.id] ?? 1)).sort((x, y) => far(x) - far(y))[0]?.id : undefined);
+    if (!by || !small.has(p.id) || full.has(by) || !fits(p, by)) return loose; full.add(by); return { ...loose, heldBy: by };
+  });
+  const has = (id: string) => new Set(props.filter((p) => p.heldBy === id).map((p) => p.id));
+  const actors = b.actors.map((a) => { if (!full.has(a.id)) return a; const c = { ...a }; if (c.lookAt && has(a.id).has(c.lookAt)) delete c.lookAt; if (c.animation === 'clap') c.animation = 'cheer'; return c; }); // full hands cannot clap
+  return { ...b, actors, props: b.props.map((p) => props.find((x) => x.id === p.id)!) };
+}
+
 const SHARED = ['laugh', 'cheer', 'clap', 'dance'];
 /** What friends do together is seen together: when two who are near each other laugh, and only near shots of one of them show it, such a shot becomes a shot of two. */
 export function together(boards: Board[]): Board[] {
@@ -180,17 +198,24 @@ export function together(boards: Board[]): Board[] {
   return boards.map((b) => { const does = near(b) ? pair(b) : null; if (!does || seen.has(does)) return b; seen.add(does); return { ...b, type: 'two-shot' as const }; });
 }
 /** Make a storyboard playable: one unbroken path per actor, positions on the set, gaits that fit the distance, and the exact length. */
-export function settle(boards: Board[], sceneSec: number, heights: Record<string, number>): Board[] {
-  const total = boards.reduce((a, b) => a + b.duration, 0); const where = new Map<string, Vec3>(); const faced = new Map<string, number>();
+export function settle(boards: Board[], sceneSec: number, heights: Record<string, number>, small: Small = { ids: new Set() }): Board[] {
+  const total = boards.reduce((a, b) => a + b.duration, 0); const where = new Map<string, Vec3>([...(small.start ?? [])].filter(([id]) => small.ids.has(id))); const faced = new Map<string, number>();
   const led = new Map<string, { asked: Vec3; got: Vec3 }>(); // who ended elsewhere than the board says
   const keep = (v: Vec3, prop: boolean): Vec3 => [Math.max(-6, Math.min(6, v[0])), prop ? Math.max(0, Math.min(4, v[1])) : 0, Math.max(-4, Math.min(4, v[2]))];
-  return together(boards).map((b) => {
+  return together(boards.map((b) => inHands(b, heights, small.ids))).map((b) => {
     const duration = (b.duration / total) * sceneSec;
     const walk = <T extends { id: string; from: Vec3; to: Vec3 }>(c: T, prop: boolean): T => {
       const from = where.get(c.id) ?? keep(c.from, prop); const to = keep(c.to, prop); const l = led.get(c.id);
       return { ...c, from, to: l && flat(l.asked, to) < 0.15 ? l.got : to };
     };
-    const props = b.props.map((p) => walk(p, true));
+    // A small thing lies where it was left, until somebody takes it or it is said to move.
+    const lies = (p: PropCue): PropCue => {
+      if (p.heldBy) { const by = b.actors.find((a) => a.id === p.heldBy)!; return { ...p, from: where.get(by.id) ?? keep(by.from, false), to: keep(by.to, false), motion: 'none' }; }
+      const was = where.get(p.id); if (!small.ids.has(p.id) || p.motion !== 'none' || flat(p.from, p.to) > 0.05) return walk(p, true);
+      const down = keep([p.to[0], 0, p.to[2]], true); const at = !was ? down : was[1] < 0.1 ? was : flat(was, down) < 1.6 ? down : keep([was[0], 0, was[2] + 0.2], true); // put down near whoever had it
+      return { ...p, from: at, to: at };
+    };
+    let props = b.props.map(lies);
     const ways = b.actors.map((x) => walk(x, false)).map((x, i, all) => {
       // Whoever comes to somebody for the first time comes from the side, so that their face is seen and not their back.
       const [dx, dz] = [x.from[0] - x.to[0], x.from[2] - x.to[2]]; const n = Math.hypot(dx, dz); if (where.has(x.id) || n < 0.5) return x;
@@ -202,7 +227,7 @@ export function settle(boards: Board[], sceneSec: number, heights: Record<string
       const way = around(a, [...ways.filter((_, k) => k !== i), ...props], heights, !where.has(a.id)); if (way === a) continue;
       led.set(a.id, { asked: keep(b.actors[i].to, false), got: way.to }); ways[i] = way;
     }
-    for (const c of [...ways, ...props]) where.set(c.id, c.to);
+    for (const c of ways) where.set(c.id, c.to);
     const ends = (id: string, p: Vec3) => { where.set(id, p); const l = led.get(id); if (l) l.got = p; return p; };
     const actors = ways.map((a) => {
       const speed = flat(a.from, a.to) / duration / (heights[a.id] ?? 1);
@@ -210,6 +235,7 @@ export function settle(boards: Board[], sceneSec: number, heights: Record<string
       if (speed > 3) { const to = ends(a.id, mix(a.from, a.to, 3 / speed)); return { ...a, to, animation: 'run' as const }; } // too far for the time
       return { ...a, animation: a.animation === 'jump' ? 'jump' as const : speed > 1.7 ? 'run' as const : 'walk' as const };
     });
+    props = props.map((p) => { const by = p.heldBy && actors.find((a) => a.id === p.heldBy); return by ? { ...p, from: by.from, to: by.to } : p; });
     const all = [...actors, ...props]; const at = (id: string) => { const c = all.find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; };
     // Someone who stands still with no direction keeps the last one, as the engine does. Said here, so that the camera finds the face.
     // Whoever looks at someone turns to them, and whoever walks faces the way they go, whatever direction was also written down.
@@ -227,6 +253,20 @@ export function settle(boards: Board[], sceneSec: number, heights: Record<string
       }
       faced.set(a.id, facing(c, at)); return c;
     });
+    // A feeling is for the viewer, also at a river, where everybody faces the water. A near shot stands before the face of its subject, elsewhere the camera is in front of the stage.
+    const star = turned.find((a) => a.id === b.subject); const close = !['wide', 'two-shot', 'tracking', 'over-the-shoulder'].includes(b.type); const sees = (a: ActorCue) => !!a.lookAt && !!at(a.lookAt);
+    const awayFrom = (a: ActorCue, side: number) => (((facing(a, at) - side + 540) % 360) + 360) % 360 - 180;
+    for (const a of [...turned].sort((x, y) => Number(y === star) - Number(x === star))) { // the subject first, because in a near shot the camera follows its face
+      if (!FEELS.includes(a.animation) || flat(a.from, a.to) > 0.05 || (b.type === 'two-shot' && turned.some((o) => o.id === a.lookAt))) continue; // the camera of a shot of two stands beside them
+      const lead = turned.find((x) => x.id === b.subject); const side = lead && close && flat(lead.from, lead.to) < 0.05 && (a !== star || sees(a)) ? facing(lead, at) : 0;
+      const off = awayFrom(a, side); if (Math.abs(off) <= (sees(a) ? 100 : a === star && close ? 75 : 50)) continue;
+      // Half to the viewer, and half to whoever is nearest.
+      const other = turned.filter((o) => o.id !== a.id).sort((x, y) => flat(x.to, a.to) - flat(y.to, a.to))[0]; const across = other ? (other.to[0] - a.to[0]) * Math.cos((side * Math.PI) / 180) : 0; const way = Math.abs(across) > 0.2 ? Math.sign(across) : off < 0 ? -1 : 1;
+      const { lookAt: _, ...felt } = a; turned[turned.indexOf(a)] = { ...felt, rotationY: Math.round((((side + way * 35 + 540) % 360) + 360) % 360 - 180) }; if (Math.abs(side) < 90) faced.set(a.id, side + way * 35);
+    }
+    // In the hands: before the body. The engine finds the exact place, this one is for the camera.
+    props = props.map((p) => { const by = p.heldBy && turned.find((a) => a.id === p.heldBy); if (!by) return p; const h = heights[by.id] ?? 1; const go = heading(facing(by, at)); const off: Vec3 = [go[0] * 0.3 * h, 0.4 * h, go[2] * 0.3 * h]; return { ...p, from: round(add(by.from, off)), to: round(add(by.to, off)) }; });
+    for (const p of props) where.set(p.id, p.to);
     return { ...b, duration, actors: turned, props };
   });
 }
@@ -279,6 +319,20 @@ export function cutOff(shot: Seen & { subject?: string }, heights: Record<string
 }
 /** Who does something that nobody can see because another is in the way. */
 export const outOfSight = (shot: Shot, heights: Record<string, number>): string[] => (shot.type === 'over-the-shoulder' ? [] : hidden(shot, heights).filter((x) => x.acts && x.share > 0.5).map((x) => `${shot.shotId}: ${x.by} hides ${x.id}, who should be seen (${shot.actors.find((a) => a.id === x.id)!.animation})`));
+/** Who shows a feeling with the back to the camera. */
+export function feelsAway(shot: Shot): string[] {
+  const at = (id: string) => { const c = [...shot.actors, ...shot.props].find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; }; if (shot.type === 'over-the-shoulder') return [];
+  return shot.actors.filter((a) => { const seen = onScreen(shot, a.id, 1, 0.5); if (!seen || Math.abs(seen[0]) > 1) return false; const d = sub(eyeAt(shot, 0.5), mix(a.from, a.to, 0.5)); const n = Math.hypot(d[0], d[2]); const f = heading(facing(a, at)); return FEELS.includes(a.animation) && n > 0.05 && (f[0] * d[0] + f[2] * d[2]) / n < -0.25; }).map((a) => `${shot.shotId}: ${a.id} has their back to the viewer (${a.animation})`);
+}
+/** Small things that hang in the air, or lie somewhere else than in the shot before though nobody took them. */
+export function strayThings(shots: Shot[], small: Set<string>): string[] {
+  const last = new Map<string, PropCue>();
+  return shots.flatMap((s) => s.props.filter((p) => small.has(p.id)).flatMap((p) => {
+    const was = last.get(p.id); last.set(p.id, p); if (p.heldBy) return s.actors.some((a) => a.id === p.heldBy) ? [] : [`${s.shotId}: ${p.id} is held by ${p.heldBy}, who is not there`];
+    if (p.motion === 'none' && flat(p.from, p.to) <= 0.05 && p.from[1] > 0.1) return [`${s.shotId}: ${p.id} hangs in the air`];
+    return was && !was.heldBy && was.to[1] < 0.1 && flat(was.to, p.from) > 0.3 ? [`${s.shotId}: ${p.id} jumps to another place`] : [];
+  }));
+}
 /** Who sleeps with their back to the camera. */
 export function sleepsAway(shot: Shot): string[] {
   const at = (id: string) => { const c = [...shot.actors, ...shot.props].find((x) => x.id === id); return c ? mix(c.from, c.to, 0.5) : null; }; const eye = eyeAt(shot, 0.5);
@@ -302,9 +356,10 @@ export function sleepOn(shots: Board[], asleep: Set<string>): Board[] {
 /**
  * Things that stand, such as a tree, stay where they are: in every shot of a scene, and in later scenes at the same spot. It is the same spot
  * when somebody begins the scene where they were at the end of the last one in that place. `stands`: the ids of such things in the scene.
+ * `settled` also gets where every other thing was left, for the small ones that lie on the ground.
  */
-export function stay(scenes: { place: string; stands: string[]; shots: Board[] }[], heights: Record<string, number>, settled: (shots: Board[], i: number) => Board[]): Board[][] {
-  const known = new Map<string, { things: Map<string, Vec3>; people: Map<string, Vec3>; asleep: Set<string> }>();
+export function stay(scenes: { place: string; stands: string[]; shots: Board[] }[], heights: Record<string, number>, settled: (shots: Board[], i: number, start: Map<string, Vec3>) => Board[]): Board[][] {
+  const known = new Map<string, { things: Map<string, Vec3>; left: Map<string, Vec3>; people: Map<string, Vec3>; asleep: Set<string> }>();
   return scenes.map((s, i) => {
     const was = known.get(s.place); const same = !!was && s.shots[0].actors.some((a) => was.people.has(a.id) && flat(was.people.get(a.id)!, a.from) < 0.6);
     const things = new Map<string, Vec3>(same ? was.things : []); let shots = s.shots;
@@ -314,8 +369,8 @@ export function stay(scenes: { place: string; stands: string[]; shots: Board[] }
       if (inside && !own) continue; // somebody has their place there now
       things.set(id, at); shots = shots.map((b) => ({ ...b, props: [...b.props.filter((p) => p.id !== id), cue] }));
     }
-    const asleep = new Set(same ? was.asleep : []); const done = settled(sleepOn(shots, asleep), i); const people = new Map(same ? was.people : []); for (const b of done) for (const a of b.actors) people.set(a.id, a.to);
-    known.set(s.place, { things, people, asleep }); return done;
+    const asleep = new Set(same ? was.asleep : []); const left = new Map(same ? was.left : []); const done = settled(sleepOn(shots, asleep), i, left); for (const b of done) for (const p of b.props) left.set(p.id, p.to); const people = new Map(same ? was.people : []); for (const b of done) for (const a of b.actors) people.set(a.id, a.to);
+    known.set(s.place, { things, left, people, asleep }); return done;
   });
 }
 /** Where the subject's head is in the picture at a moment, as −1…1 across and up; null when it is behind the camera. */

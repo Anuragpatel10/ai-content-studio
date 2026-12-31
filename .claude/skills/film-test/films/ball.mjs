@@ -1,4 +1,4 @@
-/** A small thing: it lies on the ground through two scenes, and is picked up by somebody small and somebody big. */
+/** A small thing: it lies on the ground through two scenes, and is picked up by somebody small (drawn in the air at them, as an AI did) and somebody big (said with `heldBy`). */
 import { at, film, shot } from '../scripts/parts.mjs';
 export default film('ball', {
   about: 'A ball stays where it lies, and is held',
@@ -11,6 +11,6 @@ export default film('ball', {
     { id: 'scene-3', place: 'meadow', duration: 3, action: 'The mouse holds the ball and laughs.', shots: [
       shot('medium', 'mouse', 3, [at('bear', 'idle', [-1.2, 0], { rotationY: 20 }), at('mouse', 'laugh', [0.2, 0], { rotationY: 10 })], [['ball', [0.2, 0.68, 0]]])] },
     { id: 'scene-4', place: 'meadow', duration: 3, action: 'The bear holds the ball.', shots: [
-      shot('medium', 'bear', 3, [at('bear', 'idle', [-1.2, 0], { rotationY: 20 }), at('mouse', 'look', [0.2, 0], { lookAt: 'bear' })], [['ball', [-1.2, 1.4, 0]]])] },
+      shot('medium', 'bear', 3, [at('bear', 'idle', [-1.2, 0], { rotationY: 20 }), at('mouse', 'look', [0.2, 0], { lookAt: 'bear' })], [['ball', [1.6, 0, 0.6], [1.6, 0, 0.6], 'none', 'bear']])] },
   ],
 });

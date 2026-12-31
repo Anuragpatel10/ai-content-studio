@@ -15,6 +15,8 @@ Clips in every new character GLB: `idle walk run jump talk look sit dance wave p
 - **Look** turns the head to all sides, so with a `lookAt` it becomes `idle`, which keeps the face on the other.
 - **Plants:** grass and flowers sink into the ground where somebody stands or walks, and before a near camera (`lanes` in `engine/EnvironmentManager.ts`). The set model itself is not changed.
 - **Cheer, clap and dance** are turned half to the viewer, because raised arms do not show from the side.
+- **Small things** (ball, flower, lantern, treasure, mushroom, star) lie where they were left until somebody takes them. `heldBy` in a prop cue puts one into the hands of a character: the engine places it before the chest and bends the arms around it (`engine/Hold.ts`), with any clip and any model that has arms. `wave` and `point` keep one hand on it.
+- **Feelings** are turned half to the viewer (`settle`), also at a river.
 - **Trees and rocks** stay where they are in all scenes of a place, as long as somebody begins the scene where they ended the last one (`keepStanding` in `story.ts`, `stay` in `cinematography.ts`).
 - **Pointing** goes straight ahead, so set `lookAt` to the thing. **Sleeping** is done sitting. **Waving** uses the left arm, or `wave_r` when the right one is nearer the camera; the engine chooses.
 - **Faces:** laugh, cheer, surprised, sad and sleep also move the mouth or the eyelids (`feel` in `engine/Face.ts`). A mouth that speaks keeps to its words.

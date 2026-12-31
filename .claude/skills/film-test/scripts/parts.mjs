@@ -2,11 +2,11 @@
 export const LOOKS = {
   bear: { height: 1.5, body: '#8a5a34', clothes: '#c0392b' }, mouse: { height: 0.7, body: '#9a9aa5', clothes: '#2e86de' }, rabbit: { height: 1, body: '#e8dccb', clothes: '#3d9a6a' },
 };
-export const THINGS = { ball: '#e2453c', tree: '#4e8f3f', butterfly: '#ff9d3c' };
+export const THINGS = { ball: '#e2453c', tree: '#4e8f3f', butterfly: '#ff9d3c', lantern: '#c98a2b', flower: '#e86aa6' };
 /** Somebody in a shot: at('bear', 'sad', [x, z], { to: [x, z], lookAt, rotationY }). */
 export const at = (id, animation, [x, z], { to, ...more } = {}) => ({ id, animation, from: [x, 0, z], to: to ? [to[0], 0, to[1]] : [x, 0, z], ...more });
-/** Things are [id, from, to, motion]; the last two may be left out. */
-export const shot = (type, subject, duration, actors, things = [], more = {}) => ({ type, subject, duration, movement: 'static', purpose: '', transition: { type: 'cut', duration: 0 }, actors, props: things.map(([id, from, to = from, motion = 'none']) => ({ id, from, to, motion })), ...more });
+/** Things are [id, from, to, motion, who holds it]; all but the first two may be left out. */
+export const shot = (type, subject, duration, actors, things = [], more = {}) => ({ type, subject, duration, movement: 'static', purpose: '', transition: { type: 'cut', duration: 0 }, actors, props: things.map(([id, from, to = from, motion = 'none', heldBy]) => ({ id, from, to, motion, ...(heldBy ? { heldBy } : {}) })), ...more });
 /** `surfaces`: with pictures on the ground, the bark and so on. `expect` gets the finished film and returns [what should be true, whether it is]. Faults that every film is checked for need no line here. */
 export const film = (id, { about, cast, places, props = [], scenes, surfaces = false, expect = () => [] }) => ({
   id, about, surfaces, expect,

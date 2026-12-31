@@ -265,6 +265,7 @@ The picture depends on `t` alone: no clock and no unseeded randomness. Moments c
 | Module | Job |
 |---|---|
 | `SceneManager` | One scene: models, light, camera |
+| `Hold` | Hands around a thing that somebody carries (`heldBy` of a prop in a shot) |
 | `Surfaces` | Photographed grain on ground, bark, rock, wood and walls (`environment.surfaces` in the scene) |
 | `AssetLoader` | Loads each GLB once, hands out copies |
 | `CharacterManager`, `AnimationManager` | Positions, facing, clips; steps follow the distance walked, so feet do not slide |

@@ -6,12 +6,12 @@
 
 | Look for | Checked | Where to begin in `movie/` |
 |---|---|---|
-| A movement of the script is missing, or another is shown | Actions of the script, without sad, surprised and jump | `src/agents/story.ts`: `NAMED`, `greeting`, `missingMoves` |
-| Someone who feels, greets or speaks has their back to the viewer | no | `src/cinematography.ts`: `settle` |
+| A movement of the script is missing, or another is shown | Actions of the script, without jump | `src/agents/story.ts`: `NAMED`, `greeting`, `missingMoves` |
+| Someone who feels, greets or speaks has their back to the viewer | Facing, for feelings only | `src/cinematography.ts`: `settle`, `feelsAway` |
 | Two who talk or greet do not look at each other | Facing | `src/cinematography.ts`: `turnedAway`, `facing` |
-| A thing on the ground is elsewhere in the next shot or scene | no | `src/agents/story.ts`: `keepStanding`; `src/cinematography.ts`: `stay` |
+| A thing on the ground is elsewhere in the next shot or scene | Small things, within a scene | `src/agents/story.ts`: `keepStanding`; `src/cinematography.ts`: `stay`, `settle` (`lies`) |
 | A character is suddenly elsewhere inside a scene | no | `src/cinematography.ts`: `settle` |
-| A thing floats, or sits on a head instead of in a hand | no | characters cannot hold things yet (P2-11 in `TODO.md`) |
+| A thing floats, or is not in the hands of whoever has it | Small things, Actions of the script | `heldBy` in the storyboard; `src/cinematography.ts`: `inHands`, `strayThings`; `engine/Hold.ts` |
 | Someone walks through another or a tree | Paths | `src/cinematography.ts`: `walksThrough` |
 | Someone or a plant hides the one who acts | In sight; plants of the set are not covered | `src/cinematography.ts`: `hidden`, `planCamera` |
 | Head, ears or feet are cut off without reason | Camera, only that somebody is in the picture | `src/cinematography.ts`: `planCamera`, `FRAME` |

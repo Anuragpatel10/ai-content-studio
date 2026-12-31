@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SceneConfig, Shot, Vec3 } from '../src/contracts.ts';
 import { coverAll, type Surfaces } from './Surfaces.ts';
+import { Hands } from './Hold.ts';
 import type { Asset } from './AssetLoader.ts';
 import { AnimationManager, type Layer } from './AnimationManager.ts';
 import { RIGHT_ARM, rightIsNear } from '../src/clips.ts';
@@ -11,6 +12,8 @@ type PropCue = Shot['props'][number];
 const BLEND = 0.28; // seconds between two clips
 const WAKE = 0.7; // seconds to open the eyes and to get up
 const TAU = Math.PI * 2;
+/** Movements of one arm: 1 the left, -1 the right. The other one can hold something meanwhile. */
+const ONE_ARM: Record<string, 1 | -1> = { wave: 1, wave_r: -1, point: 1 };
 const v = (a: Vec3) => new THREE.Vector3(...a);
 const dist = (c: { from: Vec3; to: Vec3 }) => Math.hypot(c.to[0] - c.from[0], c.to[2] - c.from[2]);
 /** A fixed number from 0 to 1 for a name, so two characters never move in step. */
@@ -18,8 +21,8 @@ const seed = (s: string) => ([...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) 
 const turn = (from: number, to: number, k: number) => { const d = ((((to - from) % TAU) + TAU * 1.5) % TAU) - Math.PI; return from + d * k; };
 const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 
-interface Actor { id: string; holder: THREE.Group; height: number; anim: AnimationManager; face: Face | null; lines: NonNullable<SceneConfig['speech']> }
-interface Prop { id: string; holder: THREE.Group; wings: { node: THREE.Object3D; base: THREE.Euler; side: number }[]; size: number }
+interface Actor { id: string; holder: THREE.Group; height: number; hands: Hands; anim: AnimationManager; face: Face | null; lines: NonNullable<SceneConfig['speech']> }
+interface Prop { id: string; holder: THREE.Group; wings: { node: THREE.Object3D; base: THREE.Euler; side: number }[]; size: number; box: THREE.Box3 }
 
 /** Places and poses characters and props for a moment of a shot. */
 export class CharacterManager {
@@ -37,7 +40,8 @@ export class CharacterManager {
       root.scale.multiplyScalar(c.scale);
       holder.add(root);
       this.group.add(holder);
-      this.actors.set(c.id, { id: c.id, holder, height: Math.max(0.05, size.y * c.scale), anim: new AnimationManager(root, clips), face: Face.of(root), lines: (scene.speech ?? []).filter((l) => l.id === c.id) });
+      const height = Math.max(0.05, size.y * c.scale);
+      this.actors.set(c.id, { id: c.id, holder, height, hands: new Hands(root, height), anim: new AnimationManager(root, clips), face: Face.of(root), lines: (scene.speech ?? []).filter((l) => l.id === c.id) });
     });
     scene.props.forEach((p, i) => {
       const { root, size } = assets.props[i];
@@ -46,13 +50,14 @@ export class CharacterManager {
       this.covered.push(...coverAll(root, surfaces)); // a tree of the story has the same bark as the trees of the set
       holder.add(root);
       this.group.add(holder);
+      root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(root);
       const wings = ['wing_L', 'wing_R'].flatMap((name) => {
         const node = root.getObjectByName(name);
         if (!node) return [];
         const c = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
         return [{ node, base: node.rotation.clone(), side: Math.sign(c.x) || 1 }];
       });
-      this.props.set(p.id, { id: p.id, holder, wings, size: Math.max(size.x, size.y, size.z) * p.scale });
+      this.props.set(p.id, { id: p.id, holder, wings, size: Math.max(size.x, size.y, size.z) * p.scale, box });
     });
   }
 
@@ -146,6 +151,7 @@ export class CharacterManager {
         }
       }
       a.holder.rotation.set(0, yaw, 0);
+      a.hands.free();
       a.anim.pose(layers);
       if (a.face) { const f = feel(layers, a.lines, t, mouthAt(a.lines, t), blinkAt(seed(a.id), t)); a.face.update(f.mouth, f.blink, f.asleep); }
     }
@@ -157,6 +163,8 @@ export class CharacterManager {
       const s = this.scene.shots[i];
       const k = i < shotIndex ? 1 : Math.min(1, Math.max(0, (t - s.start) / (s.end - s.start)));
       p.holder.position.copy(v(cue.from).lerp(v(cue.to), k)).add(this.wobble(cue, t));
+      const by = cue.heldBy ? this.actors.get(cue.heldBy) : undefined;
+      if (by?.holder.visible) { this.carry(p, by, shotIndex); continue; }
       const away = dist(cue) > 0.05 ? Math.atan2(cue.to[0] - cue.from[0], cue.to[2] - cue.from[2]) : 0;
       if (cue.motion === 'spin') p.holder.rotation.set(0, t * 0.9, 0);
       else if (cue.motion === 'flutter') p.holder.rotation.set(-0.25 + Math.sin(t * 2.3) * 0.12, away + Math.sin(t * 1.1 + seed(p.id) * 6) * 0.35, Math.sin(t * 1.9) * 0.15);
@@ -166,6 +174,15 @@ export class CharacterManager {
       for (const w of p.wings) w.node.rotation.set(w.base.x, w.base.y, w.base.z + w.side * flap);
     }
     this.group.updateMatrixWorld(true);
+  }
+
+  /** A thing in somebody's hands: before the chest, upright, and turned with them. */
+  private carry(p: Prop, a: Actor, shotIndex: number) {
+    const now = this.cue(a.id, shotIndex)!; const clip = now.index === shotIndex ? this.clipOf(a, now.cue.animation, shotIndex) : 'idle';
+    const half = p.box.getSize(new THREE.Vector3()).multiplyScalar(0.5); const middle = p.box.getCenter(new THREE.Vector3());
+    a.holder.updateMatrixWorld(true);
+    const hands = a.hands.hold(half, ONE_ARM[clip] ?? 0); p.holder.rotation.set(0, a.holder.rotation.y, 0);
+    p.holder.position.copy(hands.sub(middle.applyEuler(p.holder.rotation)));
   }
 
   /** The point a camera should treat as this subject's centre: its feet for characters, itself for props. */

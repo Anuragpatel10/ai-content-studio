@@ -106,7 +106,11 @@ export const ActorCue = z.object({
 });
 export type ActorCue = z.infer<typeof ActorCue>;
 export const PROP_MOTION = ['none', 'flutter', 'bob', 'spin'] as const;
-export const PropCue = z.object({ id, from: Vec3, to: Vec3, motion: z.enum(PROP_MOTION) });
+export const PropCue = z.object({
+  id, from: Vec3, to: Vec3, motion: z.enum(PROP_MOTION),
+  heldBy: id.optional().describe('Id of the character who holds this thing in the hands during the shot. It then goes where they go'),
+});
+export type PropCue = z.infer<typeof PropCue>;
 export const Camera = z.object({
   position: Vec3, target: Vec3, toPosition: Vec3, toTarget: Vec3,
   /** Millimetres on a 36 mm wide sensor. */

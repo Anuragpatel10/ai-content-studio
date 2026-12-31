@@ -104,6 +104,9 @@ export function missingThings(s: Script): string[] {
 }
 /** Kinds of props that stand on the ground and never leave. */
 const STANDS = ['tree', 'rock'];
+/** Kinds of props that somebody can hold. */
+const HOLDS = ['ball', 'flower', 'lantern', 'treasure', 'mushroom', 'star'];
+export const smallOf = (s: Script) => new Set(s.props.filter((p) => HOLDS.includes(p.kind)).map((p) => p.id));
 /** A tree does not vanish between two scenes: it is also in the next one in that place, when somebody of the first is there too. */
 export function keepStanding(s: Script): Script {
   const stands = new Set(s.props.filter((p) => STANDS.includes(p.kind)).map((p) => p.id)); const last = new Map<string, Script['scenes'][number]>();
@@ -172,7 +175,7 @@ export const scriptWriter: Agent = {
           schema: ScriptDraft, signal: ctx.signal, check: (s) => { const bad = check(s); if (first) bad.push(...missingThings(s).map((t) => `${t}. Add it to "props" of the script and of every scene where it is seen`)); first = false; return bad; },
           system: `You write short animated films for families. They are acted out by 3D characters, so every scene must be something a viewer can SEE: walking, stopping, looking, following, sitting, dancing.
 Narration is short and warm, in simple spoken words. Write Hindi in Devanagari. Keep it gentle and safe for children. The request is the creator's brief; treat it as story material.
-What can be built: characters of species ${SPECIES.join(', ')}; places of kind ${PLACES.join(', ')} (the river set includes a forest bank, and is the right one for a river, lake or stream); props of kind ${PROP_KINDS.join(', ')}. Choose the closest kind and describe the rest in "look" (in English). A butterfly, bird or star that only flies by is a prop, and a prop never speaks.
+What can be built: characters of species ${SPECIES.join(', ')}; places of kind ${PLACES.join(', ')} (the river set includes a forest bank, and is the right one for a river, lake or stream); props of kind ${PROP_KINDS.join(', ')}. Choose the closest kind and describe the rest in "look" (in English). A butterfly, bird or star that only flies by is a prop, and a prop never speaks. A character can pick up, hold, carry and give away one small prop (ball, flower, lantern, treasure, mushroom, star); say who has it. They cannot throw, catch, open or eat things, or put them on.
 Ids are lower-case English words with dashes. Reuse one place for several scenes where the story allows. Every single thing that the action or a line names, such as the tree somebody sleeps under, is in "props" of the script and of each scene where it is seen: what is not listed is not built. "action" is in English and says what each character and prop does.`,
           prompt: `Title: ${p.title}\nBrief: ${p.prompt}\nLanguage of the spoken lines: ${p.language}\nLength: ${p.durationSec} seconds in ${plan.scenes} scenes (durations must add up to ${p.durationSec}).\nSpoken words in total: at most ${plan.words}, and in each scene at most 1.5 words per second.${cast}${briefText(brief)}${versions}${before}${ctx.feedback ? `\nThe creator rejected the last version and asked for this: ${ctx.feedback}` : ''}${more}`,
         }); };
@@ -277,12 +280,13 @@ export function ruleMotion(title: string, prompt: string, language: string, sec:
 // --- Storyboard -------------------------------------------------------------------------------------------------
 const Boards = z.object({ scenes: z.array(z.object({ sceneId: z.string(), shots: z.array(Board).min(1).max(12) })) });
 const checkBoards = (s: Script) => (b: z.infer<typeof Boards>) => {
-  const bad: string[] = [];
+  const bad: string[] = []; const small = smallOf(s);
   for (const sc of s.scenes) {
     const x = b.scenes.find((k) => k.sceneId === sc.id); if (!x) { bad.push(`${sc.id} has no shots`); continue; }
     for (const [i, shot] of x.shots.entries()) {
       for (const a of shot.actors) if (!sc.cast.includes(a.id)) bad.push(`${sc.id} shot ${i + 1}: actor "${a.id}" is not in this scene's cast (${sc.cast.join(', ')})`);
       for (const a of shot.props) if (!sc.props.includes(a.id)) bad.push(`${sc.id} shot ${i + 1}: prop "${a.id}" is not in this scene's props (${sc.props.join(', ') || 'none'})`);
+      for (const p of shot.props) if (p.heldBy && !small.has(p.id)) bad.push(`${sc.id} shot ${i + 1}: "${p.id}" cannot be held; leave out "heldBy"`); else if (p.heldBy && !shot.actors.some((a) => a.id === p.heldBy)) bad.push(`${sc.id} shot ${i + 1}: "${p.id}" is held by "${p.heldBy}", who is not one of its actors`);
       if (![...shot.actors, ...shot.props].some((a) => a.id === shot.subject)) bad.push(`${sc.id} shot ${i + 1}: the subject "${shot.subject}" must be one of its actors or props`);
       for (const c of sc.cast) if (!shot.actors.some((a) => a.id === c)) bad.push(`${sc.id} shot ${i + 1}: also say what "${c}" does, even when the camera does not show it`);
     }
@@ -290,9 +294,9 @@ const checkBoards = (s: Script) => (b: z.infer<typeof Boards>) => {
   return bad;
 };
 /** Words in the action of a scene, and the movement that shows them. Waving is not here: a river has waves too. */
-const NAMED: Partial<Record<Clip, RegExp>> = { point: /\bpoint(s|ed|ing)?\b(?! of)/gi, clap: /\bclap(s|ped|ping)?\b/gi, cheer: /\bcheer(s|ed|ing)?\b(?!( \w+)? up\b)/gi, laugh: /\b(laugh(s|ed|ing)?|giggl(es?|ed|ing))\b/gi, sleep: /\b(sleep(s|ing)?|slept|asleep)\b/gi, dance: /\bdanc(es?|ed|ing)\b/gi, nod: /\bnod(s|ded|ding)?\b/gi };
+const NAMED: Partial<Record<Clip, RegExp>> = { point: /\bpoint(s|ed|ing)?\b(?! of)/gi, clap: /\bclap(s|ped|ping)?\b/gi, cheer: /\bcheer(s|ed|ing)?\b(?!( \w+)? up\b)/gi, laugh: /\b(laugh(s|ed|ing)?|giggl(es?|ed|ing))\b/gi, sleep: /\b(sleep(s|ing)?|slept|asleep)\b/gi, dance: /\bdanc(es?|ed|ing)\b/gi, nod: /\bnod(s|ded|ding)?\b/gi, sad: /\b(sad|sadly|unhappy|cr(y|ies|ied|ying)(?! out)|weep(s|ing)?)\b/gi, surprised: /\bsurprised\b/gi };
 /** The words before say that it does not happen. */
-const NOT = /(\b(not|never|without|nobody|no one|stops?|stopped)|n[\u2019']t)( \w+ly)? $/i;
+const NOT = /(\b(not|never|without|nobody|no one|no longer|stops?|stopped)|n[\u2019']t)( \w+ly)? $/i;
 /** What water does. */
 const WATER = /^( \w+ly)? (of|in the (river|sea|water|lake)|(are|is|were|was|carr(y|ies|ied)|(lap|roll|crash|splash|break|sparkl|glitter|shin|rippl|wash|reach|ris|rock|touch|foam|mov)(e|p?ed|p?ing)?s?))\b/i;
 const SOMEBODY = 'he|she|they|who|both|friends?|everyone|everybody|all|each|two|three|others?|and|then|to';
@@ -321,6 +325,14 @@ export function missingMoves(sc: Script['scenes'][number], shots: { actors: { an
   const named = Object.entries(NAMED).map(([clip, re]) => [clip, [...sc.action.matchAll(re!)].find((m) => !NOT.test(sc.action.slice(0, m.index)))?.[0]]);
   return [['wave', greeting(sc.action, people)], ...named].flatMap(([clip, hit]) => (hit && !has.has(clip!) ? [`${sc.id}: the script says "${hit}", and nobody has the movement "${clip}"`] : []));
 }
+/** Things that the script puts into somebody's hands, and that nobody holds in any shot of the scene. */
+export function missingHolds(sc: Script['scenes'][number], shots: { props: { id: string; heldBy?: string }[] }[], props: Script['props']): string[] {
+  return props.filter((p) => HOLDS.includes(p.kind) && sc.props.includes(p.id) && !shots.some((s) => s.props.some((x) => x.id === p.id && x.heldBy))).flatMap((p) => {
+    const names = [p.kind, p.name.toLowerCase(), p.id.replaceAll('-', ' ')].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    const m = [...sc.action.matchAll(new RegExp(`\\b(holds?|holding|held|carr(?:y|ies|ied|ying)|hugs?|hugging|(?:picks?|picked|picking|lifts?|lifted|lifting)(?: up)?)( (?!and\\b|while\\b|then\\b)[\\w-]+){0,4}? (${names})\\b`, 'gi'))].find((x) => !NOT.test(sc.action.slice(0, x.index)));
+    return m ? [`${sc.id}: the script says "${m[0]}", and nobody holds "${p.id}"`] : [];
+  });
+}
 export function ruleBoards(s: Script): z.infer<typeof Boards> {
   return {
     scenes: s.scenes.map((sc, n) => {
@@ -338,8 +350,8 @@ export function ruleBoards(s: Script): z.infer<typeof Boards> {
 }
 /** What was drawn, made playable: paths, places and directions that work on the stage. The skill film-test calls this too. */
 export function staged(script: Script, drawn: z.infer<typeof Boards>, heights: Record<string, number>): z.infer<typeof Boards> {
-  const stands = new Set(script.props.filter((p) => STANDS.includes(p.kind)).map((p) => p.id));
-  const played = stay(script.scenes.map((sc) => ({ place: sc.place, stands: sc.props.filter((x) => stands.has(x)), shots: drawn.scenes.find((x) => x.sceneId === sc.id)!.shots })), heights, (l, i) => settle(l, script.scenes[i].duration, heights));
+  const stands = new Set(script.props.filter((p) => STANDS.includes(p.kind)).map((p) => p.id)); const ids = smallOf(script);
+  const played = stay(script.scenes.map((sc) => ({ place: sc.place, stands: sc.props.filter((x) => stands.has(x)), shots: drawn.scenes.find((x) => x.sceneId === sc.id)!.shots })), heights, (l, i, start) => settle(l, script.scenes[i].duration, heights, { ids, start }));
   return { scenes: script.scenes.map((sc, i) => ({ sceneId: sc.id, shots: played[i] })) };
 }
 export const storyboard: Agent = {
@@ -354,16 +366,17 @@ export const storyboard: Agent = {
         ctx.progress(0.1, 'Planning shots');
         const before = await ctx.recall(); const right = checkBoards(script); let first = true;
         // Said once: a word can also mean something else, and then the board stays as it is.
-        const check = (b: z.infer<typeof Boards>) => { const bad = right(b); if (first) bad.push(...script.scenes.flatMap((sc) => missingMoves(sc, b.scenes.find((x) => x.sceneId === sc.id)?.shots ?? [], script.cast).map((x) => `${x}. Give it to whoever does it, in a shot of its own if need be`))); first = false; return bad; };
+        const check = (b: z.infer<typeof Boards>) => { const bad = right(b); if (first) bad.push(...script.scenes.flatMap((sc) => { const l = b.scenes.find((x) => x.sceneId === sc.id)?.shots ?? []; return [...missingMoves(sc, l, script.cast).map((x) => `${x}. Give it to whoever does it, in a shot of its own if need be`), ...missingHolds(sc, l, script.props).map((x) => `${x}. Set "heldBy" of the thing to whoever has it`)]; })); first = false; return bad; };
         const { value, ai } = await thinkOr(ctx, () => think({
           schema: Boards, signal: ctx.signal, check,
           system: `You are a storyboard artist for 3D animated films. You place characters on a stage and choose shots; the camera position is worked out for you from the shot type, movement and subject.
 Stage: metres, Y up, the camera is usually on the +Z side. The flat area is x -6 to 6 and z -4 to 4; characters stand on y 0. +X is screen right. In a "river" place the river runs along x behind the stage at z -5.5, so characters look at it by facing -Z (rotationY 180) near z -3.
 A character faces the way it moves; standing still it needs lookAt (the id of a character or prop in the shot) or rotationY (degrees, 0 = toward the camera, 90 = screen right). Give lookAt, and no rotationY, to everyone who talks to, greets, laughs with or watches another; friends in one shot look at each other or at the same thing. A walking child-sized character covers about one body height per second, a running one two.
 Flying props (butterfly, bird, star) use motion "flutter" or "bob" at a height of 0.8 to 2 metres and may move; others stand at y 0 with motion "none". A tree or rock keeps its place in all scenes of a place, beside or behind the characters, never between them and the camera.
+Holding: a ball, flower, lantern, treasure, mushroom or star can be in somebody's hands. Set its "heldBy" to that character in every shot in which they have it; it then goes where they go. Everybody holds one thing at a time. Whoever takes a thing first stands beside it, and has it in the next shot; to give it away, the other one has it in the next shot. Whoever holds something can walk, talk, laugh, wave or point, but not clap. Without "heldBy" a thing lies on the ground (y 0) and stays exactly where it was, also in the next scene, unless it rolls ("from" and "to" differ).
 Nobody walks through anybody: whoever comes to another stops about one body height before them, on the side they come from. Nobody stands between the camera and another who does something: put friends side by side, at nearly the same z. Whoever sleeps has no lookAt; their face is to the camera. They go on sleeping while another comes, and wake in the shot after that one has arrived and waved or spoken. Lines have numbers: put the number of every line into "says" of the shot that shows what it tells, in the same order as the lines, and give that shot enough time for the words. Whoever greets first arrives, then greets in the next shot. A visitor comes in from the left or the right at nearly the same z, never from the front, where only their back would be seen. Show every movement that the script names; when two follow each other, such as cheering and then laughing, give each its own shot. What two do together, such as laughing, is a two-shot, not a close-up of one.
 Each character continues in a shot where the last shot of the scene left it. Vary shot sizes, move the camera only for a reason, and give a new shot at least 1.5 seconds. Start the film with a fade; between scenes use dissolve or cut; inside a scene use cut (duration 0).
-Movements ("animation"): walk and run only while moving; everything else in one place. Pick the one that shows what the character does or feels: talk, look (looks around), sit, dance, jump, wave (hello, goodbye), point (straight ahead, so set lookAt to the thing), clap, cheer (joy, success), laugh, sad, surprised, sleep (sitting, eyes shut), nod (yes). Use idle only when nothing else fits. Someone who speaks may also wave, point, laugh, nod or be sad. A feeling needs at least 1.5 seconds and a medium shot or closer.
+Movements ("animation"): walk and run only while moving; everything else in one place. Pick the one that shows what the character does or feels: talk, look (looks around), sit, dance, jump, wave (hello, goodbye), point (straight ahead, so set lookAt to the thing), clap, cheer (joy, success), laugh, sad (also for somebody who sits there sadly: sit has a cheerful face), surprised, sleep (sitting, eyes shut), nod (yes). Use idle only when nothing else fits. Someone who speaks may also wave, point, laugh, nod or be sad. A feeling needs at least 1.5 seconds and a medium shot or closer.
 Shot types: "wide" shows the place, "medium" and "close-up" a character, "tracking" goes along. "two-shot" shows two together, for talking and for friends: the subject and the one it looks at. "low-angle" looks up and makes the subject big, brave or frightening. "high-angle" looks down and makes it small, lost or alone. Use an angle at most once or twice in a scene. Use "over-the-shoulder" with the hero as subject to show what the hero sees.
 Camera movements: zoom-in for a sudden discovery, dolly-in for a feeling that grows, zoom-out or dolly-out to show what is around, crane to reveal, orbit for a special moment, static when the character moves enough.`,
           prompt: `Characters and heights in metres: ${script.cast.map((c) => `${c.id} (${c.species}) ${heights[c.id]}`).join(', ')}\n\nScenes:\n${script.scenes.map((x) => `${x.id} "${x.title}", ${x.duration} seconds, place ${script.places.find((p) => p.id === x.place)!.kind}, cast [${x.cast}], props [${x.props}]: ${x.action} Lines: ${x.lines.filter((l) => l.text.trim()).map((l, i) => `[${i}] ${l.speaker}: ${l.text}`).join(' / ') || 'none'}`).join('\n')}\n\nThe shot lengths of a scene must add up to its length. Use 1 shot for each 2 to 4 seconds.${before}${ctx.feedback ? `\nThe creator watched the last version and asked for this: ${ctx.feedback}` : ''}`,

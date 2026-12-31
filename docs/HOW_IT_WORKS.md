@@ -257,6 +257,13 @@ The model is by the Montreal Forced Aligner project, under the [CC BY 4.0 licenc
 
 Films and characters made before this, also those in the library, keep their faces as they were. Make the character again to give it a moving mouth.
 
+### Things in the hands in 3D films
+
+- The storyboard says who has a thing (`heldBy`). A small thing that was drawn in the air beside somebody is put into their hands too. Without a holder it lies on the ground and keeps its place, also in the next scene.
+- The engine ([Hold.ts](../movie/engine/Hold.ts)) puts the thing before the chest and bends the arms around it while drawing. So it fits every size, goes with walking, talking or laughing, and works with characters made before this.
+- A hand that waves or points lets go, and the other one holds. Nobody claps with full hands, holds two things, or holds something bigger than four fifths of their own height.
+- A thing changes hands at a cut. Reaching for it, throwing, catching and eating are not shown.
+
 ### YouTube: `youtube.js`
 
 It uses only public pages, without a key: the channel page to find the channel, the RSS feed for the latest 15 videos and their views, and oEmbed to confirm a link. Channels are read every six hours. Each reading is stored, so gains compare only what was really counted.
