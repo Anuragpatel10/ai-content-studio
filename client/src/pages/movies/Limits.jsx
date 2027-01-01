@@ -1,4 +1,6 @@
-import { Field, Input } from '../../ui.jsx';
+import { useState } from 'react';
+import { useAct } from '../../api.js';
+import { Btn, Field, Input, Modal } from '../../ui.jsx';
 
 /** The same numbers as DEFAULT_LIMITS in movie/src/media.ts. */
 const START = { usd: 0, credits: 0, calls: 60, minutes: 240, repairs: 2 };
@@ -25,4 +27,12 @@ export default function LimitFields({ value, onChange, n = 5 }) {
       <p className={paid ? 'note' : 'muted sm'}>{paid ? 'Paid providers may now be used, up to these amounts. Your own provider account is charged.' : 'With these limits no paid provider can run.'}</p>
     </>
   );
+}
+
+/** For a film that stopped at a limit: raise it here, then resume. */
+export function ChangeLimits({ p }) {
+  const [act, busy] = useAct();
+  const [form, setForm] = useState(null);
+  const save = async (e) => { e.preventDefault(); if (await act(`/movies/${p._id}`, { method: 'PATCH', body: { limits: fromText(form) } }, 'Limits changed')) setForm(null); };
+  return <><Btn onClick={() => setForm(asText(p.limits))}>Change limits</Btn>{form && <Modal title="Change limits" onClose={() => setForm(null)}><form className="stack" onSubmit={save}><LimitFields value={form} onChange={setForm} n={2} /><div className="row"><Btn type="submit" kind="primary" disabled={busy}>Save limits</Btn><Btn onClick={() => setForm(null)}>Close</Btn></div></form></Modal>}</>;
 }

@@ -231,12 +231,12 @@ Claude judges the pages, so open the source of anything that matters. Stories in
 
 | Tab | What it shows |
 |---|---|
-| **Overview** | While it is made: what is happening now, progress, limits and anything waiting for your approval. When it is done: the film, and buttons to download it, edit it or make a similar one |
-| **Video** | The finished film, its quality checks, your exports and earlier versions |
-| **Editor** | Cut, reorder and fade scenes, change subtitles and volume, choose a colour mood, and export 16:9, 9:16 or 1:1 |
+| **Overview** | While it is made: what is happening now, progress and anything waiting for your approval. When it is done: the film, and buttons to download it, edit it or make a similar one |
 | **Assets** | The script, characters, pictures, voices and sound. Technical files are under **Working files** |
 | **Scene preview** | The scenes in the browser before they are rendered. Only for 3D films |
 | **Tasks** | Every task, grouped by step. Finished steps are folded. Retry a failed task, or redo a finished one |
+| **Video** | The finished film, its quality checks, your exports and earlier versions |
+| **Editor** | Cut, reorder and fade scenes, change subtitles and volume, choose a colour mood, and export 16:9, 9:16 or 1:1 |
 | **Log** | The main events. Choose **Everything** for all details, and **Copy** to share them when something fails |
 
 - If you **reject** something, the step that caused it runs again with your note, and so does everything built on it.

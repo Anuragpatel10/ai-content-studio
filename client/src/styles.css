@@ -459,7 +459,6 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .mem-note { align-items: flex-start; } .mem-note > div { min-width: 0; overflow-wrap: anywhere; }
 .mem-step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 90px; align-items: center; gap: 14px; } .mem-step small { display: block; color: var(--muted); font-size: 12px; } .mem-step > :last-child { text-align: right; } .mem-bad { color: var(--bad); }
 .film-pick { max-width: min(100%, 320px); }
-.usage { display: grid; gap: 9px; } .usage li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; } .usage .bar { grid-column: 1 / -1; }
 .toggle { gap: 0; } .toggle .btn:first-child { border-radius: 8px 0 0 8px; } .toggle .btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; } .toggle .btn.on { z-index: 1; }
 /* new production */
 .choices { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); border: 0; margin: 0; padding: 0; min-width: 0; }
