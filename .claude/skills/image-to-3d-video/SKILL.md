@@ -6,6 +6,8 @@ description: Makes finished 3D animated films (MP4) with this repository's movie
 # Image to 3D video
 
 The studio lives in `movie/`. Runtime agents take a prompt to an MP4. This skill covers 3D films (`animation-3d`); explainers, adverts, clips, limits, the library and the editor are in `reyansh-ai-media-studio`. Drive that system; do not rebuild its steps by hand.
+
+New films of this kind are no longer offered: `make` and `demo` refuse or choose another kind. This skill is for films that already have it, and for the 3D engine itself.
 The result must be real 3D animation. Never deliver a slideshow of pictures in its place.
 
 ```

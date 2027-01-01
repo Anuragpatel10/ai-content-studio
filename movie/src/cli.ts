@@ -2,7 +2,7 @@
  * Make a film from the terminal. Uses the studio's database, so the film also shows up in the dashboard.
  *   node movie/src/cli.ts demo                          Rabbit Adventure, 20 seconds
  *   node movie/src/cli.ts make "A bear finds a lantern" --title "Lantern" --seconds 20 --language Hindi --height 720
- *   node movie/src/cli.ts make "Why is the sky blue?" --mode explainer       or advert, animation-2d, realistic; auto chooses
+ *   node movie/src/cli.ts make "Why is the sky blue?" --mode explainer       or advert, animation-2d, anime-3d; without it the studio chooses
  *   node movie/src/cli.ts version <slug> ["what should be different"]   the same film once more, next to the first
  *   node movie/src/cli.ts resume <slug> | list
  * Approvals are automatic here, unless you add --ask and decide in the dashboard. --supervised stops for the brief, the script and the finished film.
@@ -15,7 +15,7 @@ import { REPO } from './config.ts';
 
 const env = path.join(REPO, 'server', '.env');
 if (fs.existsSync(env)) process.loadEnvFile(env);
-const { values: v, positionals: [command = 'help', ...rest] } = parseArgs({ allowPositionals: true, options: { title: { type: 'string' }, seconds: { type: 'string', default: '20' }, language: { type: 'string', default: 'Hindi' }, height: { type: 'string', default: '1080' }, fps: { type: 'string', default: '24' }, ask: { type: 'boolean', default: false }, supervised: { type: 'boolean', default: false }, mode: { type: 'string', default: 'animation-3d' }, 'max-usd': { type: 'string' }, 'max-credits': { type: 'string' }, 'max-calls': { type: 'string' }, 'max-minutes': { type: 'string' }, repairs: { type: 'string' } } });
+const { values: v, positionals: [command = 'help', ...rest] } = parseArgs({ allowPositionals: true, options: { title: { type: 'string' }, seconds: { type: 'string', default: '20' }, language: { type: 'string', default: 'Hindi' }, height: { type: 'string', default: '1080' }, fps: { type: 'string', default: '24' }, ask: { type: 'boolean', default: false }, supervised: { type: 'boolean', default: false }, mode: { type: 'string', default: 'auto' }, 'max-usd': { type: 'string' }, 'max-credits': { type: 'string' }, 'max-calls': { type: 'string' }, 'max-minutes': { type: 'string' }, repairs: { type: 'string' } } });
 
 const { connect, disconnect } = await import('../../server/src/core/db.js');
 const { Orchestrator } = await import('./orchestrator.ts');
@@ -25,7 +25,7 @@ const { projectDir } = await import('./storage.ts');
 const { latest } = await import('./orchestrator.ts');
 const { stopFilmVoices, stopVoices } = await import('./providers/voice.ts');
 const { messageOf } = await import('./errors.ts');
-const { DEFAULT_LIMITS, Limits, MODES } = await import('./media.ts');
+const { DEFAULT_LIMITS, isOffered, Limits, OFFERED } = await import('./media.ts');
 
 const DEMO = { title: 'Rabbit Adventure', prompt: 'A cute rabbit walks through a beautiful forest, discovers a butterfly, follows it and reaches a small magical river.' };
 await connect();
@@ -45,7 +45,7 @@ try {
       const p = await o.newVersion(old._id, { change: rest.slice(1).join(' ') }); id = p._id; slug = p.slug; await o.start(); await o.begin(id);
     } else {
       const text = command === 'demo' ? DEMO.prompt : rest.join(' '); if (!text) throw new Error('Describe the film, for example: make "A bear finds a lantern"');
-      if (v.mode !== 'auto' && !MODES.includes(v.mode as any)) throw new Error(`Unknown mode. Use auto or one of: ${MODES.join(', ')}`);
+      if (v.mode !== 'auto' && !isOffered(v.mode)) throw new Error(`This kind of film cannot be made. Use auto or one of: ${OFFERED.join(', ')}`);
       const num = (x: string | undefined, other: number | null) => (x === undefined ? other : Number(x));
       const limits = Limits.parse({ usd: num(v['max-usd'], DEFAULT_LIMITS.usd), credits: num(v['max-credits'], DEFAULT_LIMITS.credits), calls: num(v['max-calls'], DEFAULT_LIMITS.calls), minutes: num(v['max-minutes'], DEFAULT_LIMITS.minutes), repairs: num(v.repairs, DEFAULT_LIMITS.repairs) });
       const p = await o.create({ title: v.title ?? (command === 'demo' ? DEMO.title : text.split(/\s+/).slice(0, 5).join(' ')), prompt: text, language: v.language, durationSec: Number(v.seconds), fps: Number(v.fps) as 24 | 30, height: Number(v.height), auto: !v.ask && !v.supervised, autonomy: v.ask ? 'manual' : v.supervised ? 'supervised' : 'autonomous', mode: v.mode === 'auto' ? null : (v.mode as any), limits });

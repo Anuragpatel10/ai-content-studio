@@ -17,7 +17,7 @@ import type { AgentId, Gate, Lane, TaskMessage } from './contracts.ts';
 import { AgentRecord, Approval, ARTIFACTS, artifactStores, Log, Memory, prepareDb, Project, RenderJob, Repair, Task, TaskRun } from './db.ts';
 import type { ApprovalDoc, ArtifactDoc, ArtifactKind, PaidJob, ProjectDoc, RunDoc, TaskDoc } from './db.ts';
 import { FatalError, Lost, MovieError, messageOf } from './errors.ts';
-import { DEFAULT_LIMITS, Limits } from './media.ts';
+import { DEFAULT_LIMITS, isOffered, Limits, OFFERED } from './media.ts';
 import type { Autonomy, Mode } from './media.ts';
 import { newTrace, traced } from './trace.ts';
 import { libraryOf } from './library.ts';
@@ -463,6 +463,7 @@ export class Orchestrator {
     if (a.status !== 'pending' || !task) throw new MovieError(409, 'This has already been decided');
     const read = Brief.safeParse(raw); if (!read.success) throw new MovieError(400, `The brief is not valid: ${issues(read.error)}`);
     const old = await ARTIFACTS.brief.findOne({ _id: { $in: a.artifacts }, kind: 'brief' }).lean<ArtifactDoc>();
+    if (!isOffered(read.data.mode) && read.data.mode !== old?.data?.mode) throw new MovieError(400, `This kind of film is no longer made. Use one of: ${OFFERED.join(', ')}`);
     const records = await recordsOf(read.data.characters.map((c) => c.record));
     // Lessons can be removed here, not written: what is measured is not for the form to say.
     const had: Lesson[] = old?.data?.lessons ?? []; const lessons = read.data.lessons ? had.filter((x) => read.data.lessons!.some((k) => k.key === x.key)) : had;

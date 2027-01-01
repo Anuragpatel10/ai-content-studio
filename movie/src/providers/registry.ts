@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
-import { blenderBin, config } from '../config.ts';
+import { animeBlender, blenderBin, config } from '../config.ts';
 import { messageOf } from '../errors.ts';
 import { FFMPEG } from '../ffmpeg.ts';
 import { choose, measured, NAMED, QUALITY } from './choose.ts';
@@ -63,6 +63,7 @@ const VOICE: Record<string, Pick<Facts, 'capabilities' | 'needs' | 'verified'>> 
 };
 const UNKNOWN = { capabilities: [], needs: '', cost: 'Not known', paid: false, local: false, verified: 'never' as const };
 
+const blenderFive = (): Status => { const bin = animeBlender(); return bin ? { ready: true, note: bin } : { ready: false, note: 'Needs Blender 5.1 or newer. Unpack it as .tools/blender-5.2, or set ANIME_BLENDER_BIN' }; };
 const blender = (): Status => { const bin = blenderBin(); return bin ? { ready: true, note: bin } : { ready: false, note: 'Not found. Set BLENDER_BIN' }; };
 /** Looks for the browser file only; starting it takes seconds. */
 function browser(): Status {
@@ -92,6 +93,7 @@ export async function providerList(): Promise<ProviderInfo[]> {
     row({ category: 'sound-effects', id: 'synth', name: 'Built-in synthesiser', capabilities: ['effects', 'ambience'], needs: '', ...free, verified: 'run' }, codeMade),
     row({ category: 'render', id: 'chromium', name: 'Three.js in Chromium', capabilities: ['film frames'], needs: 'The Playwright headless browser', ...free, verified: 'run' }, browser),
     row({ category: 'render', id: 'blender', name: 'Blender', capabilities: ['building, cleaning, rigging and animating 3D models'], needs: 'Blender', ...free, verified: 'run' }, blender),
+    row({ category: 'render', id: 'blender-anime', name: 'Blender 5 for anime films', capabilities: ['drawing 3D anime films'], needs: 'Blender 5.1', ...free, verified: 'run' }, blenderFive),
     row({ category: 'render', id: 'ffmpeg', name: 'ffmpeg', capabilities: ['MP4 export', 'checking media files'], needs: '', ...free, verified: 'run' }, ffmpegStatus),
   ]);
   const want: Partial<Record<Category, string>> = { image: config.imageProvider, video: config.videoProvider, 'image-to-3d': config.modelProvider, voice: config.voiceProvider };

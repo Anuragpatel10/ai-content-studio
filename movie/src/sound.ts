@@ -23,6 +23,10 @@ export const EFFECTS = {
   step: (r: () => number) => { const p = shape(noise(0.13, 900 + r() * 500, 120, r), (t) => Math.min(1, t * 300) * Math.exp(-t * 38)); return shape(p, () => 5); },
   chirp: (r: () => number) => { const n = 2 + Math.floor(r() * 4); const o = blank(n * 0.13 + 0.1); const f0 = 2600 + r() * 1500; for (let k = 0; k < n; k++) { const c = blank(0.09); let ph = 0; for (let i = 0; i < c.length; i++) { const u = i / c.length; ph += (TAU * (f0 + 700 * Math.sin(u * Math.PI) - 300 * u)) / RATE; c[i] = Math.sin(ph) * Math.sin(u * Math.PI) ** 2; } lay(o, c, k * 0.13 + r() * 0.02, 0.5); } return o; },
   flutter: (r: () => number, sec: number) => shape(noise(sec, 2600, 500, r), (t, u) => 1.4 * (0.5 + 0.5 * Math.sin(TAU * 11 * t)) ** 2 * Math.sin(Math.min(1, u * 1.0) * Math.PI)),
+  /** A pebble that falls into water. */
+  plop: (r: () => number) => { const o = blank(0.5); const f = 300 + r() * 90; let ph = 0; for (let i = 0; i < o.length; i++) { const t = i / RATE; ph += (TAU * f * (1 + 2.2 * Math.min(1, t / 0.11))) / RATE; o[i] = Math.sin(ph) * Math.min(1, t * 400) * Math.exp(-t * 17); } lay(o, shape(noise(0.16, 5000, 900, r), (t) => Math.exp(-t * 34)), 0, 1.4); return o; },
+  hop: (_r: () => number) => { const o = blank(0.28); let ph = 0; for (let i = 0; i < o.length; i++) { const u = i / o.length; ph += (TAU * (260 + 330 * u)) / RATE; o[i] = Math.sin(ph) * Math.sin(Math.PI * u) * 0.8; } return o; },
+  thud: (r: () => number) => { const o = shape(noise(0.6, 420, 40, r), (t) => 5 * Math.exp(-t * 15)); let ph = 0; for (let i = 0; i < o.length; i++) { const t = i / RATE; ph += (TAU * (95 - 40 * Math.min(1, t * 5))) / RATE; o[i] += Math.sin(ph) * Math.exp(-t * 11); } return o; },
   sparkle: (r: () => number) => { const o = blank(1.8); const scale = [1318.5, 1568, 1760, 2093, 2349.3, 2637]; for (let k = 0; k < 7; k++) lay(o, bell(scale[Math.floor(r() * scale.length)], 1, [1, 0.2, 0.05]), k * 0.09, 0.28); return o; },
 };
 /** Air moving past: for a change of scene in a motion film. */

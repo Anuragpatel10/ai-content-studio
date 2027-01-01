@@ -9,6 +9,8 @@ import type { ArtifactDoc, LibraryDoc, ProjectDoc } from '../db.ts';
 import { checkSlide } from '../layout.ts';
 import { libraryOf } from '../library.ts';
 import { checkFacts, correction, wrongOnes } from '../facts.ts';
+import { ANIME_RULES, AnimeDraft, AnimeScript, checkAnime, readAnime, ruleAnime } from '../anime.ts';
+import { FatalError } from '../errors.ts';
 import { engineOf, MotionDraft, MotionScript } from '../media.ts';
 import { madeBy } from '../../../server/src/engines/ai.js';
 import { steady } from '../../../server/src/engines/continuity.js';
@@ -44,13 +46,18 @@ export const director: Agent = {
         const brief = await briefOf(ctx.project); const p = { ...ctx.project, ...(brief ? { mode: brief.mode } : {}) };
         if (brief) await Project.updateOne({ _id: p._id }, { mode: brief.mode, modeReason: brief.reason, library: brief.reuse });
         const scenes = brief?.scenes.length ?? Math.max(1, Math.min(40, Math.round(p.durationSec / 6)));
-        ctx.spawn(stepsOf(p).writing(flat(p)));
+        if (p.mode === 'anime-3d' && !stepsOf(p).anime) throw new FatalError('This film began before the studio could make anime films. Make a new version of it, or choose another kind of film.');
+        ctx.spawn(stepsOf(p).writing(flat(p), p.mode));
         return { scenes, words: Math.round(p.durationSec * 1.5), language: p.language, notes: `${scenes} scenes in ${p.durationSec} seconds at ${p.fps} fps` };
       },
     }),
     'assign-production': action({
       input: Nothing, output: z.object({ tasks: z.number(), summary: z.string() }), timeoutMs: MIN,
       async run(_, ctx) {
+        if (ctx.project.mode === 'anime-3d') {
+          const { script } = ctx.dep<{ script: AnimeScript }>('script'); const list = stepsOf(ctx.project).anime!(script); ctx.spawn(list);
+          return { tasks: list.length, summary: `${script.cast.length} characters, ${script.scenes.length} scenes and ${script.scenes.reduce((a, x) => a + x.shots.length, 0)} shots` };
+        }
         if (flat(ctx.project)) {
           const { script } = ctx.dep<{ script: MotionScript }>('script'); const list = stepsOf(ctx.project).slides(script); ctx.spawn(list);
           return { tasks: list.length, summary: `${script.scenes.length} scenes: ${[...new Set(script.scenes.map((x) => x.slide.template))].join(', ')}` };
@@ -189,6 +196,25 @@ Ids are lower-case English words with dashes. Reuse one place for several scenes
         return { script, ref: { kind: a.kind, name: a.name, version: a.version, file: a.file!, procedural: a.procedural, label: a.label } };
       },
     }),
+    'write-anime-script': action({
+      input: z.object({ feedback: z.string().optional() }).passthrough(), output: z.object({ script: AnimeScript, ref: Ref }), timeoutMs: 45 * MIN, validate: (o) => checkAnime(o.script),
+      async run(_, ctx) {
+        const p = ctx.project; const before = await ctx.recall(); const versions = await versionBrief(p); const brief = await briefOf(p); const exact = await strict(ctx);
+        const count = brief?.scenes.length ?? Math.max(1, Math.min(30, Math.round(p.durationSec / 12))); ctx.progress(0.1, 'Writing and directing');
+        const write = async (more = ''): Promise<AnimeScript> => {
+          const { cannot, ...script } = await think({
+            schema: AnimeDraft, signal: ctx.signal, system: ANIME_RULES, check: (s) => (s.cannot.trim() ? [] : [...checkAnime(s), ...(exact ? leftBrief(s, brief) : [])]),
+            prompt: `Title: ${p.title}\nRequest: ${p.prompt}\nLanguage of the spoken lines: ${p.language}\nLength: ${p.durationSec} seconds in about ${count} scenes (durations must add up to ${p.durationSec}).\nSpoken words in total: at most ${Math.round(p.durationSec * 1.8)}, and in each scene at most 1.8 words per second.${briefText(brief)}${versions}${before}${ctx.feedback ? `\nThe last version was sent back with this note: ${ctx.feedback}` : ''}${more}`,
+          });
+          if (cannot.trim()) throw new FatalError(`This story cannot be an anime film: ${cannot.trim()} Choose another kind of film, such as 3D animation, or change the story.`);
+          return script;
+        };
+        const { value, ai } = await thinkOr<AnimeScript>(ctx, write, () => ruleAnime(p.title, p.language, p.durationSec, brief, p.prompt));
+        const script = fitScenes(ai ? await steadied(ctx, value, write, readAnime) : value, p.durationSec);
+        const a = await ctx.save({ kind: 'script', name: 'script', folder: 'script', ext: 'json', data: script, ...origin(ai) });
+        return { script, ref: { kind: a.kind, name: a.name, version: a.version, file: a.file!, procedural: a.procedural, label: a.label } };
+      },
+    }),
     'write-motion-script': action({
       input: z.object({ feedback: z.string().optional() }).passthrough(), output: z.object({ script: MotionScript, ref: Ref }), timeoutMs: 45 * MIN, validate: (o) => checkMotion(o.script),
       async run(_, ctx) {
@@ -225,7 +251,7 @@ const readScript = (s: Script) => {
 };
 const readMotion = (b: Brief | null) => (s: MotionScript) => ({ title: s.title, people: (b?.characters ?? []).map((c) => `- ${c.name}: ${c.look}`).join('\n'), scenes: s.scenes.map((x) => [`Narrator says: ${x.narration}`, [x.slide.heading, x.slide.text, ...x.slide.items.map((k) => `${k.label}${x.slide.template === 'chart' ? ` ${k.value} ${x.slide.unit}` : ''}`)].filter(Boolean).join(', '), x.slide.visual && `The picture shows: ${x.slide.visual}`].filter(Boolean).join(' | ')) });
 /** The script after the story check (`engines/continuity.js`), with what is left of the contradictions. */
-async function steadied<T extends Script | MotionScript>(ctx: Context, first: T, write: (more: string) => Promise<T>, read: (s: T) => { title: string; people: string; scenes: string[] }): Promise<T> {
+async function steadied<T extends Script | MotionScript | AnimeScript>(ctx: Context, first: T, write: (more: string) => Promise<T>, read: (s: T) => { title: string; people: string; scenes: string[] }): Promise<T> {
   ctx.progress(0.4, 'Checking the story');
   const { script, breaks, corrected } = await steady(first, { read, write, signal: ctx.signal, say: (m: string) => ctx.log(m, 'warn'), spent: () => ctx.cost({ calls: 1 }) }) as { script: T; breaks: { scenes: number[]; problem: string }[] | null; corrected: number };
   if (breaks && (breaks.length || corrected)) ctx.log(`Story check: ${corrected} corrected, ${breaks.length} left${breaks.length ? `. ${breaks.map((b) => b.problem).join(' ')}` : ''}`, breaks.length ? 'warn' : 'info');

@@ -97,7 +97,7 @@ test('a slide that cannot be drawn is refused with a reason, and long text is sh
   assert.match(checkSlide(slide({ template: 'picture', visual: '' }))[0], /describe/); const t = trimSlide(slide({ heading: 'A very long heading that will never fit on one line of the slide' })); assert.ok(t.heading.length <= 32 && !t.heading.endsWith(' ')); assert.equal(trimSlide(slide({ heading: 'बारिश कैसे होती है' })).heading, 'बारिश कैसे होती है');
 });
 test('requests are routed by what they ask for', () => {
-  const want = { 'A cute rabbit walks through a forest': 'animation-3d', 'Explain how rain is made': 'explainer', 'बारिश कैसे होती है': 'explainer', 'A cinematic advertisement for a watch': 'advert', 'A realistic shot of a city at night': 'realistic', 'An illustrated bedtime story': 'animation-2d', 'A mechanic repairs the roadside sign': 'animation-3d' };
+  const want = { 'A cute rabbit walks through a forest': 'animation-2d', 'Explain how rain is made': 'explainer', 'बारिश कैसे होती है': 'explainer', 'A cinematic advertisement for a watch': 'advert', 'A realistic shot of a city at night': 'animation-2d', 'An illustrated bedtime story': 'animation-2d', 'A mechanic repairs the roadside sign': 'animation-2d' };
   for (const [prompt, mode] of Object.entries(want)) assert.equal(routeByRules(prompt).mode, mode, prompt); assert.deepEqual(Object.keys(MODE_INFO).sort(), [...MODES].sort());
 });
 test('every specialist names real work, and says so when it does not exist', async () => {

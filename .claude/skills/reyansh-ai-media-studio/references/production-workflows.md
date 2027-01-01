@@ -6,6 +6,10 @@
 ```
 script → assign → art.<scene> (picture or clip) → scene.<scene> → timeline (also waits for voices) → sound, render.<scene> → assemble → qa → deliver
 ```
+**3D anime film**: the voices come first, so that mouths and pebbles follow the words.
+```
+script (with its shots) → assign → voices → timeline → sound, draw.<scene> (Blender, one at a time) → render.<scene> (words on top) → assemble → qa → deliver
+```
 **3D film**: see [production-pipeline](../../image-to-3d-video/references/production-pipeline.md).
 
 | Slide template | Needs |

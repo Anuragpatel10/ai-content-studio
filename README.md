@@ -84,8 +84,8 @@ The code is in `server/src/worker.js` and `server/src/engines/render.js`.
 
 ## AI studio
 
-**AI studio** turns one sentence into a finished MP4: a 3D film, an explainer with animated diagrams, an advertisement, a 2D illustrated story or AI video clips. Agents write, draw, build, animate, record, render, check and repair. You choose how often it asks you, and what it may spend (nothing, unless you allow it).
-It needs a headless Chromium, and Blender for 3D. See [docs/FILMS.md](docs/FILMS.md).
+**AI studio** turns one sentence into a finished MP4: a 3D anime film, an explainer with animated diagrams, an advertisement or a 2D illustrated story. Agents write, draw, build, animate, record, render, check and repair. You choose how often it asks you, and what it may spend (nothing, unless you allow it).
+It needs a headless Chromium, and Blender 5 for anime films. See [docs/FILMS.md](docs/FILMS.md).
 
 ## YouTube
 

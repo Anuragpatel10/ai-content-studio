@@ -84,7 +84,7 @@ const nameOf = (url) => url.replace(/^\/|\/$/g, '').replace(/[0-9a-f]{24}/g, 'id
 async function pages(base, made) {
   const v = (tab) => `/videos/${made.finished._id}/${tab}`; const f = (tab) => `/movies/${made.film._id}/${tab}`;
   const all = ['/', '/videos', '/videos/new', ...['script', 'setup', 'edit', 'youtube', 'dub', 'activity', 'preview'].map(v), `/videos/${made.draft._id}/script`, `/videos/${made.failed._id}/script`,
-    '/movies', '/movies/new', '/movies/library', '/movies/team', '/movies/providers', '/movies/memory', ...['overview', 'video', 'edit', 'assets', 'preview', 'tasks', 'log'].map(f),
+    '/movies', '/movies/new', '/movies/team', '/movies/providers', '/movies/memory', ...['overview', 'video', 'edit', 'assets', 'preview', 'tasks', 'log'].map(f),
     '/voice-studio', '/series', '/characters', `/characters/${made.character._id}`, '/files', '/ideas', '/launch-plan', '/overnight', '/channels', `/channels/${made.channel._id}`, '/network', '/analytics',
     '/system', '/system/engines', '/system/ai', '/system/protection', '/system/storage', '/guide', '/theme'];
   // A new page in main.jsx that this list does not know should not stay untested in silence.

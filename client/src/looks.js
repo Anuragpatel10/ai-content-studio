@@ -17,5 +17,5 @@ export const STYLES = ['Storybook', 'Gouache', '3D cartoon', 'Hand-drawn', 'Wate
 export const NARRATORS = ['Asha · Hindi', 'Mohan · Hindi', 'Neel · Hindi'];
 export const stylePic = (name) => (STYLES.includes(name) ? pic(`style-${name.toLowerCase().replaceAll(' ', '-')}`) : undefined);
 
-/** Kinds of film in the AI studio. Realistic video has no example, because none has been made here yet. */
-export const FILM_PICS = Object.fromEntries(['animation-3d', 'explainer', 'advert'].map((k) => [k, pic(`film-${k}`)]).concat([['animation-2d', pic('type-story')]]));
+/** Kinds of film in the AI studio. */
+export const FILM_PICS = Object.fromEntries(['explainer', 'advert', 'anime-3d'].map((k) => [k, pic(`film-${k}`)]).concat([['animation-2d', pic('type-story')]]));

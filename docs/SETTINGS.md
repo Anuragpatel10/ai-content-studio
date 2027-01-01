@@ -225,13 +225,14 @@ Effects, ambience and music are made by code. There is no provider for them.
 |---|---|---|
 | `MOVIE_PROJECTS_DIR` | `projects` | Where films are kept |
 | `MOVIE_LIBRARY_DIR` | `library`, beside the films folder | Characters and places kept for other films, and the surfaces |
-| `POLYHAVEN_URL` | `https://api.polyhaven.com` | Where the surfaces for 3D films come from. The switch is on the page **Library** |
+| `POLYHAVEN_URL` | `https://api.polyhaven.com` | Where the surfaces for 3D films come from. |
 | `RABBITMQ_URL` | empty | Empty: the queue runs in the server |
 | `MOVIE_LANE_LLM`, `_CPU`, `_GPU`, `_BLENDER`, `_RENDER` | 3, 3, 1, 1, 1 | Tasks at once, per process |
 | `MOVIE_VRAM_RESERVE_GB` | 0.7 | |
 | `MOVIE_RENDER_VRAM_GB` | 1 | For 3D scenes, only when the browser draws on the card |
 | `MOVIE_GPU_LEASE_MS` | 30000 | A job without a sign of life for this long loses the graphics card |
 | `BLENDER_BIN`, `FFMPEG_BIN`, `MOVIE_CHROME` | found automatically | |
+| `ANIME_BLENDER_BIN` | found automatically | Blender 5.1 or newer, for 3D anime films |
 | `MOVIE_GL`, `MOVIE_RENDER_WORKERS` | `auto`, automatic | See [FILMS.md](FILMS.md#frames) |
 | `MOVIE_LOG` | off | `1` prints the production log as JSON lines |
 

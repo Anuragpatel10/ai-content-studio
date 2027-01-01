@@ -1,5 +1,7 @@
 /** Settings and tool locations. Everything can be overridden from server/.env (see .env.example). */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Lane } from './contracts.ts';
@@ -62,6 +64,16 @@ export function blenderBin() {
     if (fs.existsSync(base)) dirs.push(...fs.readdirSync(base).sort().reverse().map((d) => path.join(base, d)));
   }
   return dirs.filter(Boolean).map((d) => path.join(d, name)).find((f) => fs.existsSync(f)) ?? null;
+}
+
+/** Blender 5 for anime films, whose shadows need it; the 3D models are made with the usual Blender. Null when there is none. */
+let five: { at: number; bin: string | null } | null = null;
+export function animeBlender(): string | null {
+  if (process.env.ANIME_BLENDER_BIN) return process.env.ANIME_BLENDER_BIN;
+  if (five && Date.now() - five.at < 60_000) return five.bin;
+  const local = path.join(os.homedir(), '.local'); const kept = [TOOLS, local].flatMap((d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /^blender-[5-9]/.test(f)).sort().reverse().map((f) => path.join(d, f, process.platform === 'win32' ? 'blender.exe' : 'blender')) : []));
+  const usual = blenderBin(); const bin = [...kept, ...(usual ? [usual] : [])].find((b) => { if (!fs.existsSync(b)) return false; const v = spawnSync(b, ['--version'], { env: toolEnv(), encoding: 'utf8', timeout: 20_000 }).stdout?.match(/Blender (\d+)\.(\d+)/); return !!v && Number(v[1]) * 100 + Number(v[2]) >= 501; }) ?? null;
+  five = { at: Date.now(), bin }; return bin;
 }
 
 /** Environment for Blender and Chromium. Adds the libraries unpacked in .tools when the system does not have them installed. */

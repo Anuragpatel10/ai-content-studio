@@ -22,7 +22,7 @@ after(async () => { await close(); await db.stop(); });
 const api = async (p: string, method = 'GET', body?: unknown, headers = {}) => { const r = await fetch(`${base}/api/movies${p}`, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) as any }; };
 
 test('a film goes from brief to finished through the API', async () => {
-  const made = await api('/', 'POST', { title: 'My film', prompt: 'A bear', height: 144, autonomy: 'manual', mode: 'animation-3d' }); assert.equal(made.status, 201); const id = made.body._id;
+  const made = await api('/', 'POST', { title: 'My film', prompt: 'A bear', height: 144, autonomy: 'manual', mode: 'explainer' }); assert.equal(made.status, 201); const id = made.body._id;
   assert.equal((await api(`/${id}`)).body.project.status, 'draft'); assert.equal((await api(`/${id}/start`, 'POST', {})).status, 200); assert.equal((await api(`/${id}/start`, 'POST', {})).status, 409);
   const asks = (gate: string) => until(gate, async () => { const d = (await api(`/${id}`)).body; return d.approvals.some((x: any) => x.gate === gate && x.status === 'pending') ? d : null; });
   // The brief: it can be approved as you changed it, in one step.
@@ -64,10 +64,10 @@ test('bad requests are refused with a reason', async () => {
   assert.ok((await fetch(`${base}/movie-files/..%2f..%2fetc%2fpasswd`)).status >= 400);
 });
 test('the universal studio routes answer, validate and protect', async () => {
-  const modes = (await api('/modes')).body.modes; assert.equal(modes.length, 5); assert.ok(modes.every((m: any) => m.name && m.engine && typeof m.ready === 'boolean')); assert.equal(modes.find((m: any) => m.id === 'realistic').ready, false);
+  const modes = (await api('/modes')).body.modes; assert.deepEqual(modes.map((m: any) => m.id), ['explainer', 'advert', 'animation-2d', 'anime-3d']); assert.ok(modes.every((m: any) => m.name && m.engine && typeof m.ready === 'boolean'));
   assert.deepEqual((await api('/route', 'POST', { prompt: 'Explain how rain is made' })).body.mode, 'explainer'); assert.equal((await api('/route', 'POST', {})).status, 400);
   assert.equal((await api('/specialists')).body.departments.length, 7); const { providers } = (await api('/providers')).body; assert.ok(providers.length > 8); assert.ok(!/"[A-Za-z_]*(key|secret|token)"\s*:\s*"[^"]/i.test(JSON.stringify(providers)));
-  for (const wrong of [{ mode: 'opera' }, { autonomy: 'wild' }, { limits: { usd: -5 } }, { limits: { repairs: 'x' } }, { library: ['64b000000000000000000000'] }, { library: [{ $gt: '' }] }]) assert.equal((await api('/', 'POST', { prompt: 'x', ...wrong })).status, 400, JSON.stringify(wrong));
+  for (const wrong of [{ mode: 'opera' }, { mode: 'animation-3d' }, { mode: 'realistic' }, { autonomy: 'wild' }, { limits: { usd: -5 } }, { limits: { repairs: 'x' } }, { library: ['64b000000000000000000000'] }, { library: [{ $gt: '' }] }]) assert.equal((await api('/', 'POST', { prompt: 'x', ...wrong })).status, 400, JSON.stringify(wrong));
   const made = await api('/', 'POST', { prompt: 'x', title: 'Universal' }); assert.equal(made.body.mode, null); assert.equal(made.body.autonomy, 'autonomous'); assert.deepEqual([made.body.limits.usd, made.body.limits.credits], [0, 0]); const id = made.body._id;
   assert.equal((await api(`/${id}`, 'PATCH', { limits: { calls: 5 }, autonomy: 'supervised' })).status, 200); const p = (await api(`/${id}`)).body; assert.equal(p.project.limits.calls, 5); assert.equal(p.project.autonomy, 'supervised'); assert.deepEqual(p.repairs, []);
   assert.equal((await api(`/${id}`, 'PATCH', { limits: { calls: -1 } })).status, 400); assert.equal((await api(`/${id}/edit`)).status, 404); assert.equal((await api(`/${id}/edit/export`, 'POST', {})).status, 404);
@@ -76,7 +76,8 @@ test('the universal studio routes answer, validate and protect', async () => {
 test('the library says what an item is and which films use it', async () => {
   const { LibraryItem } = await import('../src/db.ts');
   const x = await LibraryItem.create({ kind: 'character', key: 'hero', name: 'Hero', version: 1, dir: 'characters/hero.v1', model: 'model.glb', design: { name: 'Hero', species: 'rabbit', description: 'A white rabbit', prompt: 'long' }, meta: { clips: [{ name: 'walk', sec: 1 }] }, label: 'Kit', procedural: true, source: { title: 'Old film' } } as any);
-  const made = await api('/', 'POST', { prompt: 'x', title: 'Uses it', library: [String(x._id)] }); assert.equal(made.status, 201);
+  assert.equal((await api('/', 'POST', { prompt: 'x', library: [String(x._id)] })).status, 400, 'no new film can use a 3D model');
+  const made = await api('/', 'POST', { prompt: 'x', title: 'Uses it' }); await (await import('../src/db.ts')).Project.updateOne({ _id: made.body._id }, { library: [String(x._id)] });
   const [it] = (await api('/library')).body.items; assert.equal(it.design.description, 'A white rabbit'); assert.equal(it.design.prompt, undefined); assert.deepEqual(it.clips, ['walk']); assert.deepEqual(it.films, [{ _id: made.body._id, title: 'Uses it', status: 'draft' }]);
   await LibraryItem.deleteOne({ _id: x._id });
 });

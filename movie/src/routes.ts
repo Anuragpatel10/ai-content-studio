@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import express from 'express';
 import type { Request, Response } from 'express';
 import { AGENTS } from './agents/index.ts';
-import { blenderBin, config } from './config.ts';
+import { animeBlender, blenderBin, config } from './config.ts';
 import { Lessons } from './brief.ts';
 import { printOf, recordsOf } from './cast.ts';
 import { LANES, STAGES } from './contracts.ts';
@@ -15,7 +15,7 @@ import { MovieError } from './errors.ts';
 import { FFMPEG } from './ffmpeg.ts';
 import { gpuHolder, probeGpu } from './gpu.ts';
 import { keepInLibrary, libraryFile, linkCharacter } from './library.ts';
-import { AUTONOMY, DEFAULT_LIMITS, Edit, engineOf, Limits, MODES } from './media.ts';
+import { AUTONOMY, DEFAULT_LIMITS, Edit, engineOf, isOffered, Limits, OFFERED } from './media.ts';
 import { latest, usageOf } from './orchestrator.ts';
 import type { Orchestrator } from './orchestrator.ts';
 import { IMAGE_PROVIDERS } from './providers/image.ts';
@@ -80,22 +80,17 @@ export function movieRoutes(o: Orchestrator) {
   r.post('/', async (q, s) => {
     const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library, characters, lessons, voice } = q.body ?? {};
     if (!String(prompt ?? '').trim()) throw new MovieError(400, 'Describe the film first');
-    if (mode !== undefined && mode !== 'auto' && !MODES.includes(mode)) throw new MovieError(400, `Unknown mode. Use auto or one of: ${MODES.join(', ')}`);
+    if (mode !== undefined && mode !== 'auto' && !isOffered(mode)) throw new MovieError(400, `This kind of film cannot be made. Use auto or one of: ${OFFERED.join(', ')}`);
     if (autonomy !== undefined && !AUTONOMY.includes(autonomy)) throw new MovieError(400, `Unknown autonomy. Use one of: ${AUTONOMY.join(', ')}`);
     if (voice != null && !FILM_VOICES.includes(voice)) throw new MovieError(400, `Unknown voice. Use one of: ${FILM_VOICES.join(', ')}`);
     const max = Limits.safeParse({ ...DEFAULT_LIMITS, ...(limits ?? {}) }); if (!max.success) throw new MovieError(400, `The limits are not valid: ${max.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
-    const kept: string[] = Array.isArray(library) ? library.map(String) : []; if (kept.some((x) => !/^[0-9a-f]{24}$/.test(x)) || (await LibraryItem.countDocuments({ _id: { $in: kept } })) !== new Set(kept).size) throw new MovieError(400, 'A chosen library item does not exist');
+    if (Array.isArray(library) ? library.length : library != null) throw new MovieError(400, 'Models of the library are only for 3D animations, and those are no longer made');
     if (characters !== undefined && !Array.isArray(characters)) throw new MovieError(400, 'The characters are not valid'); const cast = [...new Set<string>((characters ?? []).map(String))];
     if (cast.length > 6) throw new MovieError(400, 'A film can have up to 6 characters'); if ((await recordsOf(cast)).size !== cast.length) throw new MovieError(400, 'One of those characters no longer exists');
-    if (kept.length && cast.length) {
-      const [models, people] = [(await LibraryItem.find({ _id: { $in: kept }, kind: 'character' } as any).lean<LibraryDoc[]>()), await recordsOf(cast)]; const mine = (x: LibraryDoc) => people.get(String(x.character));
-      if (cast.length + models.filter((x) => !mine(x)).length > 6) throw new MovieError(400, 'A film can have up to 6 characters');
-      const odd = models.find((x) => mine(x)?.dna?.species && mine(x)!.dna!.species !== x.design.species); if (odd) throw new MovieError(400, `The 3D model of ${odd.name} is a ${odd.design.species}, but the character is a ${mine(odd)!.dna!.species} now. Choose only one of the two.`);
-    }
     const learned = Lessons.safeParse(lessons ?? []); if (!learned.success) throw new MovieError(400, `The lessons are not valid: ${learned.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
     // Without a word about it the studio works by itself; `auto` is the older way to say so.
     const level = autonomy ?? (typeof auto === 'boolean' ? (auto ? 'autonomous' : 'manual') : 'autonomous');
-    s.status(201).json(await o.create({ title: String(title ?? '').trim() || String(prompt).trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 80), prompt, language, durationSec, auto: level === 'autonomous', autonomy: level, fps, height, mode: kept.length ? 'animation-3d' : mode === undefined || mode === 'auto' ? null : mode, limits: max.data, library: kept, characters: cast, lessons: learned.data, voice: voice === undefined ? await usualVoice() : voice }));
+    s.status(201).json(await o.create({ title: String(title ?? '').trim() || String(prompt).trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 80), prompt, language, durationSec, auto: level === 'autonomous', autonomy: level, fps, height, mode: mode === undefined || mode === 'auto' ? null : mode, limits: max.data, library: [], characters: cast, lessons: learned.data, voice: voice === undefined ? await usualVoice() : voice }));
   });
   r.get('/agents', async (_q, s) => {
     const [records, busy, waiting, failed, gpu, holder, tools] = await Promise.all([AgentRecord.find().lean(), Task.find({ status: 'running' }).lean<TaskDoc[]>(), Task.find({ status: { $in: ['queued', 'waiting_for_approval'] } }).lean<TaskDoc[]>(), Task.distinct('agentId', { status: 'failed', superseded: false }), probeGpu(), gpuHolder(), providers(o)]);
@@ -107,9 +102,8 @@ export function movieRoutes(o: Orchestrator) {
     }));
     s.json({ agents, lanes: Object.fromEntries(LANES.map((l) => [l, { limit: config.lanes[l], running: busy.filter((t) => t.lane === l).length, queued: waiting.filter((t) => t.lane === l && t.status === 'queued').length }])), gpu: gpu && { ...gpu, reserved: holder }, providers: tools });
   });
-  r.get('/modes', async (_q, s) => {
-    const video = await videoProvider(DEFAULT_LIMITS).catch(() => null);
-    s.json({ modes: MODES.map((id) => { const needs = id === 'realistic' && !video; return { id, name: MODE_INFO[id].name, description: MODE_INFO[id].description, engine: engineOf(id), ready: !needs, note: needs ? 'No video model is ready, so shots would be labelled still pictures.' : MODE_INFO[id].note }; }) });
+  r.get('/modes', (_q, s) => {
+    s.json({ modes: OFFERED.map((id) => { const needs = id === 'anime-3d' ? !animeBlender() && 'Needs Blender 5.1 or newer, and none was found.' : false; return { id, name: MODE_INFO[id].name, description: MODE_INFO[id].description, engine: engineOf(id), ready: !needs, note: needs || MODE_INFO[id].note }; }) });
   });
   r.post('/route', async (q, s) => { const text = String(q.body?.prompt ?? '').trim(); if (!text) throw new MovieError(400, 'Describe the film first'); const stop = new AbortController(); s.on('close', () => stop.abort()); s.json(await chooseMode(text, stop.signal)); });
   r.get('/specialists', (_q, s) => { s.json({ departments: DEPARTMENTS }); });

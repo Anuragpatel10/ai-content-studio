@@ -5,7 +5,7 @@ import { num, useAct, useGet, when } from '../../api.js';
 import { Art, Bar, Btn, Confirm, Empty, Input, Load, Page, Select } from '../../ui.jsx';
 import { FILM_PICS } from '../../looks.js';
 import { RegenerateFilm, VersionTag, canRepeat } from '../../Versions.jsx';
-import { MODES, Section, State, live, modeName, span, stagesFor } from './shared.jsx';
+import { MODES, OFFERED, Section, State, live, modeName, span, stagesFor } from './shared.jsx';
 
 const NEEDS_YOU = ['waiting_for_approval', 'failed', 'paused'];
 const GROUPS = { you: ['Needs you', NEEDS_YOU], now: ['Being made', ['running']], done: ['Finished', ['completed']], rest: ['Not started or cancelled', ['draft', 'cancelled']] };
@@ -64,7 +64,7 @@ function Ask() {
 
 const Kinds = () => (
   <div><h2 className="sect" style={{ margin: '0 0 10px' }}>What the studio can make</h2>
-    <div className="grid looks two-up">{Object.entries(MODES).filter(([k]) => FILM_PICS[k]).map(([k, name]) => <Link key={k} className="pick" to={`/movies/new?mode=${k}`}><Art art={FILM_PICS[k]} label={name} ratio="16/9" /><span className="row lbl"><b style={{ fontSize: 13 }}>{name}</b></span></Link>)}</div>
+    <div className="grid looks two-up">{OFFERED.filter(([k]) => FILM_PICS[k]).map(([k, name]) => <Link key={k} className="pick" to={`/movies/new?mode=${k}`}><Art art={FILM_PICS[k]} label={name} ratio="16/9" /><span className="row lbl"><b style={{ fontSize: 13 }}>{name}</b></span></Link>)}</div>
   </div>
 );
 

@@ -1,11 +1,14 @@
 /** Agents of the 2D, explainer, advert and realistic modes, and of the library and the editor. */
+import { createHash } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { betterAsThings, BriefDraft, briefOf, briefPrompt, checkBrief, ruleBrief, withLessons } from '../brief.ts';
 import { attachModels, follow, looksIn, named, recordsFor, unlink } from '../cast.ts';
 import type { Brief } from '../brief.ts';
-import { CharacterDesign, EnvironmentDesign } from '../contracts.ts';
+import { PALETTE, signLayers, soundsOf, stageVersion, timeScene } from '../anime.ts';
+import type { AnimeScript, StageShot } from '../anime.ts';
+import { CharacterDesign, EnvironmentDesign, sceneFrames } from '../contracts.ts';
 import type { Cue } from '../contracts.ts';
 import { ARTIFACTS, LibraryItem, Project } from '../db.ts';
 import type { LibraryDoc } from '../db.ts';
@@ -16,9 +19,9 @@ import { inspectGlb } from '../glb.ts';
 import { checkSlide, layoutSlide, trimSlide } from '../layout.ts';
 import type { Media } from '../layout.ts';
 import { libraryFile, libraryOf } from '../library.ts';
-import { DEFAULT_LIMITS, Edit, MODES, MotionFilm, MotionScene, Slide } from '../media.ts';
+import { DEFAULT_LIMITS, Edit, isOffered, MODES, OFFERED, MotionFilm, MotionScene, Slide } from '../media.ts';
 import type { MotionScript } from '../media.ts';
-import { config } from '../config.ts';
+import { config, MOVIE } from '../config.ts';
 import { NAMED, ONLY } from '../providers/choose.ts';
 import { think } from '../providers/llm.ts';
 import { VIDEO_PROVIDERS, videoProvider } from '../providers/video.ts';
@@ -50,11 +53,11 @@ export const mediaRouter: Agent = {
         const lessons = own ? own.lessons ?? [] : p.lessons ?? []; // one that was removed from this film's brief stays out
         const before: Brief | null = ctx.feedback ? own : p.previous ? await briefOf({ _id: p.previous }) : null;
         const records = await recordsFor([...characters, ...(before?.characters.flatMap((c) => (c.record ? [c.record] : [])) ?? []), ...chosen.flatMap((x) => (x.character ? [String(x.character)] : []))]); const keep = { mode, library: chosen.map((x) => String(x._id)), characters: characters.filter((x) => records.has(x)) }; // one that was removed since cannot be kept
-        const items = [...chosen, ...(!mode || mode === 'animation-3d' ? await LibraryItem.find({ _id: { $nin: chosen.map((x) => x._id) } }).sort({ createdAt: -1 }).limit(30).lean<LibraryDoc[]>() : [])];
+        const items = [...chosen, ...(mode === 'animation-3d' ? await LibraryItem.find({ _id: { $nin: chosen.map((x) => x._id) } }).sort({ createdAt: -1 }).limit(30).lean<LibraryDoc[]>() : [])];
         const old = before && unlink(before, records); ctx.progress(0.1, 'Writing the brief');
-        const models = mode && mode !== 'animation-3d' ? [] : await LibraryItem.find({ kind: 'character', character: { $in: [...records.keys()] } } as any).lean<LibraryDoc[]>(); // of these characters, however old
+        const models = mode !== 'animation-3d' ? [] : await LibraryItem.find({ kind: 'character', character: { $in: [...records.keys()] } } as any).lean<LibraryDoc[]>(); // of these characters, however old
         for (const x of models) if (!items.some((k) => String(k._id) === String(x._id))) items.push(x);
-        const check = (b: Brief) => checkBrief(follow(b, records), { sec: p.durationSec, items, records, keep: ctx.feedback ? undefined : keep });
+        const check = (b: Brief) => [...(isOffered(b.mode) || b.mode === mode || b.mode === before?.mode ? [] : [`the mode ${b.mode} is not offered; use one of: ${OFFERED.join(', ')}`]), ...checkBrief(follow(b, records), { sec: p.durationSec, items, records, keep: ctx.feedback ? undefined : keep })];
         let first = true; const checkAi = (b: Brief) => { const more = first ? betterAsThings(b) : []; first = false; return [...check(b), ...more]; };
         const { value: said, ai } = await thinkOr(ctx, async () => think({ schema: BriefDraft, signal: ctx.signal, check: checkAi, ...briefPrompt(p, { ...keep, records, items, feedback: ctx.feedback, old, lessons, extra: await versionBrief(p) }) }), () => {
           if (lessons.length) ctx.log('The built-in rules cannot use the lessons from your channel. They stay in the brief for the script writer.', 'warn');
@@ -118,6 +121,30 @@ export const motionDesigner: Agent = {
         const sec = scenes.reduce((a, s) => a + s.duration, 0); const frames = Math.round(sec * p.fps);
         const a = await ctx.save({ kind: 'movie', name: 'movie', folder: 'scenes', ext: 'json', data: movie, provider: 'motion-designer', label: 'Timeline of the whole film', meta: { sec, frames } });
         return { ref: refOf(a), movie, placed, frames, sec: r3(sec) };
+      },
+    }),
+    'direct-anime': action({
+      input: Nothing, output: z.object({ ref: Ref, movie: MotionFilm, placed: z.array(z.any()), draws: z.array(z.object({ sceneId: z.string(), dir: z.string(), count: z.number(), shots: z.array(z.any()), voice: z.array(z.number()) })), frames: z.number(), sec: z.number() }), timeoutMs: 2 * MIN,
+      async run(_, ctx) {
+        const { script } = ctx.dep<{ script: AnimeScript }>('script'); const { lines } = ctx.dep<{ lines: Line[] }>('voices'); const p = ctx.project; const height = p.height; const width = Math.round((height * 16) / 9 / 2) * 2;
+        const { lengths, placed, longer } = fitLengths(script.scenes.map((s) => ({ sceneId: s.id, duration: s.duration })), lines);
+        if (longer > 0.05) ctx.log(`The voices need more time, so the film is ${longer.toFixed(1)} seconds longer than planned`, 'warn');
+        const shape = { engine: 'motion' as const, title: script.title, fps: p.fps, height, width, palette: PALETTE, subtitles: subtitlesOf(placed) as Cue[] };
+        const counts = sceneFrames({ fps: p.fps, scenes: script.scenes.map((s, i) => ({ sceneId: s.id, duration: r3(lengths[i]) })) } as MotionFilm); const version = stageVersion(path.join(MOVIE, 'workers', 'blender'));
+        let start = 0; let first = 0; const draws: { sceneId: string; dir: string; count: number; shots: StageShot[]; voice: number[] }[] = [];
+        const scenes = script.scenes.map((s, i): MotionScene => {
+          const duration = r3(lengths[i]); const { shots, signs, voice } = timeScene(script, s.id, start, duration, p.fps, placed, first); start += duration; first += shots.length; const count = counts[i].count;
+          // The folder is named after everything that decides the pictures: a changed scene gets a new one, and an unchanged one keeps what is drawn.
+          const print = createHash('sha256').update(JSON.stringify([version, shots, voice, p.fps, width, height])).digest('hex').slice(0, 10); const dir = `clips/${s.id}.${print}-frames`;
+          draws.push({ sceneId: s.id, dir, count, shots, voice });
+          return MotionScene.parse({
+            sceneId: s.id, title: s.title, duration, background: { from: PALETTE.background, to: PALETTE.surface, pattern: 'none' }, transition: i ? { type: 'slide', duration: 0.5 } : { type: 'fade', duration: 0.4 }, sounds: soundsOf(shots, signs), ambience: 'meadow',
+            layers: [{ id: 'picture', kind: 'media', file: null, frames: { dir, count, fps: p.fps }, fit: 'cover', x: 50, y: 50, w: 100, h: 100, z: 0, at: 0, enter: 'none' }, ...signLayers(signs)],
+          });
+        });
+        const movie: MotionFilm = { ...shape, scenes }; const sec = scenes.reduce((a, s) => a + s.duration, 0); const frames = counts.reduce((a, c) => a + c.count, 0);
+        const a = await ctx.save({ kind: 'movie', name: 'movie', folder: 'scenes', ext: 'json', data: movie, provider: 'motion-designer', label: 'Timeline of the whole film', meta: { sec, frames } });
+        return { ref: refOf(a), movie, placed, draws, frames, sec: r3(sec) };
       },
     }),
   },

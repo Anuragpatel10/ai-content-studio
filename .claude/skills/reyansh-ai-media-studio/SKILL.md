@@ -1,6 +1,6 @@
 ---
 name: reyansh-ai-media-studio
-description: "Runs this repository's universal AI studio (Reyansh AI Studio): one request becomes a finished video as a 3D film, an explainer with animated diagrams, an advertisement, a 2D illustrated story or AI video clips, with voices, sound, checks, repairs and an editor. Use it to make or plan any video here (\"explain photosynthesis in Hindi\", \"make an ad for my watch\", \"make a video about ...\"), choose the production mode, set autonomy or cost limits, use or add AI video/image/voice providers, reuse characters from the library, edit or export a finished film (upright, square), or work on the code of these parts. For work only on 3D models, rigging or the Three.js engine, image-to-3d-video goes deeper."
+description: "Runs this repository's universal AI studio (Reyansh AI Studio): one request becomes a finished video as a 3D anime film, an explainer with animated diagrams, an advertisement or a 2D illustrated story, with voices, sound, checks, repairs and an editor. Use it to make or plan any video here (\"explain photosynthesis in Hindi\", \"make an ad for my watch\", \"make a video about ...\"), choose the production mode, set autonomy or cost limits, use or add AI video/image/voice providers, reuse characters from the library, edit or export a finished film (upright, square), or work on the code of these parts. For work only on 3D models, rigging or the Three.js engine, image-to-3d-video goes deeper."
 ---
 
 # Reyansh AI media studio
@@ -18,11 +18,12 @@ request → mode → script → plan (task graph) → pictures, clips, models �
 
    | Mode | For | Engine |
    |---|---|---|
-   | `animation-3d` | stories with characters | Three.js |
    | `explainer` | teaching: diagrams, charts, narration | motion |
    | `advert` | products: clips or pictures with animated text | motion |
    | `animation-2d` | stories in moving pictures | motion |
-   | `realistic` | AI video shots | motion, needs a video model |
+   | `anime-3d` | cartoon stories about a crow, a squirrel or a rabbit | Blender 5, then motion |
+
+   `animation-3d` and `realistic` are no longer offered; do not make new films with them. Films that have them still work.
 
 3. **Run it** from the repository root:
    ```bash
@@ -37,7 +38,7 @@ request → mode → script → plan (task graph) → pictures, clips, models �
 
 | Task | Command |
 |---|---|
-| Check JSON you wrote | `node scripts/studio.mjs check script|slide|film|edit|limits file.json` |
+| Check JSON you wrote | `node scripts/studio.mjs check script|anime|slide|film|edit|limits file.json` |
 | Look at moments of a motion film | `node scripts/studio.mjs stills projects/<slug>/scenes/movie.v1.json --project projects/<slug> --times 1,4,9 --out DIR` |
 | Export an edit without the dashboard | `node scripts/studio.mjs edit projects/<slug> edit.json --out short.mp4` |
 | Who does what | `node scripts/studio.mjs team` |

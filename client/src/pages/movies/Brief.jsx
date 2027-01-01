@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { useAct, useGet } from '../../api.js';
 import { Area, Btn, Field, Input, Modal, Select } from '../../ui.jsx';
-import { MODES, modeName, nice } from './shared.jsx';
+import { OFFERED, modeName, nice } from './shared.jsx';
 
 const SPECIES = ['rabbit', 'bear', 'cat', 'fox', 'dog', 'mouse', 'lion', 'elephant', 'monkey', 'bird', 'tiger', 'cow', 'tortoise', 'crocodile', 'child', 'adult'];
 const VOICES = [['Asha', 'Asha (f)'], ['Neel', 'Neel (m)'], ['Mohan', 'Mohan (m)']];
@@ -60,7 +60,7 @@ export function BriefForm({ b, p, busy, onSave, onClose }) {
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const kept = useKept(f.reuse);
   const feeling = p.voice === 'ai-voice';
-  const three = solid(f);
+  const three = solid(f); const anime = f.mode === 'anime-3d'; const acts = three || anime; // somebody is seen and speaks
   const save = (e) => {
     e.preventDefault();
     const taken = new Set(f.characters.map((c) => c.id).filter(Boolean));
@@ -71,17 +71,17 @@ export function BriefForm({ b, p, busy, onSave, onClose }) {
   return (
     <form className="stack" onSubmit={save}>
       <div className="grid two-up" style={{ '--n': 2 }}>
-        <Field label="Kind of film"><Select value={f.mode} options={Object.entries(MODES)} onChange={set('mode')} /></Field>
+        <Field label="Kind of film"><Select value={f.mode} options={OFFERED.some(([k]) => k === b.mode) ? OFFERED : [[b.mode, modeName(b.mode)], ...OFFERED]} onChange={set('mode')} /></Field>
         <Field label="Who is it for?"><Input required maxLength={200} value={f.audience} onChange={set('audience')} /></Field>
       </div>
       <Field label="Look" hint="Style, colours and light of the whole film."><Area rows={2} required maxLength={500} value={f.look} onChange={set('look')} /></Field>
       <List title="Scenes" hint={`In playing order, at most ${most} for ${p.durationSec} seconds.`} list={f.scenes} min={1} max={most} add="Add a scene" blank={{ title: '', what: '' }} onChange={set('scenes')}>
         {(s, change, i) => <><Field label={`Scene ${i + 1}`}><Input required maxLength={80} value={s.title} onChange={(title) => change({ title })} /></Field><Field label="What happens"><Area rows={2} required maxLength={500} value={s.what} onChange={(what) => change({ what })} /></Field></>}
       </List>
-      <List title="Characters" hint={three ? 'A 3D film needs at least one.' : 'Leave this empty when nobody appears.'} list={f.characters} min={three ? 1 : 0} max={6} add="Add a character" blank={{ id: '', name: '', species: three ? 'child' : null, look: '', voice: 'Asha' }} onChange={set('characters')}>
+      <List title="Characters" hint={anime ? 'One to three: a crow, a squirrel and a rabbit, each once. Say in the name or the look which one it is.' : three ? 'A 3D film needs at least one.' : 'Leave this empty when nobody appears.'} list={f.characters} min={acts ? 1 : 0} max={anime ? 3 : 6} add="Add a character" blank={{ id: '', name: '', species: three ? 'child' : null, look: '', voice: 'Asha' }} onChange={set('characters')}>
         {(c, change) => (c.record ? <><b>{c.name}</b><p className="muted sm">{c.look}</p><p className="sm">Name, looks and voice come from <Link className="lnk" to={`/characters/${c.record}`} target="_blank">Characters</Link>.</p>{three && !c.species && <Field label="Figure"><Select required value="" options={[['', 'Choose one'], ...SPECIES.map((s) => [s, nice(s)])]} onChange={(species) => change({ species })} /></Field>}<div><Btn onClick={() => change({ record: null })}>Change only for this film</Btn></div></> : <><div className="grid two-up" style={{ '--n': three ? (feeling ? 2 : 3) : 1 }}><Field label="Name"><Input required maxLength={60} value={c.name} onChange={(name) => change({ name })} /></Field>
           {three && <Field label="Figure"><Select required value={c.species} options={[...(c.species ? [] : [['', 'Choose one']]), ...SPECIES.map((s) => [s, nice(s)])]} onChange={(species) => change({ species })} /></Field>}
-          {three && !feeling && <Field label="Voice"><Select value={c.voice} options={VOICES} onChange={(voice) => change({ voice })} /></Field>}</div>
+          {acts && !feeling && <Field label="Voice"><Select value={c.voice} options={VOICES} onChange={(voice) => change({ voice })} /></Field>}</div>
           <Field label="How it looks"><Area rows={2} required maxLength={2000} value={c.look} onChange={(look) => change({ look })} /></Field></>)}
       </List>
       <div className="grid two-up" style={{ '--n': 2 }}>

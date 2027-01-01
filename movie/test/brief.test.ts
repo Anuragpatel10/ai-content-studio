@@ -1,4 +1,5 @@
 /** The creative brief: proposed from one request, approved or changed once, and followed by everything after it. */
+import { AnimeScript, checkAnime, ruleAnime } from '../src/anime.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,14 +37,14 @@ async function film(title: string, o: { prompt?: string; mode?: Mode | null; aut
 const item = (key: string, kind: 'character' | 'environment', design: object) => D.LibraryItem.create({ kind, key, name: key, version: 1, dir: `x/${key}`, model: 'model.glb', design: { name: key, description: `A known ${key}`, ...design }, meta: {}, label: 'Kit', procedural: true, source: { title: 'Old' } } as any).then((x) => x.toObject() as any);
 
 test('the rules make a brief that fits, for every kind of film and length', () => {
-  for (const mode of [null, 'animation-3d', 'explainer', 'advert', 'animation-2d', 'realistic'] as const) for (const sec of [4, 5, 20, 60, 600]) for (const prompt of ['x', RAIN, 'एक खरगोश तारा ढूँढता है। वह खुश होता है।', 'word '.repeat(1500)]) {
+  for (const mode of [null, 'animation-3d', 'explainer', 'advert', 'animation-2d', 'anime-3d', 'realistic'] as const) for (const sec of [4, 5, 20, 60, 600]) for (const prompt of ['x', RAIN, 'एक खरगोश तारा ढूँढता है। वह खुश होता है।', 'word '.repeat(1500)]) {
     const b = B.ruleBrief({ title: 'T', prompt, language: 'Hindi', durationSec: sec } as any, mode, []); assert.deepEqual(B.checkBrief(B.Brief.parse(b), { sec, items: [], keep: { mode, library: [] } }), [], `${mode} ${sec}`);
-    const s = b.mode === 'animation-3d' ? S.ruleScript('T', prompt, 'Hindi', sec, b.scenes.length, b) : S.ruleMotion('T', prompt, 'Hindi', sec, b.mode, b);
-    assert.deepEqual('cast' in s ? S.checkScript(s) : S.checkMotion(s), [], `${mode} ${sec}`); assert.deepEqual(B.leftBrief(s, b), []); S.fitScenes(s as any, sec);
+    const s = b.mode === 'animation-3d' ? S.ruleScript('T', prompt, 'Hindi', sec, b.scenes.length, b) : b.mode === 'anime-3d' ? ruleAnime('T', 'Hindi', sec, b, prompt) : S.ruleMotion('T', prompt, 'Hindi', sec, b.mode, b);
+    assert.deepEqual('logline' in s && 'places' in s ? S.checkScript(s) : 'cast' in s ? checkAnime(AnimeScript.parse(s)) : S.checkMotion(s), [], `${mode} ${sec}`); assert.deepEqual(B.leftBrief(s, b), []); S.fitScenes(s as any, sec);
   }
 });
 test('a brief that cannot be made is refused with the reason', async () => {
-  const b = B.ruleBrief({ title: 'T', prompt: 'A rabbit walks through a forest', language: 'English', durationSec: 20 } as any, null, []); const bear: any = { _id: 'a'.repeat(24), kind: 'character', key: 'bear', name: 'Bear', design: { species: 'bear' } };
+  const b = B.ruleBrief({ title: 'T', prompt: 'A rabbit walks through a forest', language: 'English', durationSec: 20 } as any, 'animation-3d', []); const bear: any = { _id: 'a'.repeat(24), kind: 'character', key: 'bear', name: 'Bear', design: { species: 'bear' } };
   const wrong = (x: Partial<Brief>, more: object = {}) => B.checkBrief({ ...b, ...x }, { sec: 20, items: [bear], ...more }).join('; '); assert.equal(wrong({}), '');
   assert.match(wrong({ scenes: Array(11).fill(b.scenes[0]) }), /at most 10/); assert.match(wrong({ characters: [] }), /at least one character/); assert.match(wrong({ characters: [{ ...b.characters[0], species: null }] }), /needs a kind of figure/); assert.match(wrong({ characters: [b.characters[0], b.characters[0]] }), /id must be different/);
   assert.match(wrong({ reuse: ['b'.repeat(24)] }), /does not exist/); assert.match(wrong({ reuse: [bear._id] }), /id "bear" and the species bear/); assert.match(wrong({ mode: 'explainer', reuse: [bear._id] }), /only be used in a 3D film/); assert.match(wrong({}, { keep: { mode: 'advert', library: [] } }), /chose the mode advert/);
@@ -58,7 +59,7 @@ test('manual and supervised films wait with the brief, and nothing is decided be
   const [a] = await D.Approval.find({ project: f.id }).sort({ createdAt: 1 }).lean(); assert.deepEqual([a.gate, a.by, a.status], ['creative-brief', 'automatic', 'approved']); assert.equal((await B.briefOf({ _id: f.id }))!.mode, 'explainer'); await f.orch.stop();
 });
 test('a changed brief is saved as yours, approved once, and the plan and script follow it', async () => {
-  const f = await film('Changed'); const a = await f.asks('creative-brief'); const b: Brief = (await f.brief(a)).data; const mine: Brief = { ...b, mode: 'animation-3d', reason: 'ignored', narrator: 'Mohan', music: 'none', scenes: [{ title: 'Home', what: 'Mia looks at the river' }, { title: 'Out', what: 'Mia meets Tom in the forest' }], characters: [{ id: 'mia', name: 'Mia', species: 'child', look: 'Red coat', voice: 'Asha' }, { id: 'tom', name: 'Tom', species: 'bear', look: 'Big', voice: 'Neel' }] };
+  const f = await film('Changed', { mode: 'animation-3d' }); const a = await f.asks('creative-brief'); const b: Brief = (await f.brief(a)).data; const mine: Brief = { ...b, mode: 'animation-3d', reason: 'ignored', narrator: 'Mohan', music: 'none', scenes: [{ title: 'Home', what: 'Mia looks at the river' }, { title: 'Out', what: 'Mia meets Tom in the forest' }], characters: [{ id: 'mia', name: 'Mia', species: 'child', look: 'Red coat', voice: 'Asha' }, { id: 'tom', name: 'Tom', species: 'bear', look: 'Big', voice: 'Neel' }] };
   for (const [bad, why] of [[{ ...mine, scenes: [] }, /not valid/], [{ ...mine, characters: [] }, /at least one character/], [{ ...mine, mode: 'opera' }, /not valid/], [{ ...mine, reuse: [{ $gt: '' }] }, /not valid/], [{ ...mine, reuse: ['zz'] }, /does not exist/], [null, /not valid/]] as const) await assert.rejects(f.orch.approveBrief(f.id, a._id, bad), why);
   assert.equal(await D.ARTIFACTS.brief.countDocuments({ project: f.id }), 1, 'a refused change saves nothing');
   const both = await Promise.allSettled([f.orch.approveBrief(f.id, a._id, mine), f.orch.approveBrief(f.id, a._id, mine)]); assert.equal(both.filter((x) => x.status === 'fulfilled').length, 1, 'two clicks approve once');
@@ -69,10 +70,16 @@ test('a changed brief is saved as yours, approved once, and the plan and script 
   await assert.rejects(f.orch.approveBrief(f.id, a._id, mine), /already been decided/); await assert.rejects(f.orch.approveBrief(f.id, (await f.asks('script'))._id, mine), /Only the creative brief/); await f.orch.stop();
 });
 test('writing the brief again after the film was planned plans it again, in another kind', async () => {
-  const f = await film('Again'); const a = await f.asks('creative-brief'); await f.orch.decide(f.id, a._id, true); await f.asks('script'); assert.equal((await f.task('script')).action, 'write-motion-script');
+  const f = await film('Again', { mode: 'animation-3d', prompt: 'A rabbit walks through a forest' }); const a = await f.asks('creative-brief'); await f.orch.decide(f.id, a._id, true); await f.asks('script'); assert.equal((await f.task('script')).action, 'write-script');
   await f.orch.retry(f.id, (await f.task('brief')).taskId, true); const next = await f.asks('creative-brief', a._id); const b = (await f.brief(next)).data;
-  await f.orch.approveBrief(f.id, next._id, { ...b, mode: 'animation-3d', characters: [{ id: 'mia', name: 'Mia', species: 'child', look: 'Red coat', voice: 'Asha' }] });
-  await f.asks('script'); assert.equal((await f.project()).mode, 'animation-3d'); assert.equal((await f.task('script')).action, 'write-script'); assert.equal((await f.script()).cast[0].id, 'mia'); await f.orch.stop();
+  await f.orch.approveBrief(f.id, next._id, { ...b, mode: 'explainer', characters: [] });
+  await f.asks('script'); assert.equal((await f.project()).mode, 'explainer'); assert.equal((await f.task('script')).action, 'write-motion-script'); await f.orch.stop();
+});
+test('a kind that is no longer offered cannot be chosen in a brief, by you or by the AI, and a film that has it keeps it', async () => {
+  const f = await film('No way back'); const a = await f.asks('creative-brief'); const b = (await f.brief(a)).data;
+  for (const mode of ['animation-3d', 'realistic']) await assert.rejects(f.orch.approveBrief(f.id, a._id, { ...b, mode }), /no longer made/); await f.orch.stop();
+  const ask = (mode: any) => B.briefPrompt({ title: 'T', prompt: 'x', language: 'Hindi', durationSec: 20 } as any, { mode, library: [], characters: [], records: new Map(), items: [], feedback: '', old: null, extra: '' }).system;
+  assert.doesNotMatch(ask(null), /animation-3d|realistic/); assert.match(ask('animation-3d'), /- animation-3d: [^]*In animation-3d there is at least one/);
 });
 test('the library: what you chose is reused, and only in a 3D film', async () => {
   const [hero, wood] = [await item('hero', 'character', { species: 'fox' }), await item('wood', 'environment', { kind: 'forest' })];

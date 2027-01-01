@@ -45,11 +45,10 @@ const TOPICS = [
     ['Words said wrongly', 'Add the word on the Network page and write how it sounds in Hindi letters. You can listen to it first.', '/network', 'Open Network'],
   ] },
   { tab: 'studio', title: 'Kinds of film', sub: 'Describe the film in one sentence. You can choose the kind, or let the studio choose.', rows: [
-    ['3D animation', 'Stories with characters. Needs Blender.'],
     ['Explainer', 'Teaching with diagrams, charts and narration. Check the listed facts. They are looked up on the web only if you turn that on under System > AI.'],
     ['Advertisement', 'Short product films. Without a video model, clips are pictures with a camera move.'],
     ['2D illustrated story', 'Drawn pictures that move gently as a whole.'],
-    ['Realistic video', 'Shots from an AI video model. You have to set one up first.', '/movies/providers', 'Open Providers'],
+    ['3D anime film', 'Cartoon 3D with ink lines, for stories about a crow, a squirrel or a rabbit. Needs Blender 5.'],
   ] },
   { tab: 'studio', title: 'How much you decide', rows: [
     ['Autonomous', 'Never stops for approval. You see the finished film.'],
@@ -68,7 +67,6 @@ const TOPICS = [
     ['Regenerate', 'Makes the whole film again as a new version. Say what should be different. The earlier film stays.'],
     ['Editor', 'Cut, reorder and fade scenes, and change subtitles and volume. The original film stays as it is.'],
     ['Tall or square', 'Export 9:16 or 1:1 from the editor. The sides of the picture are cut off.'],
-    ['Library', 'Keep 3D characters and places. Choose one or more, and make a new film with them.', '/movies/library', 'Open Library'],
     ['Remove', 'Takes the film out of the studio. Its files stay until you delete them under Storage & backups.', '/system/storage', 'Open Storage'],
   ] },
   { tab: 'plan', title: 'Plan', rows: [
@@ -147,7 +145,7 @@ function Marked({ text, words }) {
   return parts.map((x, i) => (i % 2 ? <mark key={i}>{x}</mark> : x));
 }
 
-const PICS = { ...Object.fromEntries([['3D animation', FILM_PICS['animation-3d']], ['Explainer', FILM_PICS.explainer], ['Advertisement', FILM_PICS.advert]]), '2D illustrated story': stylePic('Gouache'), 'Realistic video': '' };
+const PICS = { ...Object.fromEntries([['Explainer', FILM_PICS.explainer], ['Advertisement', FILM_PICS.advert], ['3D anime film', FILM_PICS['anime-3d']]]), '2D illustrated story': stylePic('Gouache') };
 const STATUS = { Draft: 'draft', Writing: 'writing', Working: 'working', 'Needs review': 'review', Ready: 'ready', Published: 'published', Failed: 'failed' };
 
 function Row({ row: [name, text, to, label], badge, words, where, newest }) {
@@ -226,7 +224,7 @@ function First({ s }) {
 
 const WAYS = [
   [typePic('Short story'), 'Videos', 'Narrated picture stories for a channel.', ['Pictures with a slow camera move, voice and captions', 'Landscape or Short', 'Can be made overnight', 'Prepares the title, tags and thumbnail for YouTube'], '/videos/new', 'New video'],
-  [FILM_PICS['animation-3d'], 'AI studio', 'Animated films, explainers and adverts.', ['Moving scenes with voice, music and subtitles', 'Landscape first, then tall or square from the editor', 'Starts from one sentence', 'Not linked to a channel'], '/movies/new', 'New production'],
+  [FILM_PICS['anime-3d'], 'AI studio', 'Animated films, explainers and adverts.', ['Moving scenes with voice, music and subtitles', 'Landscape first, then tall or square from the editor', 'Starts from one sentence', 'Not linked to a channel'], '/movies/new', 'New production'],
 ];
 
 const Start = () => {

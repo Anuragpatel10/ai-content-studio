@@ -6,9 +6,12 @@ import { z } from 'zod';
 import { Continuity, Cue } from './contracts.ts';
 import { MOODS } from './grade.ts';
 
-export const MODES = ['animation-3d', 'explainer', 'advert', 'animation-2d', 'realistic'] as const;
+export const MODES = ['animation-3d', 'explainer', 'advert', 'animation-2d', 'anime-3d', 'realistic'] as const;
 export type Mode = (typeof MODES)[number];
-/** Which engine draws the frames. */
+/** What a new film can be. `animation-3d` and `realistic` are no longer offered; films that were made with them still open, play and get new versions. */
+export const OFFERED = ['explainer', 'advert', 'animation-2d', 'anime-3d'] as const satisfies readonly Mode[];
+export const isOffered = (m: unknown): m is (typeof OFFERED)[number] => (OFFERED as readonly unknown[]).includes(m);
+/** Which engine draws the frames. Anime films are drawn by Blender and put together by the motion engine. */
 export const engineOf = (m: Mode) => (m === 'animation-3d' ? 'three' as const : 'motion' as const);
 
 /** autonomous: no approvals. supervised: brief, script and final video. manual: every gate. */
@@ -86,6 +89,8 @@ export const MotionScene = z.object({
   sceneId: id, title: z.string(), duration: z.number().positive(),
   background: z.object({ from: hex, to: hex, pattern: z.enum(['none', 'dots', 'grid', 'rays']) }),
   layers: z.array(Layer), transition: z.object({ type: z.enum(['cut', 'fade', 'slide']), duration: z.number().min(0).max(2) }),
+  /** Anime films only: what is heard in the scene, in seconds from its start, and the sound of the place. */
+  sounds: z.array(z.object({ kind: z.enum(['plop', 'hop', 'thud', 'flutter', 'sparkle']), at: z.number().min(0), sec: z.number().positive() })).optional(), ambience: z.enum(['meadow']).optional(),
 });
 export type MotionScene = z.infer<typeof MotionScene>;
 /** Same outer shape as `Movie` (title, fps, size, scenes with sceneId and duration, subtitles), so frames, sound and MP4 code is shared. */

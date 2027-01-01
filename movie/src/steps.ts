@@ -6,20 +6,24 @@ import type { TaskSpec } from './agents/base.ts';
 import type { Script } from './contracts.ts';
 import type { LibraryDoc, ProjectDoc } from './db.ts';
 import { FatalError } from './errors.ts';
-import type { MotionScript } from './media.ts';
+import type { AnimeScript } from './anime.ts';
+import type { Mode, MotionScript } from './media.ts';
 import { v1 } from './steps/v1.ts';
+import { v2 } from './steps/v2.ts';
 
 export interface Steps {
   version: number; /** What is different from the version before, for the creator. */ change: string;
   opening(film: Pick<ProjectDoc, 'mode' | 'library' | 'characters'>): TaskSpec[];
   /** `flat`: a film of slides, pictures and clips. Otherwise a 3D story. */
-  writing(flat: boolean): TaskSpec[];
+  writing(flat: boolean, mode?: Mode | null): TaskSpec[];
   /** Everything after the script. Anything not linked runs in parallel. */
   story(script: Script, kept?: LibraryDoc[]): TaskSpec[];
   slides(script: MotionScript): TaskSpec[];
+  /** Since version 2. */
+  anime?(script: AnimeScript): TaskSpec[];
 }
 /** Oldest first. Never take one away: films in the database may need it. */
-export const STEPS: Steps[] = [v1];
+export const STEPS: Steps[] = [v1, v2];
 export const newestSteps = () => STEPS.at(-1)!;
 /** The version of a film that has started. Films from before the numbers were made with the steps of version 1. */
 export const versionOfSteps = (film: Pick<ProjectDoc, 'steps'>) => film.steps ?? 1;

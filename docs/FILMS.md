@@ -26,7 +26,7 @@ npm run movie -- version <slug> "what should be different"
 | `--language` | Hindi | the built-in voices speak Hindi and English |
 | `--height` | 1080 | 144, 360, 720, 1080 or 2160; the picture is 16:9 |
 | `--fps` | 24 | 24 or 30 |
-| `--mode` | `animation-3d` | one of the [five modes](HOW_IT_WORKS.md#five-kinds-of-film), or `auto` to let the studio choose |
+| `--mode` | `auto` | one of the [four modes](HOW_IT_WORKS.md#four-kinds-of-film); `auto` lets the studio choose |
 | `--ask` | off | stop at every approval and decide in the dashboard |
 | `--supervised` | off | stop for the brief, the script and the finished film only |
 | `--max-usd`, `--max-credits` | 0, 0 | what paid services may cost; at 0 they are not used |
@@ -324,7 +324,21 @@ The result always has `ok`, `error` and `warnings`. Warnings go to the productio
 | `process_model.py` | `input`, `processed`, `optimized`, `targetTriangles`, `textureSize`, `height` | Cleans the mesh and normals, adds missing UVs, reduces triangles and textures. Reports before and after |
 | `rig.py` | `input`, `out`, `landmarks`, `kind` | Keeps a usable skeleton, otherwise builds one and weights the skin, at most four bones per vertex |
 | `animate.py` | `input`, `out`, `clips` | Adds looping clips: idle, walk, run, jump, talk, look, sit, dance, wave, point, clap, cheer, laugh, sad, surprised, sleep, nod, and `wave_r` (the same wave with the right arm) |
+| `anime.py` | `shots`, `voice`, `fps`, `count`, `width`, `height`, `out` | Draws the pictures of one scene of an anime film. Needs Blender 5.1 |
 | `preview.py` | `input`, `out`, `clip`, `frame`, `size`, `angle`, `samples`, `camera` | Draws one picture on the CPU |
+
+### Anime films
+
+`anime-3d` films are drawn by `workers/blender/anime/`: figures, places and movements made from code, with flat light, ink lines and sharp shadows. [anime.ts](../movie/src/anime.ts) lists what that stage has, checks the script against it, and sets the times.
+
+1. The writer directs the shots while writing the script (`write-anime-script`). A story that needs somebody or something else stops with the reason.
+2. The voices are recorded first. `direct-anime` then times shots, mouths, falling pebbles and words from them.
+3. `draw-anime` draws each scene with Blender, one at a time, under the lock of the graphics card. The folder `clips/<scene>.<print>-frames` is named after everything that decides the pictures, so a stopped scene goes on and an unchanged one is not drawn again.
+4. From there on it is a motion film: words, subtitles, sound, MP4, checks and editor are shared.
+
+These films need Blender 5.1 or newer, because the shadows use its Raycast shader. It is looked for as `.tools/blender-5*` and `~/.local/blender-5*`, or set `ANIME_BLENDER_BIN`. The 3D models of other films stay with the usual Blender. At 1080p the pictures take about 3 GB for each minute, and the finished frames as much again.
+
+To add a figure, give it the same `pose()` as the others, add it to `KIND` in `play.py`, and to `FIGURES` and `figureIn` in `anime.ts`. To add a place, write it in `sets.py`, use it in `play.py`, and list it in `PLACES` and `ACTIONS`.
 
 Files are glTF: metres, Y up, facing +Z, standing at the origin. Inside Blender that is Z up, facing −Y.
 
@@ -346,10 +360,11 @@ Words used: **tested** = built, tested and used for a real film or page here. **
 | Orchestration, queue, recovery, events, dead letters | tested | with and without RabbitMQ |
 | Autonomy levels, limits, bounded repair | tested | the repair loop ran in tests; no real film has needed one yet |
 | Media router | tested | Claude, with rules as fallback |
-| 3D films | tested | models from the built-in kit |
+| 3D animations | tested, no longer offered | models from the built-in kit |
 | Explainers and advertisements | tested | product shots were drawings, not AI video |
 | 2D stories | partial | pictures move as a whole; no jointed characters. No film of this kind has been made |
-| Realistic AI video | needs a model or a key | adapters for Wan 2.2 in ComfyUI, Runway and Gemini: built, not tried |
+| 3D anime films | tested | one film of 16 s at 720p, from one sentence to the MP4, with about 4 s of drawing for each picture; crow, squirrel and rabbit, eight places; up to two figures in a shot |
+| Realistic AI video | no longer offered | adapters for Wan 2.2 in ComfyUI, Runway and Gemini: built, not tried |
 | Image to 3D | works with TRELLIS.2 in ComfyUI | the faces of such models do not move; Hunyuan3D, TRELLIS: built, not tried |
 | Video to 3D | planned | |
 | Character and place library | tested | reuse in a new film |
@@ -371,7 +386,7 @@ Open tasks are in [TODO.md](../TODO.md).
 ### Decisions
 
 - **Stack:** Express and React in JavaScript as in the rest of the repository, with TypeScript in `movie/`. No NestJS, because that would mean a rewrite.
-- **Two frame engines, one pipeline.** `animation-3d` uses Three.js. The other modes use the 2D and hybrid "motion" engine. Both make numbered PNG frames, so sound, subtitles, MP4 and checks are shared.
+- **Two frame engines, one pipeline.** `animation-3d` uses Three.js. In `anime-3d` Blender draws the scenes. All modes but `animation-3d` use the 2D and hybrid "motion" engine. Both make numbered PNG frames, so sound, subtitles, MP4 and checks are shared.
 - **Specialists are capabilities, not processes.** Each specialist points to the code that does its work, or is marked partial or planned.
 - **Money:** the default limit is 0 USD and 0 credits. A paid provider runs only when the user raises it.
 - **One user.** The studio listens on 127.0.0.1 and has no sign-in. Organisations, roles and access rules need a decision about hosting first, so they are planned, not started.

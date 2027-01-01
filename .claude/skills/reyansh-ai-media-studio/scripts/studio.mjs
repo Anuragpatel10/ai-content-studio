@@ -3,7 +3,7 @@
  *   studio.mjs doctor                                   what is ready, what it costs, what has really run
  *   studio.mjs team                                     specialists and the actions behind them
  *   studio.mjs route "<request>" [--rules]              which mode fits (asks Claude when it is signed in; --rules does not)
- *   studio.mjs check [script|slide|film|edit|limits file.json]   without arguments: the templates of this skill
+ *   studio.mjs check [script|anime|slide|film|edit|limits file.json]   without arguments: the templates of this skill
  *   studio.mjs stills <film or script.json> --out DIR [--project DIR] [--times 1,4,9] [--height 360]
  *   studio.mjs edit <projects/slug> <edit.json> --out new.mp4     export an edit from finished frames
  */
@@ -35,9 +35,9 @@ const commands = {
     const r = o.rules ? routeByRules(text) : await chooseMode(text, AbortSignal.timeout(120_000)); console.log(`${r.mode}: ${r.reason} (decided by ${r.by})`);
   },
   async check() {
-    const M = await load('media.ts'); const { checkSlide } = await load('layout.ts');
+    const M = await load('media.ts'); const { checkSlide } = await load('layout.ts'); const { AnimeScript, checkAnime } = await load('anime.ts');
     const zod = (schema, more = () => []) => (x) => { const r = schema.safeParse(x); return r.success ? more(r.data) : r.error.issues.map((i) => `${i.path.join('.') || 'file'}: ${i.message}`); };
-    const kinds = { script: zod(M.MotionScript, (s) => s.scenes.flatMap((x) => checkSlide(x.slide, x.id))), slide: zod(M.Slide, (s) => checkSlide(s)), film: zod(M.MotionFilm), edit: zod(M.Edit), limits: zod(M.Limits) };
+    const kinds = { script: zod(M.MotionScript, (s) => s.scenes.flatMap((x) => checkSlide(x.slide, x.id))), anime: zod(AnimeScript, checkAnime), slide: zod(M.Slide, (s) => checkSlide(s)), film: zod(M.MotionFilm), edit: zod(M.Edit), limits: zod(M.Limits) };
     const T = path.join(import.meta.dirname, '..', 'templates'); const [kind, file] = rest; if (kind && (!kinds[kind] || !file)) usage();
     const jobs = kind ? [[kind, file]] : [['script', path.join(T, 'motion-script.json')], ...['slide', 'edit', 'limits'].map((k) => [k, path.join(T, `${k}.json`)])];
     for (const [k, f] of jobs) { let bad; try { bad = kinds[k](read(f)); } catch (e) { bad = [e.message]; } if (bad.length) process.exitCode = 1; console.log(`${bad.length ? 'BAD' : 'ok '} ${k.padEnd(7)} ${path.basename(f)}`); for (const b of bad) console.log(`      ${b}`); }

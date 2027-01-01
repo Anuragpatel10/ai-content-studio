@@ -190,17 +190,12 @@ On the **AI studio** page every film shows where it stands and one button for it
 
 | Kind | Best for | Note |
 |---|---|---|
-| 3D animation | Stories with characters | Needs Blender |
 | Explainer | Teaching, with diagrams and charts | The claims are listed for you to check. They can be [looked up on the web](#check-the-facts) |
 | Advertisement | Products | Without a video model, clips are pictures with a camera move |
 | 2D illustrated story | Drawn stories | Pictures move as a whole; characters have no moving joints |
-| Realistic video | Shots from an AI video model | Needs a video model, such as ComfyUI, Runway or Gemini |
+| 3D anime film | Cartoon stories about a crow, a squirrel or a rabbit | Only these three, in a garden, in the sky, at a pot, a glass, a dry pond or a dry drain. Needs Blender 5 and a graphics card; about an hour and a half of drawing for each minute of film at 720p |
 
-A **3D animation** is built from these characters and places. Name them in your idea, in any language, and say what is special about them:
-
-- **Characters:** rabbit, bear, cat, fox, dog, mouse, lion, elephant, monkey, bird, tiger, cow, tortoise, crocodile, child and adult. For another animal the studio takes the one that is most like it.
-- **Places:** forest, river, village, house (from outside), mountains, room, meadow, school (a classroom) and market.
-- **Things:** butterfly, bird, flower, lantern, treasure, tree, rock, mushroom, ball, star and a finish line for a race.
+3D animation and realistic video are no longer offered. Films of these kinds that you already have still open and play, and can be made again.
 
 | Level | When it stops for you |
 |---|---|
@@ -224,7 +219,7 @@ With money and credits at 0, no paid service can run.
 
 ### Check the facts
 
-An explainer, advert, 2D story or realistic video lists its claims under its script. Turn on **System > AI > Look up the claims of a film on the web**, and Claude searches for a source for each one. It is off at first, because it sends search words about your topic to the internet.
+An explainer, advert or 2D story lists its claims under its script. Turn on **System > AI > Look up the claims of a film on the web**, and Claude searches for a source for each one. It is off at first, because it sends search words about your topic to the internet.
 
 - **Source found**: a page from the search says the same. Its link is shown.
 - **A source says otherwise**: the script is corrected once and checked again. If this still appears, change the claim or leave it out.
@@ -239,7 +234,7 @@ Claude judges the pages, so open the source of anything that matters. Stories in
 | **Overview** | While it is made: what is happening now, progress, limits and anything waiting for your approval. When it is done: the film, and buttons to download it, edit it or make a similar one |
 | **Video** | The finished film, its quality checks, your exports and earlier versions |
 | **Editor** | Cut, reorder and fade scenes, change subtitles and volume, choose a colour mood, and export 16:9, 9:16 or 1:1 |
-| **Assets** | The script, characters, pictures, voices and sound. Save a character or place to the library here. Technical files are under **Working files** |
+| **Assets** | The script, characters, pictures, voices and sound. Technical files are under **Working files** |
 | **Scene preview** | The scenes in the browser before they are rendered. Only for 3D films |
 | **Tasks** | Every task, grouped by step. Finished steps are folded. Retry a failed task, or redo a finished one |
 | **Log** | The main events. Choose **Everything** for all details, and **Copy** to share them when something fails |
@@ -250,15 +245,7 @@ Claude judges the pages, so open the source of anything that matters. Stories in
 - **Colour mood** gives all scenes the same feeling: warm, cool, bright and colourful, soft, cinema, old photo, or black and white, as strong as you like. The preview shows the colours of the export. Subtitles keep their colours; text that is part of the picture changes too. For a normal video, choose it under **Setup**; captions, your pictures and the thumbnails are not changed. It changes every scene in the same way, so a scene that is much darker than the others stays darker.
 - **Remove** takes a film out of the app, but its files stay in `projects/`. Delete them under **System > Storage & backups**, **Deleted films**.
 
-**Library** keeps 3D characters and places, so that they look the same in every film. Choose one or more, then **Make a film with these**. Select a picture to turn the model around, read its description and see which films used it. Saving the same character again keeps the earlier version too.
-
-**Characters can hold things.** Say in your story who picks up, carries or gives away a ball, flower, lantern, treasure, mushroom or star. They cannot throw or eat it yet.
-
-**For a race**, say who wins at the finish line. It has two poles and a chequered banner, and whoever wins goes through it first.
-
-**Real surfaces in new 3D films**, below the library, gives ground, bark, rock, wood and walls the grain of photographs from [Poly Haven](https://polyhaven.com). They are free, also for videos that earn money. The first 3D film loads them once, about 9 MB; without internet that film gets smooth surfaces and its log says so. Films you already have do not change. A new version of an old film follows the switch.
-
-**Who is in it** in the New film form lets you choose up to six of your **Characters**. They look and sound as you saved them. To use the same 3D model each time, save it to the library: a model that was made from one of your characters is linked to it by itself. For another model, open it in the library and choose **Link**, or **Save as a new character**. If you change the looks of a character later, the next film makes a new model.
+**Who is in it** in the New film form lets you choose up to six of your **Characters**. They look and sound as you saved them.
 
 **Studio team** shows who is working now, what each agent does in the order of a film, and what the studio can and cannot do yet.
 
@@ -408,7 +395,7 @@ More for AI studio and the AI Voice Studio: [TROUBLESHOOTING.md](TROUBLESHOOTING
 | `server/backups` | The backups: one database file and one list of files each, and the contents in `files/` | |
 | `server/.data/voice-samples` | Voice samples kept private | Yes |
 | `projects/` | AI studio films and all their files | Yes, without `renders/` |
-| `library/` | AI studio characters and places to use again, and the surfaces for 3D films | Yes |
+| `library/` | Models and surfaces of earlier 3D animations | Yes |
 
 `.tools/` holds the installed programs: Blender, Python for the voices and system libraries. None of these folders are in git. To take them and the database to another computer, stop the app and run `./setup.sh --pack` here, then `./setup.sh --data <file>` there. `server/.env` is left out, because it can hold keys.
 

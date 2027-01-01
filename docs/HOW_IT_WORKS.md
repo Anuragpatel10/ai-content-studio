@@ -31,7 +31,7 @@ Content Studio runs on your own computer and turns ideas into finished videos fo
 | Part | What goes in | What comes out |
 |---|---|---|
 | **Videos** | A topic, or your own script | A narrated picture video (MP4) with captions |
-| **AI studio** | One sentence | A film (MP4): 3D animation, explainer, advert, 2D story or AI video clips |
+| **AI studio** | One sentence | A film (MP4): 3D anime film, explainer, advert or 2D story |
 | **AI Voice Studio** | Text, a dialogue or a script | Voices with feelings (WAV or MP3), also for the other two parts |
 
 Around these are tools for planning (ideas, series, launch plan, night production) and for following the channels (public YouTube numbers).
@@ -55,7 +55,6 @@ Writing and drawing use Claude Code or Codex with your own sign-in. The built-in
 | Channels and analytics | Public YouTube data without an API key or sign-in |
 | AI studio | 21 agents that plan, make, check and repair a film, with approvals and spending limits |
 | Editor | Reorder, trim and fade a finished film, change its sound, subtitles and shape, and export again |
-| Asset library | Keep a 3D character or place and use it in other films |
 | Real surfaces | Photographed ground, bark, rock, wood and walls in 3D films, free from Poly Haven |
 | Protection | Work waits when the card is hot, the disk is nearly full or the battery is in use. Daily backups |
 | Setup | `setup.sh` installs everything on another computer and moves your data |
@@ -331,15 +330,16 @@ With a saved voice, feelings are weak: written instructions change almost nothin
 
 Code: [movie/](../movie). More detail: [FILMS.md](FILMS.md).
 
-### Five kinds of film
+### Four kinds of film
 
 | Mode | Result | Drawn by |
 |---|---|---|
-| `animation-3d` | Story with 3D characters and places | Three.js engine |
 | `explainer` | Lesson with diagrams, charts and pictures | Motion engine |
 | `advert` | Product film with clips and text | Motion engine |
 | `animation-2d` | Story in illustrated pictures | Motion engine |
-| `realistic` | AI video clips | Motion engine |
+| `anime-3d` | Cartoon 3D story with ink lines | Blender, then the motion engine for the words |
+
+`animation-3d` (Three.js engine) and `realistic` (AI video clips) are no longer offered: the form, the API, the command line and the studio's own choice refuse them. Their code stays, so films made with them still open, play and get new versions. The list is `OFFERED` in [media.ts](../movie/src/media.ts).
 
 ### Your characters in a film
 
@@ -349,7 +349,7 @@ A record under **Characters** is the one truth about a character ([dna.js](../se
 - The brief, script, designs, pictures and voices take name, look, figure, manner and voice from the record. A change of the record counts for every step that runs after it.
 - What the record leaves open is designed for that film.
 - **Reference pictures** go to an image model that can look at pictures. Today that is only ComfyUI. With the others the log says that the pictures are not used.
-- **3D models.** A model kept in the library knows whose it is. The next 3D film with that character uses it, as long as the looks in the record are the same. If they changed, a new model is made. You can link a model yourself, or make a new character from it, in the library.
+- **3D models.** A model kept in the library knows whose it is. The next 3D film with that character uses it, as long as the looks in the record are the same. If they changed, a new model is made. The dashboard has no page for the library any more.
 - A note that you send back with a design comes before the record, for that film only.
 - When a record is deleted, films keep what their brief says.
 
@@ -501,7 +501,6 @@ Quality Assurance measures things: the length, codec and size, black or frozen p
 ### After the film
 
 - **Editor:** reorder, trim and fade scenes, change volumes, music, subtitles and the colour mood, or export upright or square. The moods are in [grade.ts](../movie/src/grade.ts): the export turns them into a colour table for ffmpeg, and the browser shows them with the same numbers. Videos use the same file (`setup.grade`). It uses the finished frames, and the original film stays. If something cannot be done exactly, it says so.
-- **Library:** keep a finished character or place and use it in other films.
 - **Regenerate:** a new version. The writer gets the old script and your change.
 - **Memory:** decisions and lessons stay with their own film. Only the times that tools needed are shared.
 

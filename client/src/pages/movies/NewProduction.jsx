@@ -8,12 +8,12 @@ import LimitFields, { asText, fromText } from './Limits.jsx';
 import CastPicker from '../../CastPicker.jsx';
 import VoiceChoice, { useUsual } from '../../VoiceChoice.jsx';
 import { forBrief, lessonText } from '../WhatWorks.jsx';
-import { AUTONOMY, MODES, Pill, modeName, span } from './shared.jsx';
+import { AUTONOMY, MODES, OFFERED, Pill, modeName, span } from './shared.jsx';
 
 const LENGTHS = [[10, '10 seconds'], [20, '20 seconds'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes']];
 const SIZES = [[360, '360p, quick draft'], [720, '720p'], [1080, '1080p'], [2160, '4K, very slow']];
 const lengthName = (n) => LENGTHS.find(([x]) => x === n)?.[1] ?? `${n} seconds`;
-const EXAMPLES = [['A little rabbit finds a star that fell from the sky', 'animation-3d'], ['How plants drink water, explained for children', 'explainer'], ['An advert for a handmade clay lamp', 'advert']];
+const EXAMPLES = [['A little boat sails across the sky to the moon', 'animation-2d'], ['How plants drink water, explained for children', 'explainer'], ['An advert for a handmade clay lamp', 'advert'], ['A squirrel shares her carrot with a hungry rabbit', 'anime-3d']];
 
 /** Asks the server which kind of film fits. Only when the person wants to know: it may use an AI call. */
 function Suggest({ prompt, pick }) {
@@ -61,12 +61,10 @@ function Form({ films, like }) {
   const [params] = useSearchParams();
   const [act, busy] = useAct();
   const modes = useGet('/movies/modes', { staleTime: 60_000 });
-  const library = useGet('/movies/library');
-  const [reuse, setReuse] = useState(() => params.getAll('library'));
   const people = useGet('/characters');
   const [cast, setCast] = useState(() => like?.characters ?? params.getAll('character'));
   const [f, setF] = useState(() => ({
-    prompt: like?.prompt ?? params.get('prompt') ?? '', title: '', mode: like ? like.mode ?? (like.mode === null ? 'auto' : 'animation-3d') : params.get('mode') in MODES ? params.get('mode') : params.has('library') ? 'animation-3d' : 'auto',
+    prompt: like?.prompt ?? params.get('prompt') ?? '', title: '', mode: OFFERED.map(([k]) => k).find((k) => k === (like ? like.mode : params.get('mode'))) ?? 'auto',
     autonomy: like?.autonomy ?? 'autonomous', language: like?.language ?? 'Hindi', durationSec: like?.durationSec ?? 20, height: like?.height ?? 1080, fps: like?.fps ?? 24, ...(like?.voice && { voice: like.voice }),
   }));
   const usual = useUsual();
@@ -76,18 +74,15 @@ function Form({ films, like }) {
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const prompt = f.prompt.trim();
   const list = modes.data?.modes ?? [];
-  const items = library.data?.items ?? [];
-  const can3d = ['auto', 'animation-3d'].includes(f.mode);
-  const chosen = can3d ? reuse.filter((id) => items.some((x) => x._id === id)) : [];
   const who = cast.filter((id) => people.data?.some((c) => c._id === id)); // one that was removed since is left out
   const info = list.find((m) => m.id === f.mode);
   const lengths = LENGTHS.some(([n]) => n === f.durationSec) ? LENGTHS : [...LENGTHS, [f.durationSec, lengthName(f.durationSec)]].sort((a, b) => a[0] - b[0]);
   // The best guess for the time is a real film of the same kind and about the same length.
-  const past = films.filter((p) => p.status === 'completed' && p.elapsedMs && (p.mode ?? 'animation-3d') === f.mode).sort((a, b) => Math.abs(a.durationSec - f.durationSec) - Math.abs(b.durationSec - f.durationSec))[0];
+  const past = films.filter((p) => p.status === 'completed' && p.elapsedMs && p.mode === f.mode).sort((a, b) => Math.abs(a.durationSec - f.durationSec) - Math.abs(b.durationSec - f.durationSec))[0];
   const free = !(+lim.usd > 0 || +lim.credits > 0);
 
   const send = async (start) => {
-    const body = { ...f, prompt, title: f.title.trim(), height: +f.height, fps: +f.fps, auto: f.autonomy === 'autonomous', limits: fromText(lim), library: chosen, characters: who, lessons: learned.chosen };
+    const body = { ...f, prompt, title: f.title.trim(), height: +f.height, fps: +f.fps, auto: f.autonomy === 'autonomous', limits: fromText(lim), characters: who, lessons: learned.chosen };
     const p = await act('/movies', { body });
     const id = p?._id ?? p?.project?._id;
     if (!id) return;
@@ -129,15 +124,6 @@ function Form({ films, like }) {
 
       {people.data?.length > 0 && <section className="card"><CastPicker label="Who is in it" value={who} onChange={setCast} max={6} hint={who.length ? `Each of them gets a part and looks and sounds as saved under Characters.${who.length === 6 ? ' Six is the most.' : ''}` : 'Optional. If you choose nobody, a character is used only when your text names it.'} /></section>}
 
-      {items.length > 0 && can3d && (
-        <section className="card stack tight"><div><h2>Use a character or place again</h2><p className="muted sm">Optional. These are 3D models from your library, so choosing one makes this a 3D film.</p></div>
-          <div className="choices">{items.map((x) => (
-            <label key={x._id} className={`choice ${reuse.includes(x._id) ? 'on' : ''}`}><input type="checkbox" checked={reuse.includes(x._id)} onChange={(e) => setReuse((r) => (e.target.checked ? [...r, x._id] : r.filter((id) => id !== x._id)))} />
-              {x.preview && <img src={x.preview} alt="" loading="lazy" />}<span><b>{x.name}</b><small className="muted">{x.kind === 'environment' ? 'Place' : x.character ? `3D model of ${x.character.name}` : 'Character'}{x.source?.title && ` from ${x.source.title}`}</small></span></label>
-          ))}</div>
-        </section>
-      )}
-
       <Learned l={learned} />
 
       <details className="card nv-look" ref={more}>
@@ -155,7 +141,7 @@ function Form({ films, like }) {
       </details>
 
       <section className="card save sticky film-end">
-        <div className="grow"><b>{prompt ? `${f.mode === 'auto' ? (chosen.length ? modeName('animation-3d') : 'The studio chooses the kind') : modeName(f.mode)}, ${lengthName(f.durationSec)}, ${f.language}` : 'Describe the film to begin.'}</b><p className="muted sm">{past ? `Your film “${past.title}” (${lengthName(past.durationSec)}) took ${span(past.elapsedMs)}.` : 'You can leave the page while the film is made.'}</p></div>
+        <div className="grow"><b>{prompt ? `${f.mode === 'auto' ? 'The studio chooses the kind' : modeName(f.mode)}, ${lengthName(f.durationSec)}, ${f.language}` : 'Describe the film to begin.'}</b><p className="muted sm">{past ? `Your film “${past.title}” (${lengthName(past.durationSec)}) took ${span(past.elapsedMs)}.` : 'You can leave the page while the film is made.'}</p></div>
         <Btn type="submit" value="draft" disabled={busy || !prompt}>Save as draft</Btn><Btn type="submit" kind="primary" disabled={busy || !prompt}>{busy ? 'Starting…' : 'Make the film'}</Btn>
       </section>
     </form>

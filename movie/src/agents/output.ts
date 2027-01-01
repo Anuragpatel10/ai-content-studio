@@ -10,6 +10,7 @@ import type { CharacterDesign, Movie, Script } from '../contracts.ts';
 import { RenderJob } from '../db.ts';
 import { crowds, feelsAway, onScreen, outOfSight, sleepsAway, strayThings, turnedAway, walksThrough } from '../cinematography.ts';
 import { heightsOf, missingHolds, missingMoves, missingThings, smallOf } from './story.ts';
+import type { AnimeScript } from '../anime.ts';
 import type { MotionFilm, MotionScript } from '../media.ts';
 import { mayCompare } from '../../../server/src/engines/ai.js';
 import { compareLooks, patternsOf } from '../../../server/src/engines/likeness.js';
@@ -33,7 +34,7 @@ import { used } from '../trace.ts';
 const Nothing = z.object({}).passthrough();
 const LineOut = z.object({ sceneId: z.string(), index: z.number(), speaker: z.string(), text: z.string(), file: z.string().nullable(), sec: z.number(), words: z.array(z.object({ text: z.string(), from: z.number(), to: z.number() })).optional(), mouth: Speech.shape.mouth.optional() });
 /** The voices of the brief. Without one the narrator is Asha, and characters get the other voices in turn. */
-export const castVoices = (s: Pick<Script, 'cast'>, b: Brief | null = null) => Object.fromEntries([['narrator', b?.narrator ?? 'Asha'], ...s.cast.map((c, i) => [c.id, b?.characters.find((x) => x.id === c.id)?.voice ?? ['Neel', 'Mohan', 'Asha'][i % 3]])]) as Record<string, string>;
+export const castVoices = (s: { cast: { id: string }[] }, b: Brief | null = null) => Object.fromEntries([['narrator', b?.narrator ?? 'Asha'], ...s.cast.map((c, i) => [c.id, b?.characters.find((x) => x.id === c.id)?.voice ?? ['Neel', 'Mohan', 'Asha'][i % 3]])]) as Record<string, string>;
 
 export const audio: Agent = {
   id: 'audio', name: 'Audio', tools: ['Studio voices', 'Sound synthesiser', 'Mixer'],
@@ -43,8 +44,8 @@ export const audio: Agent = {
     'record-voices': action({
       input: Nothing, output: z.object({ lines: z.array(LineOut), provider: z.string() }), timeoutMs: 30 * MIN,
       async run(_, ctx) {
-        const from = ctx.dep<{ script: Script | MotionScript }>('script').script;
-        const script: Pick<Script, 'cast'> & { scenes: { id: string; lines: { speaker: string; text: string }[] }[] } = 'cast' in from ? from : { cast: [], scenes: from.scenes.map((x) => ({ id: x.id, lines: [{ speaker: 'narrator', text: x.narration }] })) };
+        const from = ctx.dep<{ script: Script | AnimeScript | MotionScript }>('script').script;
+        const script: { cast: { id: string; name: string }[] } & { scenes: { id: string; lines: { speaker: string; text: string }[] }[] } = 'cast' in from ? from : { cast: [], scenes: from.scenes.map((x) => ({ id: x.id, lines: [{ speaker: 'narrator', text: x.narration }] })) };
         const p = voiceProvider(ctx.project.voice); const strangers = new Set<string>(); const cast = await castBrief(ctx.project); const who = castVoices(script, cast); const lines: Line[] = []; let found = 0;
         const all = script.scenes.flatMap((s) => s.lines.filter((l) => l.text.trim()).map((l, index) => ({ ...l, sceneId: s.id, index })));
         if (p.id === 'none') ctx.log('Voices are turned off: the film gets subtitles only.', 'warn');
@@ -76,7 +77,9 @@ export const audio: Agent = {
         if ('engine' in movie) {
           for (const [i, s] of movie.scenes.entries()) {
             if (i) effects.push({ pcm: whoosh(r), at: Math.max(0, film - 0.3), gain: 0.16 });
-            if (s.layers.some((l) => l.kind === 'text' && l.role === 'title') && (i === 0 || i === movie.scenes.length - 1)) effects.push({ pcm: EFFECTS.sparkle(r), at: film + 0.35, gain: 0.16 });
+            if (s.ambience) amb.push({ pcm: ambience(s.ambience, s.duration, 100 + i), at: film, gain: 0.32 });
+            for (const x of s.sounds ?? []) effects.push({ pcm: EFFECTS[x.kind](r, x.sec), at: film + x.at, gain: HEARD[x.kind] });
+            if (!s.sounds && s.layers.some((l) => l.kind === 'text' && l.role === 'title') && (i === 0 || i === movie.scenes.length - 1)) effects.push({ pcm: EFFECTS.sparkle(r), at: film + 0.35, gain: 0.16 });
             film += s.duration;
           }
         } else for (const [i, s] of movie.scenes.entries()) {
@@ -114,6 +117,8 @@ export const audio: Agent = {
   },
 };
 
+/** How loud the sounds of an anime scene are. */
+const HEARD = { plop: 0.5, hop: 0.12, thud: 0.4, flutter: 0.09, sparkle: 0.16 };
 const framesOf = (dir: string) => path.join(dir, 'renders', 'frames');
 export const rendering: Agent = {
   id: 'rendering', name: 'Rendering', tools: ['Three.js engine', 'Headless Chromium', 'ffmpeg'],
@@ -148,7 +153,7 @@ export const rendering: Agent = {
         const info = await encode({ framesDir: framesOf(ctx.dir), movie, out, audio: inside(ctx.project, sound.file), signal: ctx.signal, onProgress: (p) => ctx.progress(p * 0.95, 'Encoding') });
         const mid = path.join(framesOf(ctx.dir), frameName(Math.floor(frameCount(movie) * 0.3)));
         const poster = await ctx.save({ kind: 'image', name: 'poster', folder: 'output', ext: 'png', bytes: fs.readFileSync(mid), provider: 'engine', procedural: true, label: 'A frame of the film', meta: { role: 'poster' } });
-        const v = await ctx.save({ kind: 'video', name: ctx.project.slug, folder: 'output', ext: 'mp4', from: out, provider: 'engine', label: 'engine' in movie ? 'Film rendered with the motion engine' : '3D animation rendered with Three.js', meta: { sec: info.duration, frames: info.frames, fps: movie.fps, width: movie.width, height: movie.height, codec: info.video?.codec, audio: info.audio?.codec } });
+        const v = await ctx.save({ kind: 'video', name: ctx.project.slug, folder: 'output', ext: 'mp4', from: out, provider: 'engine', label: ctx.project.mode === 'anime-3d' ? '3D anime drawn with Blender' : 'engine' in movie ? 'Film rendered with the motion engine' : '3D animation rendered with Three.js', meta: { sec: info.duration, frames: info.frames, fps: movie.fps, width: movie.width, height: movie.height, codec: info.video?.codec, audio: info.audio?.codec } });
         return { video: refOf(v), poster: refOf(poster), sec: info.duration, frames: info.frames!, bytes: info.bytes };
       },
     }),
@@ -163,7 +168,7 @@ const Review = z.object({ ok: z.boolean(), checks: z.array(Check), summary: z.st
 /** Critical problems without a known cause stop the film; everything with a cause is repaired first. */
 const problemsOf = (o: z.output<typeof Review>): Problem[] => o.checks.filter((c) => !c.ok).flatMap((c): Problem[] => (c.fix?.length ? c.fix.map((f) => ({ check: c.name, problem: c.detail, critical: c.severity === 'critical', key: f.key, note: f.note })) : [{ check: c.name, problem: c.detail, critical: c.severity === 'critical', key: null, note: '' }]));
 /** What the story check said about the script. Films whose script no AI wrote have nothing to say here. */
-function story(checks: Check[], s: Script | MotionScript) {
+function story(checks: Check[], s: Script | MotionScript | AnimeScript) {
   const c = s.continuity; if (!c) return; const at = (ids: string[]) => ids.map((id) => s.scenes.findIndex((x) => x.id === id) + 1).filter(Boolean).join(', ');
   checks.push({ name: 'Story', ok: !c.left.length, severity: c.left.length ? 'warning' : 'info', detail: !c.checked ? 'The scenes were not compared with each other, because the AI did not answer.' : c.left.length ? c.left.map((x) => `Scenes ${at(x.scenes)}: ${x.problem}`).join(' | ').slice(0, 900) : `The scenes do not contradict each other${c.corrected ? `. ${c.corrected} corrected in the script` : ''}` });
 }
@@ -270,6 +275,22 @@ export const qualityAssurance: Agent = {
         await checkFile(ctx, movie, placed, add, [{ key: 'storyboard', note: 'Part of the film was black or stood still. Keep something moving in every shot.' }]);
         const made = [...reports.keys()].length; const kit = [...ctx.deps<any>('animate.')].filter((x) => /Procedural/i.test(x.ref.label)).length;
         checks.push({ name: 'Origin of the models', ok: true, severity: 'info', detail: `${kit} of ${script.cast.length} characters are procedural, not AI-generated. Sets and props are procedural. ${made} model files in use.` });
+        story(checks, script); return report(ctx, checks);
+      },
+    }),
+    'review-anime': action({
+      input: Nothing, output: Review, timeoutMs: 30 * MIN, problems: problemsOf,
+      async run(_, ctx) {
+        const { movie, placed } = ctx.dep<{ movie: MotionFilm; placed: Placed[] }>('timeline'); const { script } = ctx.dep<{ script: AnimeScript }>('script');
+        const checks: Check[] = []; const add = adder(checks); const bad: string[] = [];
+        for (const [i, s] of movie.scenes.entries()) {
+          ctx.progress((i / movie.scenes.length) * 0.6, `Looking at scene ${i + 1} of ${movie.scenes.length}`);
+          bad.push(...(await checkMotionScene({ film: movie, sceneId: s.sceneId, projectDir: ctx.dir, signal: ctx.signal })).problems.map((p) => `${s.sceneId}: ${p}`));
+        }
+        add('Pictures and words', bad, `${movie.scenes.length} scenes: every picture is there, and the words fit and can be read`, 'warning');
+        await checkFile(ctx, movie, placed, add, undefined);
+        const names = script.cast.map((c) => c.name).join(', ');
+        checks.push({ name: 'Origin of the pictures', ok: true, severity: 'info', detail: `Blender drew all pictures from code; no AI pictures or video. ${names}: always the same model${script.cast.length > 1 ? 's' : ''}.` });
         story(checks, script); return report(ctx, checks);
       },
     }),

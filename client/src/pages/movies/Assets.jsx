@@ -1,9 +1,9 @@
 import { Suspense, lazy, useState } from 'react';
-import { BookmarkPlus, Box, ChevronDown, Download } from 'lucide-react';
-import { useAct, when } from '../../api.js';
+import { Box, ChevronDown, Download } from 'lucide-react';
+import { when } from '../../api.js';
 import { Btn, Empty, Modal } from '../../ui.jsx';
 import { BriefView } from './Brief.jsx';
-import { Json, Origin, Pill, State, is3d, namer, nice, useFile } from './shared.jsx';
+import { Json, Origin, Pill, State, namer, nice, useFile } from './shared.jsx';
 
 const GlbViewer = lazy(() => import('./GlbViewer.jsx'));
 export const Glb = (props) => <Suspense fallback={<p className="loading">Loading the 3D viewer…</p>}><GlbViewer {...props} /></Suspense>;
@@ -73,7 +73,7 @@ function Data({ a, feeling }) {
 }
 
 /** One artifact, shown as what it is. `open` shows models and documents in place, not behind a button. `model` is the 3D model of a character or place. */
-export function ArtifactView({ a, name = a.name, versions = [], open, onKeep, model, poster, feeling }) {
+export function ArtifactView({ a, name = a.name, versions = [], open, model, poster, feeling }) {
   const [show, setShow] = useState(false);
   const [zoom, setZoom] = useState(null);
   const image = /\.(png|jpe?g|webp|svg)$/i.test(a.file);
@@ -91,17 +91,11 @@ export function ArtifactView({ a, name = a.name, versions = [], open, onKeep, mo
       <div className="row between"><h3 className="trunc" title={a.name}>{name}</h3>{a.version > 1 && <span className="mono sm muted">v{a.version}</span>}</div>
       <Origin a={a} />
       <div className="row between"><span className="muted sm">{when(a.createdAt, true)}</span><span className="row">{a.approved && <State s="approved" />}<a className="lnk" href={a.url} download aria-label={`Download ${name}`}><Download size={15} /></a></span></div>
-      {onKeep}
       {versions.length > 0 && <details><summary>{versions.length} earlier {versions.length === 1 ? 'version' : 'versions'}</summary><ul className="sm">{versions.map((v) => <li key={v._id} className="row between"><button type="button" className="lnk" onClick={() => (/\.(png|jpe?g|webp|svg)$/i.test(v.file) ? setZoom(v) : isGlb(v) ? setZoom(v) : window.open(v.url, '_blank', 'noopener'))}>v{v.version}</button><span className="muted">{when(v.createdAt, true)}{v.approved && ' · approved'}</span></li>)}</ul></details>}
       {show && <Modal wide title={name} onClose={() => setShow(false)}>{isGlb(a) ? <Glb url={a.url} label={name} /> : <Data a={a} feeling={feeling} />}</Modal>}
       {zoom && <Modal wide title={zoom.version > 1 || versions.length > 0 ? `${name}, version ${zoom.version}` : name} onClose={() => setZoom(null)}>{isGlb(zoom) ? <Glb url={zoom.url} label={name} /> : <img className="zoom" src={zoom.url} alt={name} />}</Modal>}
     </article>
   );
-}
-
-function Keep({ a, p, name }) {
-  const [act, busy] = useAct();
-  return <Btn disabled={busy} onClick={() => act('/movies/library', { body: { projectId: p._id, id: a.name } }, `${name} is in the library`)}><BookmarkPlus size={15} />Save to library</Btn>;
 }
 
 /** The spoken lines, in the order of the film. */
@@ -121,7 +115,7 @@ export default function Assets({ d, p }) {
   const place = ([a]) => { const [, scene, line] = a.name.match(/^(.*)-line-(\d+)$/) ?? []; return order.indexOf(scene) * 1000 + Number(line ?? 0); };
   const rest = new Set(items);
   const groups = GROUPS.map(([title, match]) => { const list = items.filter((x) => rest.has(x) && match(x[0], ids)); list.forEach((x) => rest.delete(x)); return [title, title === 'Voices' ? list.sort((x, y) => place(x) - place(y)) : OLDEST_FIRST.includes(title) ? list.toReversed() : list]; }).filter(([, l]) => l.length > 0);
-  const cards = (list, plain) => <div className="art-grid">{list.map(([a, ...old]) => <ArtifactView key={a._id} a={a} name={name(plain ? { ...a, name: a.name.replace(/-optimized$/, '') } : a)} versions={old} model={modelOf(a)} poster={a.kind === 'video' ? p.art : null} feeling={p.voice === 'ai-voice'} onKeep={is3d(p) && KEEP.includes(a.kind) && /\.json$/i.test(a.file) ? <Keep a={a} p={p} name={name(a)} /> : null} />)}</div>;
+  const cards = (list, plain) => <div className="art-grid">{list.map(([a, ...old]) => <ArtifactView key={a._id} a={a} name={name(plain ? { ...a, name: a.name.replace(/-optimized$/, '') } : a)} versions={old} model={modelOf(a)} poster={a.kind === 'video' ? p.art : null} feeling={p.voice === 'ai-voice'} />)}</div>;
   return (
     <div className="stack">
       {items.some(([a]) => a.procedural) && <p className="note">“Procedural” means built by code, not made by an AI generator. Each file says where it came from.</p>}

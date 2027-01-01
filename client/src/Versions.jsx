@@ -60,7 +60,7 @@ export function RegenerateFilm({ p, onClose }) {
       <p className="muted">The studio makes the whole film again with the same idea and settings. The one you have stays as it is.</p>
       <Change value={change} onChange={setChange} />
       <VoiceChoice feeling={feeling} usual={usual} onChange={setFeeling} />
-      <p className="muted sm">It takes about as long as the first time and uses your AI plan again. Characters and places are designed again too, so they can look different. To keep them, save them to the Library and choose them in a new film.</p>
+      <p className="muted sm">It takes about as long as the first time and uses your AI plan again. Characters and places are designed again too, so they can look different.</p>
       <div className="row"><Btn kind="primary" disabled={busy} onClick={make}><RefreshCw size={15} />{busy ? 'Starting…' : 'Make the new version'}</Btn><Btn onClick={onClose}>Close</Btn></div>
     </Modal>
   );

@@ -85,9 +85,9 @@ test('a character uses its 3D model while the looks are the same', async () => {
   assert.deepEqual(await start('Model'), [['mia-3d'], [String(now._id)]]); assert.deepEqual(await start('Model chosen', { library: [String(old._id)] }), [['mia-old'], [String(old._id)]], 'your choice wins'); assert.deepEqual(await start('Flat', { mode: 'explainer' }), [['mia'], []]);
   await Studio.updateOne({ _id: c._id }, { 'dna.clothes': 'Red coat' }); assert.deepEqual(await start('Changed looks'), [['mia'], []]);
   // A model that was chosen brings its character along.
-  const f = await film('Only the model', { library: [String(now._id)] }); const b = await f.brief(await f.asks('creative-brief')); assert.deepEqual([b.characters[0].id, b.characters[0].record], ['mia-3d', String(c._id)]); await f.orch.stop();
+  const f = await film('Only the model', { mode: 'animation-3d', library: [String(now._id)] }); const b = await f.brief(await f.asks('creative-brief')); assert.deepEqual([b.characters[0].id, b.characters[0].record], ['mia-3d', String(c._id)]); await f.orch.stop();
   // The character was removed. The model stays usable.
-  await Studio.deleteOne({ _id: c._id }); const g = await film('No record', { library: [String(now._id)] }); assert.equal((await g.brief(await g.asks('creative-brief'))).characters[0].record, null); await g.orch.stop(); await clean();
+  await Studio.deleteOne({ _id: c._id }); const g = await film('No record', { mode: 'animation-3d', library: [String(now._id)] }); assert.equal((await g.brief(await g.asks('creative-brief'))).characters[0].record, null); await g.orch.stop(); await clean();
 });
 test('a new version keeps the characters, and a removed one does not stop it', async () => {
   const c = await mia(); const f = await film('First', { mode: 'animation-3d', characters: [String(c._id)] }); await f.orch.decide(f.id, (await f.asks('creative-brief'))._id, true); await f.asks('script'); await f.orch.stop();
@@ -111,7 +111,7 @@ test('the routes check the characters of a film and show whose a model is', asyn
   const api = async (url: string, method = 'GET', body?: unknown) => { const r = await fetch(`http://127.0.0.1:${(srv.address() as any).port}/m${url}`, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: await r.json() as any }; };
   try {
     const c = await mia(); const x = await model('mia', c, { design: { species: 'bear' } }); for (const characters of ['x', ['x'], ['f'.repeat(24)], [{ $gt: '' }], Array(7).fill(0).map((_, i) => `${i}`.repeat(24))]) assert.equal((await api('/', 'POST', { prompt: 'x', characters })).status, 400, JSON.stringify(characters));
-    const odd = await api('/', 'POST', { prompt: 'x', characters: [String(c._id)], library: [String(x._id)] }); assert.equal(odd.status, 400); assert.match(odd.body.error, /bear, but the character is a fox/);
+    const odd = await api('/', 'POST', { prompt: 'x', characters: [String(c._id)], library: [String(x._id)] }); assert.equal(odd.status, 400); assert.match(odd.body.error, /no longer made/);
     const made = await api('/', 'POST', { prompt: 'x', characters: [String(c._id), String(c._id)] }); assert.equal(made.status, 201); assert.deepEqual((await api('/')).body.projects.find((p: any) => p._id === made.body._id).characters, [String(c._id)]);
     const [it] = (await api('/library')).body.items; assert.deepEqual(it.character, { _id: String(c._id), name: 'मिया', same: true }); assert.equal((await api(`/library/${x._id}/character`, 'PUT', {})).status, 400); assert.equal((await api(`/library/${x._id}/character`, 'PUT', { character: null })).status, 200); assert.equal((await api('/library')).body.items[0].character, null);
   } finally { srv.closeAllConnections(); srv.close(); await clean(); }

@@ -18,7 +18,9 @@ export function stagesFor(p) {
   return STAGES.filter(([k], i) => at(k) !== 'pending' || (i > last && !ONLY_3D.includes(k))).map(([k, l, I]) => [k, PLAIN[k] ?? l, I]);
 }
 
-export const MODES = { 'animation-3d': '3D animation', explainer: 'Explainer', advert: 'Advertisement', 'animation-2d': '2D illustrated story', realistic: 'Realistic video' };
+export const MODES = { 'animation-3d': '3D animation', explainer: 'Explainer', advert: 'Advertisement', 'animation-2d': '2D illustrated story', 'anime-3d': '3D anime film', realistic: 'Realistic video' };
+/** What a new film can be. The other names are for films made before. */
+export const OFFERED = Object.entries(MODES).filter(([k]) => !['animation-3d', 'realistic'].includes(k));
 export const modeName = (m) => (m ? MODES[m] ?? nice(m) : 'Kind not chosen yet');
 export const AUTONOMY = {
   autonomous: ['Autonomous', 'Never stops for approval. You see the finished film.'],
@@ -27,7 +29,7 @@ export const AUTONOMY = {
 };
 
 /** The pages of the AI studio. */
-export const Section = () => <Tabs items={[['/movies', 'Films'], ['/movies/library', 'Library'], ['/movies/team', 'Studio team'], ['/movies/providers', 'Providers'], ['/movies/memory', 'Memory']]} />;
+export const Section = () => <Tabs items={[['/movies', 'Films'], ['/movies/team', 'Studio team'], ['/movies/providers', 'Providers'], ['/movies/memory', 'Memory']]} />;
 export const Pill = ({ tone = 'wait', children }) => <span className="badge" style={{ '--t': `var(--${tone})` }}>{children}</span>;
 /** Text from the server that may be a sentence, a number, a list or an object. */
 export const words = (v) => (v == null || v === '' ? '' : Array.isArray(v) ? v.map(words).join(', ') : typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${nice(k)}: ${words(x)}`).join(', ') : String(v));

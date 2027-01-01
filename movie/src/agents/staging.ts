@@ -1,10 +1,14 @@
+import fsp from 'node:fs/promises';
 import { z } from 'zod';
+import { blender } from '../blender.ts';
 import { closest } from '../clips.ts';
 import { faceAt, onScreen, planCamera } from '../cinematography.ts';
 import type { Board } from '../cinematography.ts';
 import { frameCount, Movie, SceneConfig, Shot } from '../contracts.ts';
 import type { Clip, Cue, EnvironmentDesign, Script } from '../contracts.ts';
 import { inspectGlb } from '../glb.ts';
+import { withGpu } from '../gpu.ts';
+import type { MotionFilm } from '../media.ts';
 import { checkScene, onStage } from '../render.ts';
 import { speechOf } from '../speech.ts';
 import type { Mouth } from '../speech.ts';
@@ -52,10 +56,24 @@ export const cinematographer: Agent = {
 
 const movieOf = (ctx: { project: { title: string; fps: 24 | 30; height: number } }, scenes: SceneConfig[], subtitles: Cue[]): Movie => ({ title: ctx.project.title, fps: ctx.project.fps, height: ctx.project.height, width: Math.round((ctx.project.height * 16) / 9 / 2) * 2, scenes, subtitles });
 export const sceneBuilder: Agent = {
-  id: 'scene-builder', name: 'Scene Builder', tools: ['Three.js engine', 'Scene checker', 'GLB checker'],
-  responsibilities: ['Build Three.js scenes', 'Load models and place characters', 'Set materials, light and shadows', 'Check that every scene loads and draws'],
-  retry: { attempts: 2, backoffMs: 3000 }, lane: () => 'render',
+  id: 'scene-builder', name: 'Scene Builder', tools: ['Three.js engine', 'Scene checker', 'GLB checker', 'Blender'],
+  responsibilities: ['Build Three.js scenes', 'Load models and place characters', 'Set materials, light and shadows', 'Check that every scene loads and draws', 'Draw the scenes of anime films'],
+  retry: { attempts: 2, backoffMs: 3000 }, lane: (a) => (a === 'draw-anime' ? 'gpu' : 'render'),
   actions: {
+    /** The pictures of one scene of an anime film. Those that are there from before a stop are kept. */
+    'draw-anime': action({
+      input: Which, output: z.object({ sceneId: z.string(), dir: z.string(), count: z.number(), made: z.number(), ref: Ref }), timeoutMs: 4 * 60 * MIN,
+      async run({ id }, ctx) {
+        const { movie, draws } = ctx.dep<{ movie: MotionFilm; draws: { sceneId: string; dir: string; count: number; shots: unknown[]; voice: number[] }[] }>('timeline'); const d = draws.find((x) => x.sceneId === id)!;
+        const out = inside(ctx.project, d.dir); await fsp.mkdir(out, { recursive: true }); const from = Date.now();
+        const note = (text: string) => { const m = [...text.matchAll(/DREW (\d+) (\d+)/g)].at(-1); if (!m) return; const [done, all] = [Number(m[1]), Number(m[2])]; const left = Math.round(((Date.now() - from) / done / 1000) * (all - done)); ctx.progress(done / all, `${done} of ${all} pictures${left > 5 ? `, about ${left >= 90 ? `${Math.round(left / 60)} min` : `${left} s`} left` : ''}`); };
+        const r = await withGpu({ vramGb: 2, note: `Drawing “${id}”`, signal: ctx.signal, onWait: (w) => ctx.progress(0, w) }, (signal) => blender<{ made: number; kept: number; device: string }>('anime', { shots: d.shots, voice: d.voice, fps: movie.fps, count: d.count, width: movie.width, height: movie.height, out }, { tmp: ctx.tmp, signal, log: ctx.log, said: note }));
+        if (r.kept) ctx.log(`${r.kept} pictures were already there from before`);
+        if (r.device === 'CPU') ctx.log('Blender found no graphics card that it can use, so the processor drew the pictures, which is much slower', 'warn');
+        const a = await ctx.save({ kind: 'scene', name: id, folder: 'scenes', ext: 'json', data: { ...d, voice: undefined }, provider: 'blender', procedural: true, label: 'Anime scene drawn by Blender from code', meta: { pictures: d.count } });
+        return { sceneId: id, dir: d.dir, count: d.count, made: r.made, ref: refOf(a) };
+      },
+    }),
     'build-scene': action({
       input: Which, output: z.object({ scene: SceneConfig, ref: Ref }), timeoutMs: 12 * MIN,
       async validate({ scene }, ctx) {

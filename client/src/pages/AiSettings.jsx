@@ -60,7 +60,7 @@ function Form({ d, refetch }) {
       </section>
       <section className="card stack tight">
         <h2>Facts</h2>
-        <label className="row tick"><input type="checkbox" checked={!!v.research} onChange={(e) => set('research')(e.target.checked)} /><Text title="Look up the claims of a film on the web" sub="Claude searches for a source for each claim in explainers, adverts, 2D stories and realistic videos. This sends search words about your topic to the internet, takes longer, and uses more of your limits." /></label>
+        <label className="row tick"><input type="checkbox" checked={!!v.research} onChange={(e) => set('research')(e.target.checked)} /><Text title="Look up the claims of a film on the web" sub="Claude searches for a source for each claim in explainers, adverts and 2D stories. This sends search words about your topic to the internet, takes longer, and uses more of your limits." /></label>
         {v.research && claude?.state !== 'ready' && <p className="err sm">Only Claude can search. {claude && help(claude)}</p>}
       </section>
       <section className="card stack tight">
