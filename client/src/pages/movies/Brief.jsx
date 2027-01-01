@@ -19,7 +19,7 @@ function useKept(ids) {
 /** A brief to read. `feeling`: the voices come from the AI Voice Studio, so the simple ones in the brief are not used. */
 export function BriefView({ b, feeling }) {
   const kept = useKept(b.reuse);
-  const facts = [['Kind of film', modeName(b.mode)], ['Why', b.reason], ['For', b.audience], ['Look', b.look], ['Narrator', feeling ? 'From the AI Voice Studio' : b.narrator], ['Music', MUSIC[b.music] ?? nice(b.music)], ['From the library', kept.join(', ')]].filter(([, v]) => v);
+  const facts = [['Kind of film', modeName(b.mode)], ['Why', b.reason], ['Length', b.seconds && `${b.seconds} seconds, decided from the story`], ['For', b.audience], ['Look', b.look], ['Narrator', feeling ? 'From the AI Voice Studio' : b.narrator], ['Music', MUSIC[b.music] ?? nice(b.music)], ['From the library', kept.join(', ')]].filter(([, v]) => v);
   return (
     <div className="stack script">
       <dl className="facts sm">{facts.map(([k, v]) => [<dt key={k}>{k}</dt>, <dd key={`${k}v`}>{v}</dd>])}</dl>
@@ -67,15 +67,17 @@ export function BriefForm({ b, p, busy, onSave, onClose }) {
     const characters = plain(f.characters).map((c) => { if (c.id) return { ...c, species: c.species || null }; const id = newId(c.name, taken); taken.add(id); return { ...c, id, species: c.species || null }; });
     onSave({ ...f, scenes: plain(f.scenes), characters, checks: f.checks.map((c) => c.text), reuse: three ? f.reuse : [] });
   };
-  const most = Math.max(1, Math.min(three ? 40 : 30, Math.floor(p.durationSec / 2)));
+  const sec = p.autoLength ? f.seconds || 0 : p.durationSec; // empty while it is being typed
+  const most = Math.max(1, Math.min(three ? 40 : 30, Math.floor(sec / 2)));
   return (
     <form className="stack" onSubmit={save}>
       <div className="grid two-up" style={{ '--n': 2 }}>
         <Field label="Kind of film"><Select value={f.mode} options={OFFERED.some(([k]) => k === b.mode) ? OFFERED : [[b.mode, modeName(b.mode)], ...OFFERED]} onChange={set('mode')} /></Field>
         <Field label="Who is it for?"><Input required maxLength={200} value={f.audience} onChange={set('audience')} /></Field>
       </div>
+      {p.autoLength && <Field label="Length in seconds" hint="Decided from the story. 4 to 600."><Input type="number" required min={4} max={600} step={1} value={f.seconds ?? ''} onChange={(x) => set('seconds')(x === '' ? null : +x)} /></Field>}
       <Field label="Look" hint="Style, colours and light of the whole film."><Area rows={2} required maxLength={500} value={f.look} onChange={set('look')} /></Field>
-      <List title="Scenes" hint={`In playing order, at most ${most} for ${p.durationSec} seconds.`} list={f.scenes} min={1} max={most} add="Add a scene" blank={{ title: '', what: '' }} onChange={set('scenes')}>
+      <List title="Scenes" hint={`In playing order, at most ${most} for ${sec} seconds.`} list={f.scenes} min={1} max={most} add="Add a scene" blank={{ title: '', what: '' }} onChange={set('scenes')}>
         {(s, change, i) => <><Field label={`Scene ${i + 1}`}><Input required maxLength={80} value={s.title} onChange={(title) => change({ title })} /></Field><Field label="What happens"><Area rows={2} required maxLength={500} value={s.what} onChange={(what) => change({ what })} /></Field></>}
       </List>
       <List title="Characters" hint={anime ? 'One to three: a crow, a squirrel and a rabbit, each once. Say in the name or the look which one it is.' : three ? 'A 3D film needs at least one.' : 'Leave this empty when nobody appears.'} list={f.characters} min={acts ? 1 : 0} max={anime ? 3 : 6} add="Add a character" blank={{ id: '', name: '', species: three ? 'child' : null, look: '', voice: 'Asha' }} onChange={set('characters')}>

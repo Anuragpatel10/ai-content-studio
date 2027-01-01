@@ -43,8 +43,8 @@ export const director: Agent = {
     'plan-production': action({
       input: Nothing, output: Plan, timeoutMs: MIN,
       async run(_, ctx) {
-        const brief = await briefOf(ctx.project); const p = { ...ctx.project, ...(brief ? { mode: brief.mode } : {}) };
-        if (brief) await Project.updateOne({ _id: p._id }, { mode: brief.mode, modeReason: brief.reason, library: brief.reuse });
+        const brief = await briefOf(ctx.project); const sec = (ctx.project.autoLength && brief?.seconds) || ctx.project.durationSec; const p = { ...ctx.project, durationSec: sec, ...(brief ? { mode: brief.mode } : {}) };
+        if (brief) await Project.updateOne({ _id: p._id }, { mode: brief.mode, modeReason: brief.reason, library: brief.reuse, durationSec: sec });
         const scenes = brief?.scenes.length ?? Math.max(1, Math.min(40, Math.round(p.durationSec / 6)));
         if (p.mode === 'anime-3d' && !stepsOf(p).anime) throw new FatalError('This film began before the studio could make anime films. Make a new version of it, or choose another kind of film.');
         ctx.spawn(stepsOf(p).writing(flat(p), p.mode));

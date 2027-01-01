@@ -12,7 +12,7 @@ import { AUTONOMY, MODES, OFFERED, Pill, modeName, span } from './shared.jsx';
 
 const LENGTHS = [[10, '10 seconds'], [20, '20 seconds'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes']];
 const SIZES = [[360, '360p, quick draft'], [720, '720p'], [1080, '1080p'], [2160, '4K, very slow']];
-const lengthName = (n) => LENGTHS.find(([x]) => x === n)?.[1] ?? `${n} seconds`;
+const lengthName = (n) => !n ? 'as long as the story needs' : LENGTHS.find(([x]) => x === n)?.[1] ?? `${n} seconds`;
 const EXAMPLES = [['A little boat sails across the sky to the moon', 'animation-2d'], ['How plants drink water, explained for children', 'explainer'], ['An advert for a handmade clay lamp', 'advert'], ['A squirrel shares her carrot with a hungry rabbit', 'anime-3d']];
 
 /** Asks the server which kind of film fits. Only when the person wants to know: it may use an AI call. */
@@ -50,7 +50,7 @@ function Learned({ l }) {
       {l.c && l.c.measured < l.need && <p className="muted sm">{l.c.measured} of the {l.need} public videos needed so far, so there are no lessons yet.</p>}
       {l.c && l.c.measured >= l.need && !l.offered.length && <p className="muted sm">No topic or kind of picture stands out yet, so nothing goes into the brief.</p>}
       {l.offered.length > 0 && <div className="choices">{l.offered.map((t) => <label key={t.key} className={`choice ${l.used(t) ? 'on' : ''}`}><input type="checkbox" checked={l.used(t)} onChange={(e) => l.turn(t, e.target.checked)} /><span><b>{lessonText(t)}</b><small className="muted">{t.sure === 'clear' ? 'Clear' : 'Only a hint, it can be luck'}</small></span></label>)}</div>}
-      {l.own.length > 0 && <div><h3>For you to decide</h3><p className="muted sm">You choose the title and length yourself, so these are not given to the AI.</p><ul className="dots sm">{l.own.map((t) => <li key={t.key}>{lessonText(t)}{t.sure === 'hint' && <span className="muted"> · only a hint</span>}</li>)}</ul></div>}
+      {l.own.length > 0 && <div><h3>For you to decide</h3><p className="muted sm">These are about titles and lengths, so they are not given to the AI.</p><ul className="dots sm">{l.own.map((t) => <li key={t.key}>{lessonText(t)}{t.sure === 'hint' && <span className="muted"> · only a hint</span>}</li>)}</ul></div>}
     </section>
   );
 }
@@ -65,7 +65,8 @@ function Form({ films, like }) {
   const [cast, setCast] = useState(() => like?.characters ?? params.getAll('character'));
   const [f, setF] = useState(() => ({
     prompt: like?.prompt ?? params.get('prompt') ?? '', title: '', mode: OFFERED.map(([k]) => k).find((k) => k === (like ? like.mode : params.get('mode'))) ?? 'auto',
-    autonomy: like?.autonomy ?? 'autonomous', language: like?.language ?? 'Hindi', durationSec: like?.durationSec ?? 20, height: like?.height ?? 1080, fps: like?.fps ?? 24, ...(like?.voice && { voice: like.voice }),
+    autonomy: like?.autonomy ?? 'autonomous', language: like?.language ?? 'Hindi', durationSec: like && !like.autoLength ? like.durationSec : null, // null: the brief decides
+     height: like?.height ?? 1080, fps: like?.fps ?? 24, ...(like?.voice && { voice: like.voice }),
   }));
   const usual = useUsual();
   const learned = useLessons();
@@ -76,9 +77,9 @@ function Form({ films, like }) {
   const list = modes.data?.modes ?? [];
   const who = cast.filter((id) => people.data?.some((c) => c._id === id)); // one that was removed since is left out
   const info = list.find((m) => m.id === f.mode);
-  const lengths = LENGTHS.some(([n]) => n === f.durationSec) ? LENGTHS : [...LENGTHS, [f.durationSec, lengthName(f.durationSec)]].sort((a, b) => a[0] - b[0]);
+  const lengths = !f.durationSec || LENGTHS.some(([n]) => n === f.durationSec) ? LENGTHS : [...LENGTHS, [f.durationSec, lengthName(f.durationSec)]].sort((a, b) => a[0] - b[0]);
   // The best guess for the time is a real film of the same kind and about the same length.
-  const past = films.filter((p) => p.status === 'completed' && p.elapsedMs && p.mode === f.mode).sort((a, b) => Math.abs(a.durationSec - f.durationSec) - Math.abs(b.durationSec - f.durationSec))[0];
+  const past = films.filter((p) => p.status === 'completed' && p.elapsedMs && p.mode === f.mode).sort((a, b) => !!f.durationSec && Math.abs(a.durationSec - f.durationSec) - Math.abs(b.durationSec - f.durationSec))[0];
   const free = !(+lim.usd > 0 || +lim.credits > 0);
 
   const send = async (start) => {
@@ -116,7 +117,7 @@ function Form({ films, like }) {
       </div>
 
       <section className="card stack">
-        <div className="field" role="group" aria-label="Length"><span>Length</span><div className="nv-opts len">{lengths.map(([n, text]) => <Opt key={n} on={f.durationSec === n} title={text} onClick={() => set('durationSec')(n)} />)}</div></div>
+        <div className="field" role="group" aria-label="Length"><span>Length</span><div className="nv-opts len"><Opt on={!f.durationSec} title="Fit the story" onClick={() => set('durationSec')(null)} />{lengths.map(([n, text]) => <Opt key={n} on={f.durationSec === n} title={text} onClick={() => set('durationSec')(n)} />)}</div><small>{f.durationSec ? 'The story is told in this time.' : 'The studio decides it from your text: a small idea stays short, a full script gets the time it needs.'}{f.mode === 'anime-3d' && ' Drawing a 3D anime film takes about 1.5 hours for each minute of film at 720p, and longer at 1080p.'}</small></div>
         <div className="field" role="group" aria-label="Language"><span>Language of the voices and text</span><div className="nv-opts two" style={{ maxWidth: 420 }}>{['Hindi', 'English'].map((l) => <Opt key={l} on={f.language === l} title={l} onClick={() => set('language')(l)} />)}</div></div>
         <VoiceChoice usual={usual} feeling={f.voice ? f.voice === 'ai-voice' : usual?.forNew} onChange={(x) => set('voice')(x ? 'ai-voice' : 'studio')} />
         <div className="field" role="group" aria-label="How much do you want to decide?"><span>How much do you want to decide?</span><div className="nv-opts film-level">{Object.entries(AUTONOMY).map(([k, [title, sub]]) => <Opt key={k} on={f.autonomy === k} title={title} sub={sub} onClick={() => set('autonomy')(k)} />)}</div><small>The studio never publishes anything by itself.</small></div>

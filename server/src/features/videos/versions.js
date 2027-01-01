@@ -23,13 +23,13 @@ export async function regenerate(id, { change, script, pictures, voices, speech 
   const root = src.versionOf ?? src._id;
   const last = await Video.findOne({ versionOf: root }).sort('-version').select('version').lean();
   const version = Math.max(1, last?.version ?? 1) + 1; const note = str(change)?.trim().slice(0, 1000) || undefined;
-  const base = { ...pick(src.toObject(), ['title', 'characters', 'type', 'format', 'language', 'setup', 'mix', 'note', 'category', 'audience']), channel: src.channel._id, visibility: src.visibility === 'date' ? 'private' : src.visibility, versionOf: root, previous: src._id, version, change: note };
+  const base = { ...pick(src.toObject(), ['title', 'characters', 'type', 'format', 'language', 'setup', 'mix', 'note', 'category', 'audience', 'autoLength']), channel: src.channel._id, visibility: src.visibility === 'date' ? 'private' : src.visibility, versionOf: root, previous: src._id, version, change: note };
   if (parts.voices && ['simple', 'feeling'].includes(speech)) base.setup = { ...base.setup, speech };
   const what = parts.script ? 'New script, pictures and voices.' : `New ${[parts.pictures && 'pictures', parts.voices && 'voices'].filter(Boolean).join(' and ')}.`;
   const activity = [{ at: new Date(), title: `Version ${version} started`, detail: `${what}${note ? ` ${note}` : ''}`.slice(0, 600) }];
   if (parts.script) {
     // The writer replaces these texts, as in a new video.
-    const video = await Video.create({ ...base, scenes: [], stage: 0, status: 'writing', durationSec: src.durationSec, description: src.title, tags: [src.channel.name], social: { reels: `${src.title} ✨`, whatsapp: `${src.title} — परिवार के साथ देखें।` }, activity });
+    const video = await Video.create({ ...base, scenes: [], stage: 0, status: 'writing', durationSec: src.autoLength ? 0 : src.durationSec, description: src.title, tags: [src.channel.name], social: { reels: `${src.title} ✨`, whatsapp: `${src.title} — परिवार के साथ देखें।` }, activity });
     await startScript(video);
     return video;
   }

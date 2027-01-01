@@ -15,6 +15,7 @@ const project = { type: Schema.Types.ObjectId, ref: 'MovieProject', required: tr
 
 export interface ProjectDoc {
   _id: Id; slug: string; title: string; prompt: string; language: string; durationSec: number; fps: 24 | 30; height: number; auto: boolean;
+  /** The brief decides the length from the story. Until the plan is made, `durationSec` is only a guess. */ autoLength?: boolean;
   /** null: the media router still has to choose. Films from before the modes existed are 3D. */
   mode: Mode | null; modeReason: string; autonomy?: Autonomy | null; limits?: Limits | null; repairsUsed: number; library: string[]; /** Records under Characters that the creator chose. */ characters?: string[]; voice?: 'studio' | 'ai-voice' | null;
   /** Version of the production steps it began with (steps.ts). Null: not started, or from before the numbers. */ steps?: number | null;
@@ -27,7 +28,7 @@ export interface ProjectDoc {
 export const Project = make<ProjectDoc>('MovieProject', 'movie_projects', new Schema({
   slug: { type: String, required: true, unique: true }, title: { type: String, required: true, trim: true, maxlength: 100 },
   prompt: { type: String, required: true, trim: true, maxlength: 20000 }, language: { type: String, default: 'Hindi', maxlength: 40 },
-  durationSec: { type: Number, default: 20, min: 4, max: 600 }, fps: { type: Number, enum: [24, 30], default: 24 }, height: { type: Number, enum: [144, 360, 720, 1080, 2160], default: 1080 },
+  durationSec: { type: Number, default: 20, min: 4, max: 600 }, autoLength: { type: Boolean, default: false }, fps: { type: Number, enum: [24, 30], default: 24 }, height: { type: Number, enum: [144, 360, 720, 1080, 2160], default: 1080 },
   mode: { type: String, enum: [...MODES, null], default: 'animation-3d' }, modeReason: { type: String, default: '' }, autonomy: { type: String, enum: [...AUTONOMY, null], default: null },
   limits: { type: new Schema({ usd: Number, credits: Number, calls: Number, minutes: Number, repairs: { type: Number, default: 2 } }, { _id: false }), default: null }, repairsUsed: { type: Number, default: 0 }, library: { type: [String], default: [] }, characters: { type: [String], default: [] },
   /** Who speaks. Null: the provider from the settings file, as in films from before this choice. */

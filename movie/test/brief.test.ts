@@ -24,10 +24,10 @@ after(() => db.stop());
 
 const RAIN = 'Explain how rain is made for children';
 /** The real brief, plan and script. What comes after the script is not made: a film in Autonomous mode ends there. */
-async function film(title: string, o: { prompt?: string; mode?: Mode | null; autonomy?: Autonomy; sec?: number; library?: string[]; previous?: any; version?: number; lessons?: Brief['lessons'] } = {}) {
+async function film(title: string, o: { prompt?: string; mode?: Mode | null; autonomy?: Autonomy; sec?: number | null; library?: string[]; previous?: any; version?: number; lessons?: Brief['lessons'] } = {}) {
   const agents = { ...fakeAgents(async () => ({ value: 1 })), 'media-router': A.AGENTS['media-router'], 'script-writer': A.AGENTS['script-writer'], director: { ...A.AGENTS.director, actions: { ...A.AGENTS.director.actions, 'assign-production': fakeAgents(async () => ({ value: 1 })).director.actions.do } } };
   const orch = new O.Orchestrator({ queue: new Q.LocalQueue(), agents });
-  const p = await orch.create({ title, prompt: o.prompt ?? RAIN, language: 'English', durationSec: o.sec ?? 20, mode: o.mode ?? null, autonomy: o.autonomy ?? 'manual', auto: o.autonomy === 'autonomous', library: o.library ?? [], lessons: o.lessons, limits: { usd: 0, credits: 0, calls: 60, minutes: 240, repairs: 2 }, previous: o.previous, versionOf: o.previous, version: o.version });
+  const p = await orch.create({ title, prompt: o.prompt ?? RAIN, language: 'English', durationSec: o.sec === null ? null : o.sec ?? 20, mode: o.mode ?? null, autonomy: o.autonomy ?? 'manual', auto: o.autonomy === 'autonomous', library: o.library ?? [], lessons: o.lessons, limits: { usd: 0, credits: 0, calls: 60, minutes: 240, repairs: 2 }, previous: o.previous, versionOf: o.previous, version: o.version });
   await orch.start(); await orch.begin(p._id); const own = { project: p._id };
   const project = () => D.Project.findById(p._id).lean().then((x) => x!); const task = (key: string) => D.Task.findOne({ ...own, key, superseded: false }).lean().then((x) => x!);
   const asks = async (gate: string, not?: unknown) => until(`${title}: ${gate}`, async () => { const t = await D.Task.findOne({ ...own, status: 'failed' }).lean(); if (t) throw new Error(`${t.title}: ${t.error}`); const a = await D.Approval.findOne({ ...own, gate: gate as any, status: 'pending' }).lean(); return a && String(a._id) !== String(not) && a; });
@@ -42,6 +42,19 @@ test('the rules make a brief that fits, for every kind of film and length', () =
     const s = b.mode === 'animation-3d' ? S.ruleScript('T', prompt, 'Hindi', sec, b.scenes.length, b) : b.mode === 'anime-3d' ? ruleAnime('T', 'Hindi', sec, b, prompt) : S.ruleMotion('T', prompt, 'Hindi', sec, b.mode, b);
     assert.deepEqual('logline' in s && 'places' in s ? S.checkScript(s) : 'cast' in s ? checkAnime(AnimeScript.parse(s)) : S.checkMotion(s), [], `${mode} ${sec}`); assert.deepEqual(B.leftBrief(s, b), []); S.fitScenes(s as any, sec);
   }
+});
+test('without a chosen length the brief decides it from the words, and it can be changed before the script', async () => {
+  const free = (prompt: string, mode: Mode) => B.ruleBrief({ title: 'T', prompt, language: 'Hindi', durationSec: 20, autoLength: true }, mode, []);
+  assert.equal(free(RAIN, 'explainer').seconds, 20); assert.equal(free('word '.repeat(300), 'anime-3d').seconds, 200); assert.equal(free('word '.repeat(300), 'explainer').seconds, 60); assert.equal(free('word '.repeat(1500), 'anime-3d').seconds, 600);
+  const long = free('word '.repeat(300), 'anime-3d'); assert.deepEqual(B.checkBrief(B.Brief.parse(long), { sec: null, items: [] }), []); assert.match(B.checkBrief({ ...long, seconds: null }, { sec: null, items: [] }).join(), /how long/); assert.match(B.checkBrief({ ...long, seconds: 4 }, { sec: null, items: [] }).join(), /do not fit in 4 seconds/);
+  assert.ok(!('seconds' in B.withLength(long, { durationSec: 20 })), 'a chosen length is not in the brief');
+  const ask = (autoLength: boolean) => B.briefPrompt({ title: 'T', prompt: 'x', language: 'Hindi', durationSec: 20, autoLength } as any, { mode: null, library: [], characters: [], records: new Map(), items: [], feedback: '', old: null, extra: '' }).prompt;
+  assert.match(ask(true), /you decide it/); assert.doesNotMatch(ask(true), /20 seconds, chosen/); assert.match(ask(false), /20 seconds, chosen by the creator/);
+  const f = await film('Free length', { sec: null }); const a = await f.asks('creative-brief'); const b = (await f.brief(a)).data as Brief; assert.equal(b.seconds, 20); assert.equal((await f.project()).autoLength, true);
+  await f.orch.approveBrief(f.id, a._id, { ...b, seconds: 36 }); await f.asks('script'); assert.equal((await f.project()).durationSec, 36);
+  const sum = ((await f.script()).scenes as { duration: number }[]).reduce((n, s) => n + s.duration, 0); assert.ok(Math.abs(sum - 36) < 0.5, `${sum} s`);
+  const next = await f.orch.newVersion(f.id); assert.equal(next.autoLength, true); await f.orch.stop();
+  const g = await film('Chosen length', { sec: 24 }); const c = await g.asks('creative-brief'); assert.ok(!('seconds' in (await g.brief(c)).data)); await g.orch.decide(g.id, c._id, true); await g.asks('script'); assert.equal((await g.project()).durationSec, 24); assert.equal((await g.orch.newVersion(g.id)).autoLength, false); await g.orch.stop();
 });
 test('a brief that cannot be made is refused with the reason', async () => {
   const b = B.ruleBrief({ title: 'T', prompt: 'A rabbit walks through a forest', language: 'English', durationSec: 20 } as any, 'animation-3d', []); const bear: any = { _id: 'a'.repeat(24), kind: 'character', key: 'bear', name: 'Bear', design: { species: 'bear' } };

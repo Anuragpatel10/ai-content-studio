@@ -70,7 +70,7 @@ export function Art({ art, h, ratio, dur, onPlay, playLabel = 'Play preview', st
   return (
     <div className={`art ${url ? '' : 'blank'}`} style={{ height: h, aspectRatio: ratio, '--c': `var(--${tone ?? (label ? toneOf(label) : 'blue')})`, ...style }}>
       {url ? <img src={url} alt={alt} loading="lazy" /> : <span className="ph" aria-hidden>{letter ? <b>{letter}</b> : Icon ? <Icon /> : <ImageIcon />}</span>}
-      {dur != null && <span className="dur mono">{mmss(dur)}</span>}
+      {dur > 0 && <span className="dur mono">{mmss(dur)}</span>}
       {onPlay && <button type="button" className="play" onClick={onPlay} aria-label={playLabel}><Play size={15} /></button>}
     </div>
   );

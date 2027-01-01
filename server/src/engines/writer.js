@@ -7,8 +7,16 @@ import { inScene, speaks } from '../core/names.js';
 
 const WORDS_PER_SEC = 2.1;
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+/** The asked length. For a video whose writer decides it, only a guess for the progress bar. */
 export const targetSec = (v) => v.durationSec || (v.format === 'short' ? 45 : 450);
 export const sceneCount = (format, sec) => (format === 'short' ? clamp(Math.round(sec / 11), 3, 8) : clamp(Math.round(sec / 30), 4, 40));
+
+/** What the writer is told when it decides the length. YouTube takes Shorts of up to 3 minutes. */
+const SHORT_WORDS = 360;
+const FREE = {
+  short: `you decide it from the topic. Write what it needs and then stop: usually 40 to 130 spoken words in 3 to 6 scenes (20 to 60 seconds), and never more than ${SHORT_WORDS} words.`,
+  long: 'you decide it from the topic. Write what it needs and then stop: a small idea is 250 to 500 spoken words (2 to 4 minutes), a full story or explanation 500 to 1500 (4 to 12 minutes). Use one scene for about every 60 words, 4 to 40 in all.',
+};
 
 const text = (description) => ({ type: 'string', description });
 const SCRIPT = {
@@ -57,7 +65,7 @@ function brief(v, channel, { characters, chosen, series, previous }, n, sec) {
 
 ${rows.filter(([, x]) => x).map(([k, x]) => `${k}: ${x}`).join('\n')}
 
-Length: ${n} scenes and about ${Math.round(sec * WORDS_PER_SEC)} spoken words in total (${sec} seconds). Stay within 10% of that word count. Scenes can differ in length.
+Length: ${v.autoLength ? `${FREE[v.format === 'short' ? 'short' : 'long']} Do not stretch a small idea or rush a big one. If the topic or the note names a length, keep to that` : `${n} scenes and about ${Math.round(sec * WORDS_PER_SEC)} spoken words in total (${sec} seconds). Stay within 10% of that word count`}. Scenes can differ in length.
 
 ${characters.length ? `${chosen ? 'These characters must all have a part in the story' : 'The studio\'s regular characters. Use one only if the topic names it or it clearly belongs'}. Keep their look and voice, and spell their names exactly like this in speaker and cast:\n${characters.map((c) => `${person(c)} (voice: ${c.voice?.split(' · ')[0]})`).join('\n')}` : ''}${series ? `\n\n${series}` : ''}${v.version > 1 ? `\n\nThis is version ${v.version} of the video. ${v.change ? `The creator wants this to be different: ${v.change}\nKeep what the creator did not ask to change.` : 'Tell it in a clearly different way: another opening, other words and other pictures.'}${previous ? `\nThe earlier script, as material:\n${previous.slice(0, 12000)}` : ''}` : ''}`;
 }
@@ -65,11 +73,11 @@ ${characters.length ? `${chosen ? 'These characters must all have a part in the 
 const cut = (s, n) => [...String(s ?? '').trim()].slice(0, n).join('');
 const list = (a, n, len) => [...new Set((Array.isArray(a) ? a : []).map((x) => cut(x, len)).filter(Boolean))].slice(0, n);
 
-/** Give each scene time in proportion to its words, hitting the asked length unless that would sound rushed or slow. */
+/** Give each scene time in proportion to its words, hitting the asked length unless that would sound rushed or slow. Without a target the words decide. */
 export function timeScenes(scenes, target) {
   const natural = scenes.map((s) => Math.max(2, words(s.narration) / WORDS_PER_SEC));
   const sum = natural.reduce((a, b) => a + b, 0);
-  const fits = target / sum >= 0.92 && target / sum <= 1.25;
+  const fits = target > 0 && target / sum >= 0.92 && target / sum <= 1.25;
   const total = fits ? target : Math.round(sum);
   let used = 0; let share = 0;
   return scenes.map((s, i) => {
@@ -100,7 +108,10 @@ export async function writeScript(video, { channel, characters = [], chosen = fa
     if (!spoken(o).length) throw new WriterError('The AI did not return a usable script. Try again or reword the topic.');
     return o;
   };
-  const { script: out, breaks, corrected } = await steady(await write(), { write, signal, read: (o) => storyOf({ title: video.title, design: o.design, scenes: spoken(o) }, { characters, series }), say: (m) => console.warn(`[writer] ${m}`) });
+  const spokenWords = (o) => spoken(o).reduce((a, s) => a + words(s.narration), 0);
+  let first = await write();
+  if (video.autoLength && video.format === 'short' && spokenWords(first) > SHORT_WORDS) first = await write(`\n\nYour last script had ${spokenWords(first)} spoken words, too many for a Short. Write at most ${SHORT_WORDS - 40}.`);
+  const { script: out, breaks, corrected } = await steady(first, { write, signal, read: (o) => storyOf({ title: video.title, design: o.design, scenes: spoken(o) }, { characters, series }), say: (m) => console.warn(`[writer] ${m}`) });
   const scenes = spoken(out).map((s) => ({
     title: cut(s.title, 200), narration: cut(s.narration, 2000), speaker: cut(s.speaker, 60) || 'Narrator', voice: VOICES.includes(s.voice) ? s.voice : VOICES[0],
     art: '', shows: cut(s.shows, 500), cast: cut(s.cast, 150), place: cut(s.place, 100), sound: cut(s.sound, 150), camera: cut(s.camera, 150),
@@ -110,7 +121,7 @@ export async function writeScript(video, { channel, characters = [], chosen = fa
     if (VOICES.includes(voice)) s.voice = voice;
   }
   return {
-    breaks, corrected, by: madeBy(out)?.name, scenes: timeScenes(scenes, sec), design: cut(out.design, 1500),
+    breaks, corrected, by: madeBy(out)?.name, scenes: timeScenes(scenes, video.autoLength ? 0 : sec), design: cut(out.design, 1500),
     altTitles: list(out.altTitles, 3, 100).filter((t) => t !== video.title).map((title) => ({ title })),
     description: cut(out.description, 2500), tags: list(out.tags, 10, 60), social: { reels: cut(out.reels, 500), whatsapp: cut(out.whatsapp, 500) },
   };

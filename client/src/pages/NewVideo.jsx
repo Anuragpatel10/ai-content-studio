@@ -9,7 +9,7 @@ import { Area, Art, Banner, Btn, Field, Input, Load, NeedChannel, Opt, Page, Sel
 
 const day = (key) => new Date(`${key}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 const LENGTHS = { long: [[150, '2–3 minutes'], [270, '4–5 minutes'], [450, '6–9 minutes'], [720, '10–14 minutes']], short: [[30, '30 seconds'], [45, '45 seconds'], [60, '60 seconds']] };
-const START = { long: 450, short: 45 };
+const FREE = { long: 'usually 2 to 12 minutes', short: 'usually 20 to 60 seconds' };
 const SHORT = 'YouTube Short';
 const HELLO = { Asha: 'नमस्ते, मैं आशा हूँ।', Mohan: 'नमस्ते, मैं मोहन हूँ।', Neel: 'नमस्ते, मैं नील हूँ।' };
 const MAX_SCENES = 60;
@@ -26,7 +26,7 @@ function readScript(script) {
 /** A topic holds 100 characters. The rest of a longer idea goes to the notes, so nothing is lost. */
 const fromIdea = (title = '', why = '') => (title.length > 100 ? { title: title.slice(0, 100), note: `${title}\n${why}`.trim().slice(0, 500) } : { title, note: why.slice(0, 500) });
 const defaults = (c) => ({ type: c.defaultType || 'Short story', style: c.defaultStyle || STYLES[0], voice: c.defaultVoice || NARRATORS[0] });
-const shape = (format) => ({ format, durationSec: START[format] });
+const shape = (format) => ({ format, durationSec: null }) // null: the writer decides;
 
 const Frame = ({ tall }) => <i className={`nv-shape ${tall ? 'tall' : ''}`} />;
 
@@ -63,9 +63,8 @@ function Form({ channels }) {
   const topic = f.title.trim();
   const twin = topic && videos.find((v) => v.title.trim().toLowerCase() === topic.toLowerCase());
   const own = paste && f.script.trim() ? readScript(f.script) : null;
-  const scenes = own?.scenes ?? sceneCount(f.format, f.durationSec);
   const missing = !topic ? 'Type a topic to begin.' : paste && !own ? 'Paste your script to go on.' : null;
-  const about = own ? `${own.scenes} ${own.scenes === 1 ? 'scene' : 'scenes'}, about ${left(own.sec)}` : `${LENGTHS[f.format].find(([n]) => n === f.durationSec)[1]}, about ${scenes} scenes`;
+  const about = own ? `${own.scenes} ${own.scenes === 1 ? 'scene' : 'scenes'}, about ${left(own.sec)}` : f.durationSec ? `${LENGTHS[f.format].find(([n]) => n === f.durationSec)[1]}, about ${sceneCount(f.format, f.durationSec)} scenes` : `As long as the topic needs, ${FREE[f.format]}`;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -113,7 +112,7 @@ function Form({ channels }) {
       <section className="card stack tight">
         <div className={paste ? '' : 'split'} style={{ '--cols': 'minmax(0, 2fr) minmax(0, 3fr)' }}>
           <div className="field" role="group" aria-label="Format"><span>Format</span><div className="nv-opts two"><Opt on={f.format === 'long'} icon={() => <Frame />} title="Landscape" sub="16:9" onClick={() => pickFormat('long')} /><Opt on={f.format === 'short'} icon={() => <Frame tall />} title="Short" sub="9:16" onClick={() => pickFormat('short')} /></div></div>
-          {!paste && <div className="field" role="group" aria-label="Length"><span>Length</span><div className="nv-opts len">{LENGTHS[f.format].map(([n, text]) => <Opt key={n} on={f.durationSec === n} title={text} sub={`About ${sceneCount(f.format, n)} scenes`} onClick={() => set({ durationSec: n })} />)}</div></div>}
+          {!paste && <div className="field" role="group" aria-label="Length"><span>Length</span><div className="nv-opts len"><Opt on={!f.durationSec} title="Fit the topic" sub={FREE[f.format].replace('usually', 'Usually')} onClick={() => set({ durationSec: null })} />{LENGTHS[f.format].map(([n, text]) => <Opt key={n} on={f.durationSec === n} title={text} sub={`About ${sceneCount(f.format, n)} scenes`} onClick={() => set({ durationSec: n })} />)}</div></div>}
         </div>
       </section>
 

@@ -60,6 +60,8 @@ const videoSchema = new Schema({
   type: { type: String, default: 'Short story' },
   format: { type: String, enum: ['long', 'short'], default: 'long' },
   durationSec: { type: Number, default: 0 },
+  /** The writer decides the length from the topic. `durationSec` is 0 until the script exists. */
+  autoLength: { type: Boolean, default: false },
   status: { type: String, enum: VIDEO_STATUS, default: 'draft', index: true },
   /** Uploaded or drawn picture (`/uploads/…`); empty until there is one. */
   art: { type: String, default: '' },

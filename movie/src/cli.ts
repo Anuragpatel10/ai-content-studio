@@ -15,7 +15,7 @@ import { REPO } from './config.ts';
 
 const env = path.join(REPO, 'server', '.env');
 if (fs.existsSync(env)) process.loadEnvFile(env);
-const { values: v, positionals: [command = 'help', ...rest] } = parseArgs({ allowPositionals: true, options: { title: { type: 'string' }, seconds: { type: 'string', default: '20' }, language: { type: 'string', default: 'Hindi' }, height: { type: 'string', default: '1080' }, fps: { type: 'string', default: '24' }, ask: { type: 'boolean', default: false }, supervised: { type: 'boolean', default: false }, mode: { type: 'string', default: 'auto' }, 'max-usd': { type: 'string' }, 'max-credits': { type: 'string' }, 'max-calls': { type: 'string' }, 'max-minutes': { type: 'string' }, repairs: { type: 'string' } } });
+const { values: v, positionals: [command = 'help', ...rest] } = parseArgs({ allowPositionals: true, options: { title: { type: 'string' }, seconds: { type: 'string' }, language: { type: 'string', default: 'Hindi' }, height: { type: 'string', default: '1080' }, fps: { type: 'string', default: '24' }, ask: { type: 'boolean', default: false }, supervised: { type: 'boolean', default: false }, mode: { type: 'string', default: 'auto' }, 'max-usd': { type: 'string' }, 'max-credits': { type: 'string' }, 'max-calls': { type: 'string' }, 'max-minutes': { type: 'string' }, repairs: { type: 'string' } } });
 
 const { connect, disconnect } = await import('../../server/src/core/db.js');
 const { Orchestrator } = await import('./orchestrator.ts');
@@ -48,7 +48,7 @@ try {
       if (v.mode !== 'auto' && !isOffered(v.mode)) throw new Error(`This kind of film cannot be made. Use auto or one of: ${OFFERED.join(', ')}`);
       const num = (x: string | undefined, other: number | null) => (x === undefined ? other : Number(x));
       const limits = Limits.parse({ usd: num(v['max-usd'], DEFAULT_LIMITS.usd), credits: num(v['max-credits'], DEFAULT_LIMITS.credits), calls: num(v['max-calls'], DEFAULT_LIMITS.calls), minutes: num(v['max-minutes'], DEFAULT_LIMITS.minutes), repairs: num(v.repairs, DEFAULT_LIMITS.repairs) });
-      const p = await o.create({ title: v.title ?? (command === 'demo' ? DEMO.title : text.split(/\s+/).slice(0, 5).join(' ')), prompt: text, language: v.language, durationSec: Number(v.seconds), fps: Number(v.fps) as 24 | 30, height: Number(v.height), auto: !v.ask && !v.supervised, autonomy: v.ask ? 'manual' : v.supervised ? 'supervised' : 'autonomous', mode: v.mode === 'auto' ? null : (v.mode as any), limits });
+      const p = await o.create({ title: v.title ?? (command === 'demo' ? DEMO.title : text.split(/\s+/).slice(0, 5).join(' ')), prompt: text, language: v.language, durationSec: v.seconds ? Number(v.seconds) : command === 'demo' ? 20 : null, fps: Number(v.fps) as 24 | 30, height: Number(v.height), auto: !v.ask && !v.supervised, autonomy: v.ask ? 'manual' : v.supervised ? 'supervised' : 'autonomous', mode: v.mode === 'auto' ? null : (v.mode as any), limits });
       id = p._id; slug = p.slug; await o.start(); await o.begin(id);
     }
     console.log(`Making ${slug}`);

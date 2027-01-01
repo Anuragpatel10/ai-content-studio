@@ -22,7 +22,7 @@ npm run movie -- version <slug> "what should be different"
 | Option of `make` and `demo` | Default | |
 |---|---|---|
 | `--title` | first words of the brief | |
-| `--seconds` | 20 | 4 to 600 |
+| `--seconds` | the story decides (`demo`: 20) | 4 to 600 |
 | `--language` | Hindi | the built-in voices speak Hindi and English |
 | `--height` | 1080 | 144, 360, 720, 1080 or 2160; the picture is 16:9 |
 | `--fps` | 24 | 24 or 30 |

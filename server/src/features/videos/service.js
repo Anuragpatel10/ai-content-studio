@@ -75,11 +75,12 @@ export async function createVideo(input = {}) {
     speech: ['simple', 'feeling'].includes(input.setup?.speech) ? input.setup.speech : (await usual()).forNew ? 'feeling' : 'simple',
   };
   const scenes = str(script)?.trim() ? splitScript(script).map((s) => ({ ...s, voice: setup.voice.split(' · ')[0] })) : [];
-  const target = Math.min(3600, Math.max(5, Number(input.durationSec) || (format === 'short' ? 45 : 450)));
+  const asked = Number(input.durationSec) || 0; // 0: the writer decides
+  const target = asked && Math.min(3600, Math.max(5, asked));
   const name = title.trim();
   const video = await Video.create({
     title: name, channel: ch._id, characters, type, format, setup, scenes, note: str(input.note),
-    durationSec: scenes.length ? scenes.reduce((a, s) => a + s.durationSec, 0) : target,
+    durationSec: scenes.length ? scenes.reduce((a, s) => a + s.durationSec, 0) : target, autoLength: !scenes.length && !target,
     status: scenes.length ? 'draft' : 'writing', stage: scenes.length ? 2 : 0,
     audience: ch.madeForKids ? 'Made for kids' : 'Not made for kids', visibility: ch.defaultVisibility === 'date' ? 'private' : ch.defaultVisibility,
     tags: [ch.name], description: name, social: { reels: `${name} ✨`, whatsapp: `${name} — परिवार के साथ देखें।` },

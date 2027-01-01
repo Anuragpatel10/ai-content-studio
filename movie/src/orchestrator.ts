@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { settings } from '../../server/src/core/models.js';
 import { AGENTS } from './agents/index.ts';
-import { Brief, briefOf, checkBrief, withLessons } from './brief.ts';
+import { askedSec, Brief, briefOf, checkBrief, withLength, withLessons } from './brief.ts';
 import type { Lesson } from './brief.ts';
 import type { Context, Problem, TaskSpec } from './agents/base.ts';
 import { follow, recordsOf, unlink } from './cast.ts';
@@ -38,7 +38,7 @@ const HEAVY: readonly Lane[] = ['gpu', 'blender', 'render'];
 
 const held = (why: string) => `Waiting: ${why}`;
 
-export interface NewProject { title: string; prompt: string; language?: string; durationSec?: number; auto?: boolean; fps?: 24 | 30; height?: number; mode?: Mode | null; autonomy?: Autonomy; limits?: Limits; library?: string[]; characters?: string[]; lessons?: Lesson[]; voice?: 'studio' | 'ai-voice' | null; versionOf?: ProjectDoc['_id']; previous?: ProjectDoc['_id']; version?: number; change?: string }
+export interface NewProject { title: string; prompt: string; language?: string; /** Without one the brief decides it from the story. */ durationSec?: number | null; auto?: boolean; fps?: 24 | 30; height?: number; mode?: Mode | null; autonomy?: Autonomy; limits?: Limits; library?: string[]; characters?: string[]; lessons?: Lesson[]; voice?: 'studio' | 'ai-voice' | null; versionOf?: ProjectDoc['_id']; previous?: ProjectDoc['_id']; version?: number; change?: string }
 
 /** Whether this film signs a checkpoint off by itself. Films made before the levels existed only have `auto`. */
 export const signsItself = (p: Pick<ProjectDoc, 'auto' | 'autonomy'>, gate: Gate) => (p.autonomy === 'supervised' ? !['creative-brief', 'script', 'final-video'].includes(gate) : p.autonomy === 'manual' ? false : p.autonomy === 'autonomous' || p.auto);
@@ -103,7 +103,7 @@ export class Orchestrator {
     for (let n = 1; ; n++) {
       const slug = n === 1 ? base : `${base}-${n}`;
       try {
-        const doc = (await Project.create({ ...p, surfaces, slug })).toObject() as ProjectDoc;
+        const doc = (await Project.create({ ...p, durationSec: p.durationSec ?? undefined, autoLength: p.durationSec == null, surfaces, slug })).toObject() as ProjectDoc;
         await ensureProject(doc);
         this.log(doc, 'info', 'director', '', 'Created', 'project.created');
         return doc;
@@ -116,7 +116,7 @@ export class Orchestrator {
     const last = await Project.findOne({ versionOf: root }).sort({ version: -1 }).select('version').lean<ProjectDoc>();
     const brief = await briefOf(p); // a lesson removed there stays out of the next version
     const { title, prompt, language, durationSec, auto, fps, height, mode, autonomy, limits, library, characters, voice } = p;
-    return this.create({ title, prompt, language, durationSec, auto, fps, height, mode, autonomy: autonomy ?? undefined, limits: limits ?? undefined, library, characters, lessons: brief ? brief.lessons ?? [] : p.lessons ?? [], voice: other ?? voice, versionOf: root, previous: p._id, version: Math.max(1, last?.version ?? 1) + 1, change: change.trim().slice(0, 1000) });
+    return this.create({ title, prompt, language, durationSec: p.autoLength ? null : durationSec, auto, fps, height, mode, autonomy: autonomy ?? undefined, limits: limits ?? undefined, library, characters, lessons: brief ? brief.lessons ?? [] : p.lessons ?? [], voice: other ?? voice, versionOf: root, previous: p._id, version: Math.max(1, last?.version ?? 1) + 1, change: change.trim().slice(0, 1000) });
   }
   private async get(id: unknown) { const p = await Project.findById(id as string).lean<ProjectDoc>(); if (!p) throw new MovieError(404, 'Movie not found'); return p; }
 
@@ -467,8 +467,8 @@ export class Orchestrator {
     const records = await recordsOf(read.data.characters.map((c) => c.record));
     // Lessons can be removed here, not written: what is measured is not for the form to say.
     const had: Lesson[] = old?.data?.lessons ?? []; const lessons = read.data.lessons ? had.filter((x) => read.data.lessons!.some((k) => k.key === x.key)) : had;
-    const brief = { ...withLessons(unlink(follow(read.data, records), records), lessons), reason: read.data.mode === old?.data?.mode ? old!.data.reason : 'You chose this kind of film' };
-    const bad = checkBrief(brief, { sec: p.durationSec, records, items: await libraryOf({ library: brief.reuse.filter((x) => /^[0-9a-f]{24}$/.test(x)) }) }); if (bad.length) throw new MovieError(400, bad.join('; '));
+    const brief = { ...withLength(withLessons(unlink(follow({ ...read.data, seconds: read.data.seconds ?? old?.data?.seconds ?? p.durationSec }, records), records), lessons), p), reason: read.data.mode === old?.data?.mode ? old!.data.reason : 'You chose this kind of film' };
+    const bad = checkBrief(brief, { sec: askedSec(p), records, items: await libraryOf({ library: brief.reuse.filter((x) => /^[0-9a-f]{24}$/.test(x)) }) }); if (bad.length) throw new MovieError(400, bad.join('; '));
     const saved = await saveArtifact(p, { ...task, authorized: true }, { kind: 'brief', name: 'brief', folder: 'script', ext: 'json', data: brief, provider: 'person', label: 'Changed by you' });
     await this.decide(p._id, a._id, true, '', 'person', saved);
   }

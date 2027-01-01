@@ -185,7 +185,7 @@ Stopping keeps every finished line and picture. When something is missing or not
 
 ### Scene lengths
 
-The writer plans with 2.1 spoken words a second. The usual length is 45 seconds for a Short and 450 seconds for a long video. A Short gets 3 to 8 scenes, a long video 4 to 40. A video can hold up to 60 scenes.
+The writer plans with 2.1 spoken words a second. Unless you choose a length, it decides from the topic: usually 20 to 60 seconds for a Short and 2 to 12 minutes for a long video, and the words set the time. Films work the same way: the creative brief proposes the seconds (`seconds` in [brief.ts](../movie/src/brief.ts)), and you can change them there. A Short of a chosen length gets 3 to 8 scenes, a long video 4 to 40. A video can hold up to 60 scenes.
 
 ### Copies and versions
 

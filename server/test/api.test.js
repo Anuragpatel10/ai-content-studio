@@ -41,7 +41,8 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () =>
   if (input.startsWith('Draw one picture')) return input.includes('NOPIC') ? say({ is_error: false, structured_output: { svg: '<svg><image href="file:///etc/passwd"/></svg>' } }) : say({ is_error: false, structured_output: { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080"><rect width="1920" height="1080" fill="#c63"/><circle cx="900" cy="500" r="300" fill="#123"/>' + (input.includes('OUTSIDE') ? '<g opacity=".5"><path d="M4000 9h20v20h-20zM4040 9h9v9h-9z"/></g>' : '') + '</svg>' } });
   if (input.startsWith('Draft the standing brief')) return say({ is_error: false, structured_output: { brief: input.includes('EMPTY') ? '' : 'Warm and gentle.' } });
   if (input.startsWith('Rewrite')) return say({ is_error: false, structured_output: { narration: 'नई पंक्ति' } });
-  const n = Number(input.match(/Length: (\\d+) scenes/)[1]); const w = Number(input.match(/about (\\d+) spoken/)[1]);
+  const free = /Length: you decide/.test(input); // too long for a Short at first
+  const n = free ? 4 : Number(input.match(/Length: (\\d+) scenes/)[1]); const w = free ? (/too many for a Short/.test(input) ? 84 : 400) : Number(input.match(/about (\\d+) spoken/)[1]);
   const scenes = Array.from({ length: n }, (_, i) => ({ title: 'दृश्य ' + i, narration: Array(Math.round(w / n)).fill('शब्द').join(' '), speaker: 'Narrator', voice: i ? 'Asha' : 'Nobody', shows: 'x', cast: '', place: '', sound: '', camera: '' }));
   say({ is_error: false, structured_output: { design: 'A brown rabbit', scenes, altTitles: ['दूसरा शीर्षक'], description: 'विवरण', tags: ['कहानी'], reels: 'r', whatsapp: 'w' } });
 });
@@ -136,6 +137,18 @@ test('search, filters and regex characters', async () => {
 
 const run = async (at = noon) => { await tick(1000, at); await makersDone(); };
 const noHolds = () => M.Settings.updateOne({}, { 'protection.pauseOnBattery': false, 'protection.minDiskGb': 1, 'protection.gpuLimit': 100 });
+
+test('without a chosen length the words decide it', async () => {
+  const channel = (await M.Channel.findOne({ name: 'Kahani Kids' })).id;
+  const made = (await call('POST', '/api/videos', { channel, title: 'जितनी ज़रूरत', format: 'short', durationSec: null })).body;
+  assert.deepEqual([made.autoLength, made.durationSec, made.status], [true, 0, 'writing']);
+  await tick(60_000, noon); await writersDone();
+  const v = (await call('GET', `/api/videos/${made._id}`)).body; const { timeScenes } = await import('../src/engines/writer.js');
+  assert.equal(v.status, 'draft'); assert.equal(v.durationSec, 40, 'the long first script was shortened'); assert.equal(v.durationSec, v.scenes.reduce((a, s) => a + s.durationSec, 0));
+  assert.deepEqual(v.scenes.map((s) => s.durationSec), timeScenes(v.scenes, 0).map((s) => s.durationSec), 'not stretched to a length');
+  const next = await call('POST', `/api/videos/${v._id}/version`, { script: true }); assert.equal(next.status, 201, JSON.stringify(next.body)); assert.deepEqual([next.body.autoLength, next.body.durationSec], [true, 0]);
+  await tick(60_000, noon); await writersDone(); for (const id of [next.body._id, v._id]) await M.Video.deleteOne({ _id: id });
+});
 
 test('write, make a real MP4, edit, and publish by link', async () => {
   const channel = (await M.Channel.findOne({ name: 'Kahani Kids' })).id;
