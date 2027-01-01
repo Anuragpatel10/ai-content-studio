@@ -25,6 +25,7 @@ before(async () => {
   await save('audio', 'line-1', 1, { meta: { text: 'चलो चाँद पर चलें', speaker: 'fox' } }); await save('report', 'quality', 1); const { createHash } = await import('node:crypto'); await save('image', 'pasted', 1, { sha256: createHash('sha256').update('same!').digest('hex') });
   put(at('library', 'characters/fox.v1/model.glb'), 'glb'); const lib = await D.LibraryItem.create({ kind: 'character', key: 'fox', name: 'Fox hero', version: 1, dir: 'characters/fox.v1', model: 'model.glb', design: { description: 'Orange fur' }, label: 'l', source: { title: 'Moon trip' }, character: mia._id }); await D.Project.updateOne({ _id: film._id }, { library: [String(lib._id)] });
   put(path.join(DIRS.assets, 'rain.wav'), 'rain'); const rain = await M.VoiceSound.create({ name: 'Rain', kind: 'effect', file: 'rain.wav' }); await M.VoiceJob.create({ title: 'Bedtime poem', kind: 'speech', state: 'completed', model: 'm', lines: [{ text: 'Sleep little star' }], mix: { effects: [{ sound: rain._id, at: 0 }] }, output: { file: 'p.wav', bytes: 3, at: new Date() } });
+  put(path.join(DIRS.out, 'p.wav'), 'poe');
   await M.VoiceSample.create({ name: 'Private voice', url: '/uploads/voice.wav', consentAt: new Date() }); await M.VoiceProfile.create({ name: 'Private profile', kind: 'cloned' });
 });
 after(async () => { server.closeAllConnections(); server.close(); await mongoose.disconnect(); await mongo.stop(); fs.rmSync(tmp, { recursive: true, force: true }); });
@@ -38,6 +39,10 @@ test('where things are used', async () => {
   const d = await find(); const used = (t) => d.items.find((x) => x.title === t).used.map((u) => u.label).sort(); assert.deepEqual(used('In the wood'), ['The walk']); assert.deepEqual(d.items.find((x) => x.key === 'upload:mia.png').used.map((u) => u.label), ['Mia'], 'the portrait'); assert.deepEqual(d.items.find((x) => x.kind === 'character').used.map((u) => u.label).sort(), ['3D model Fox hero', 'Moon trip', 'The walk'], 'found by its Hindi name');
   assert.deepEqual([used('Rain'), used('Fox hero')], [['Bedtime poem'], ['Moon trip']]); assert.equal(d.items.find((x) => x.title === 'Gone').missing, true);
   const free = await find({ only: 'unused' }); assert.equal(free.total, 3); assert.ok(free.items.every((x) => x.key.startsWith('upload:') && x.unused), 'finished work is not "unused"');
+});
+test('an entry whose file is gone says so, and a 3D model without a file is left out', async () => {
+  const d = await find(); assert.equal(d.items.find((x) => x.title === 'Fox hero').from, null, 'the Library page is gone'); assert.doesNotMatch(JSON.stringify(d), /movies\/library"/); const poem = async () => (await find({ q: 'bedtime poem', kind: 'sound' })).items[0]; assert.equal((await poem()).missing, false);
+  const [glb, wav] = [at('library', 'characters/fox.v1/model.glb'), path.join(DIRS.out, 'p.wav')]; fs.renameSync(glb, `${glb}.x`); fs.renameSync(wav, `${wav}.x`); try { assert.equal((await poem()).missing, true); assert.equal((await find()).counts.model, d.counts.model - 1); } finally { fs.renameSync(`${glb}.x`, glb); fs.renameSync(`${wav}.x`, wav); }
 });
 test('search: every word, in any language, in names, descriptions and what is said; names first', async () => {
   assert.deepEqual(names(await find({ q: 'PINE walk' })), ['In the wood']); assert.deepEqual(names(await find({ q: 'silver craters' })), ['Crater wide']); assert.deepEqual(names(await find({ q: 'चाँद' })), ['चलो चाँद पर चलें']); assert.deepEqual(names(await find({ q: 'little star' })), ['Bedtime poem']); assert.equal((await find({ q: 'pine nothing' })).total, 0); assert.equal((await find({ q: '.*' })).total, 0, 'words, not patterns');

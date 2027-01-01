@@ -494,6 +494,7 @@ dialog.wide { width: min(960px, calc(100vw - 32px)); }
 .fm-voice { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px) auto; gap: 6px 14px; align-items: center; } .fm-voice audio { width: 100%; height: 38px; }
 .t-group td { padding: 0; background: var(--field); } .t-group button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 11px 12px; border: 0; background: none; text-align: left; } .t-group button:hover { background: var(--hover); }
 .log-day { padding-top: 8px !important; } .log-day b { grid-column: 1 / -1; }
+.lib-pic { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--field); } .lib-pic:hover { border-color: var(--muted); } .lib-pic .art { border-radius: 0; }
 .tm-list { border: 1px solid var(--line); border-radius: 9px; margin-top: 7px; overflow: hidden; } .tm-list > li + li { border-top: 1px solid var(--line); }
 .tm-row > summary { display: flex; align-items: center; gap: 12px; padding: 10px 12px; color: var(--text); list-style: none; } .tm-row > summary::-webkit-details-marker { display: none; } .tm-row > summary:hover { background: var(--hover); }
 .tm-row small { display: block; color: var(--muted); font-size: 12px; } .tm-row[open] > summary > svg { rotate: 180deg; } .tm-row svg { color: var(--muted); flex: none; } .tm-in { padding: 2px 12px 14px; }

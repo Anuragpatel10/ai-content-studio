@@ -65,14 +65,15 @@ async function films() {
   });
 }
 
+/** Models kept from 3D animations. They have no page of their own any more, so one whose file is gone is left out: nothing could be done with it. */
 async function library() {
   const [items, users] = await Promise.all([LibraryItem.find().lean(), Project.find({ 'library.0': { $exists: true } }).select('title library').lean()]); const last = new Map();
   for (const x of items) { const k = `${x.kind}/${x.key}`; const old = last.get(k); last.set(k, { x: !old || old.x.version < x.version ? x : old.x, ids: [...(old?.ids ?? []), String(x._id)] }); }
-  return Promise.all([...last].map(async ([k, { x, ids }]) => {
+  return (await Promise.all([...last].map(async ([k, { x, ids }]) => {
     const file = path.join(LIBRARY, x.dir, x.model); const st = await fs.stat(file).catch(() => null); const url = (n) => `/api/movies/library/${x._id}/${n}`;
-    return { key: `library:${k}`, kind: 'model', title: x.name || nice(x.key), from: { label: 'Library', to: '/movies/library' }, origin: x.label, url: url(x.model), preview: x.preview ? url(x.preview) : null, versions: ids.length, words: [x.key, x.kind === 'character' ? 'character' : 'place', x.design?.description, x.source?.title],
-      used: users.filter((p) => p.library.some((id) => ids.includes(String(id)))).map((p) => ({ label: p.title, to: `/movies/${p._id}/overview` })), at: x.createdAt, bytes: st?.size ?? 0, file: st ? file : null, missing: !st };
-  }));
+    return { key: `library:${k}`, kind: 'model', title: x.name || nice(x.key), from: null, origin: x.label, url: url(x.model), preview: x.preview ? url(x.preview) : null, versions: ids.length, words: [x.key, x.kind === 'character' ? 'character' : 'place', x.design?.description, x.source?.title],
+      used: users.filter((p) => p.library.some((id) => ids.includes(String(id)))).map((p) => ({ label: p.title, to: `/movies/${p._id}/overview` })), at: x.createdAt, bytes: st?.size ?? 0, file };
+  }))).filter((x) => x.bytes > 0);
 }
 
 async function sounds() {
@@ -81,7 +82,7 @@ async function sounds() {
   return [...await Promise.all(list.map(async (s) => {
     const file = inside('assets', s.file); const st = await fs.stat(file).catch(() => null); const has = (j) => [j.mix?.music?.sound, ...(j.mix?.effects ?? []).map((e) => e.sound)].some((id) => String(id) === String(s._id));
     return { key: `sound:${s._id}`, kind: 'sound', title: s.name, from: { label: 'AI Voice Studio', to: '/voice-studio' }, origin: s.kind === 'music' ? 'Your music' : 'Your sound effect', url: `/api/voice-studio/sounds/${s._id}/audio`, preview: null, used: jobs.filter(has).map(page), words: [s.kind], at: s.createdAt, bytes: st?.size ?? 0, file: st ? file : null, missing: !st };
-  })), ...jobs.map((j) => ({ key: `speech:${j._id}`, kind: 'sound', title: j.title, from: { label: 'AI Voice Studio', to: '/voice-studio' }, origin: 'AI voice made on this computer', url: `/api/voice-studio/jobs/${j._id}/audio`, preview: null, used: [], own: true, words: [...j.lines.map((l) => l.text), ...j.lines.map((l) => l.speaker), 'speech'], at: j.output.at, bytes: j.output.bytes ?? 0 }))];
+  })), ...await Promise.all(jobs.map(async (j) => ({ key: `speech:${j._id}`, kind: 'sound', title: j.title, from: { label: 'AI Voice Studio', to: '/voice-studio' }, origin: 'AI voice made on this computer', url: `/api/voice-studio/jobs/${j._id}/audio`, preview: null, used: [], own: true, words: [...j.lines.map((l) => l.text), ...j.lines.map((l) => l.speaker), 'speech'], at: j.output.at, bytes: j.output.bytes ?? 0, missing: !(await fs.stat(inside('out', j.output.file)).catch(() => null)) })))];
 }
 
 async function people(videos, characters) {
@@ -90,7 +91,7 @@ async function people(videos, characters) {
   return characters.map((c) => ({
     key: `character:${c._id}`, kind: 'character', title: c.name, from: { label: 'Characters', to: `/characters/${c._id}` }, origin: 'Your character', url: null, preview: c.art || c.dna?.refs?.[0]?.url || null, words: [c.aka, c.tagline, lookText(c), c.dna?.species], at: c.updatedAt, bytes: 0,
     used: [...cast.filter(({ v, cast }) => (v.characters ?? []).some((id) => String(id) === String(c._id)) || inScene(c, { cast })).map(({ v }) => ({ label: v.title, to: `/videos/${v._id}/script` })),
-      ...projects.filter((p) => p.characters.map(String).includes(String(c._id))).map((p) => ({ label: p.title, to: `/movies/${p._id}/overview` })), ...models.filter((m) => String(m.character) === String(c._id)).map((m) => ({ label: `3D model ${m.name}`, to: '/movies/library' }))],
+      ...projects.filter((p) => p.characters.map(String).includes(String(c._id))).map((p) => ({ label: p.title, to: `/movies/${p._id}/overview` })), ...models.filter((m) => String(m.character) === String(c._id)).map((m) => ({ label: `3D model ${m.name}`, to: '/files?kind=model' }))],
   }));
 }
 const finished = (videos) => videos.filter((v) => v.output?.file).map((v) => ({ key: `video:${v._id}`, kind: 'video', title: v.title, from: { label: 'Videos', to: `/videos/${v._id}/script` }, origin: 'Made from pictures and voices on this computer', url: `/api/videos/${v._id}/video.mp4`, preview: v.art || null, used: [], own: true, words: [v.description, ...(v.tags ?? [])], at: v.output.at, bytes: v.output.bytes ?? 0 }));

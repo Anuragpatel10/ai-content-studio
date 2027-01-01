@@ -29,7 +29,7 @@ function Tags({ x }) {
 
 function Details({ x, onClose, onCopies }) {
   let body = null;
-  if (x.missing) body = <p className="err">This file is not on this computer any more.</p>;
+  if (x.missing) body = <p className="err">This file is not on this computer any more. Only its entry is left.{x.from && ` To remove it, open ${x.from.label}.`}</p>;
   else if (x.kind === 'picture') body = <img src={src(x.url)} alt={x.title} style={{ maxWidth: '100%', maxHeight: '56dvh', margin: '0 auto', borderRadius: 8 }} />;
   else if (x.kind === 'video') body = <video controls preload="metadata" src={x.url} poster={x.preview ? src(x.preview) : undefined} aria-label={x.title} style={{ width: '100%', maxHeight: '56dvh' }} />;
   else if (x.kind === 'sound') body = <audio controls src={x.url} aria-label={x.title} style={{ width: '100%' }} />;
@@ -73,7 +73,7 @@ export default function FilesPage() {
   const page = Number(get('page')) || 0;
   return (
     <Page crumb="Files" eyebrow="Make" title="Files" sub="Everything the studio has made and you have uploaded, in one place. This page changes no files.">
-      <Load q={q}>{(d) => (!d.all ? <Empty icon={Files} title="There are no files yet" sub="Pictures, clips, sounds and 3D models appear here when you make a video or a film."><Btn kind="primary" to="/videos/new">Make a video</Btn><Btn to="/movies/new">Make a film</Btn></Empty> : (
+      <Load q={q}>{(d) => (!d.all ? <Empty icon={Files} title="There are no files yet" sub="Pictures, clips, sounds and characters appear here when you make a video or a film."><Btn kind="primary" to="/videos/new">Make a video</Btn><Btn to="/movies/new">Make a film</Btn></Empty> : (
         <div className="stack">
           <div className="row wrap" style={{ alignItems: 'end' }}>
             <div className="guide-search grow" style={{ margin: 0 }}><Search size={16} aria-hidden /><Input type="search" aria-label="Search files" placeholder="Search names, words that are said, descriptions, films or tags" value={text} maxLength={200} onChange={setText} /></div>
@@ -82,7 +82,7 @@ export default function FilesPage() {
           </div>
           <div className="row wrap" role="group" aria-label="Kind of file" style={{ gap: 6 }}>
             <Btn className={get('kind') ? '' : 'on'} aria-pressed={!get('kind')} onClick={() => set({ kind: '' })}>All {Object.values(d.counts).reduce((a, n) => a + n, 0)}</Btn>
-            {KINDS.map(([k, name, I]) => <Btn key={k} className={get('kind') === k ? 'on' : ''} aria-pressed={get('kind') === k} onClick={() => set({ kind: get('kind') === k ? '' : k })}><I size={14} />{name} {d.counts[k]}</Btn>)}
+            {KINDS.filter(([k]) => k !== 'model' || d.counts.model > 0 || get('kind') === k).map(([k, name, I]) => <Btn key={k} className={get('kind') === k ? 'on' : ''} aria-pressed={get('kind') === k} onClick={() => set({ kind: get('kind') === k ? '' : k })}><I size={14} />{name} {d.counts[k]}</Btn>)}
           </div>
           <p className="sr" role="status">{count(d.total, 'result')}</p>
           {get('only') === 'copies' && d.total > 0 && <p className="muted sm">These files have exactly the same content. A film keeps its own copy of everything it uses, so that it still works when the other one is removed.</p>}
