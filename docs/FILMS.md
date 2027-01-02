@@ -329,16 +329,16 @@ The result always has `ok`, `error` and `warnings`. Warnings go to the productio
 
 ### Anime films
 
-`anime-3d` films are drawn by `workers/blender/anime/`: figures, places and movements made from code, with flat light, ink lines and sharp shadows. [anime.ts](../movie/src/anime.ts) lists what that stage has, checks the script against it, and sets the times.
+`anime-3d` films are drawn by `workers/blender/anime/`: figures, places and movements made from code, with flat light, ink lines and sharp shadows. There are no fixed characters: the script has a `design` for each one (kind, size, colours, ears, snout, tail, hair, clothes and extras, see [design.ts](../movie/src/design.ts)), and `figure.py` and `bird.py` build it. [anime.ts](../movie/src/anime.ts) lists what the stage has, checks the script against it, and sets the times.
 
-1. The writer directs the shots while writing the script (`write-anime-script`). A story that needs somebody or something else stops with the reason.
+1. The writer directs the shots while writing the script (`write-anime-script`). A story that needs a place, or somebody, that cannot be built stops with the reason.
 2. The voices are recorded first. `direct-anime` then times shots, mouths, falling pebbles and words from them.
 3. `draw-anime` draws each scene with Blender, one at a time, under the lock of the graphics card. The folder `clips/<scene>.<print>-frames` is named after everything that decides the pictures, so a stopped scene goes on and an unchanged one is not drawn again.
 4. From there on it is a motion film: words, subtitles, sound, MP4, checks and editor are shared.
 
 These films need Blender 5.1 or newer, because the shadows use its Raycast shader. It is looked for as `.tools/blender-5*` and `~/.local/blender-5*`, or set `ANIME_BLENDER_BIN`. The 3D models of other films stay with the usual Blender. At 1080p the pictures take about 3 GB for each minute, and the finished frames as much again.
 
-To add a figure, give it the same `pose()` as the others, add it to `KIND` in `play.py`, and to `FIGURES` and `figureIn` in `anime.ts`. To add a place, write it in `sets.py`, use it in `play.py`, and list it in `PLACES` and `ACTIONS`.
+To add a part, such as a new hat, list it in `design.ts` and draw it in `figure.py` (`adorn` for birds too); a test builds every part once. To add a place, write it in `sets.py`, use it in `play.py`, and list it in `PLACES` and `ACTIONS`.
 
 Files are glTF: metres, Y up, facing +Z, standing at the origin. Inside Blender that is Z up, facing −Y.
 
@@ -363,7 +363,7 @@ Words used: **tested** = built, tested and used for a real film or page here. **
 | 3D animations | tested, no longer offered | models from the built-in kit |
 | Explainers and advertisements | tested | product shots were drawings, not AI video |
 | 2D stories | partial | pictures move as a whole; no jointed characters. No film of this kind has been made |
-| 3D anime films | tested | one film of 16 s at 720p, from one sentence to the MP4, with about 4 s of drawing for each picture; crow, squirrel and rabbit, eight places; up to two figures in a shot |
+| 3D anime films | tested | one film of 16 s at 720p, from one sentence to the MP4, before characters were made from designs; about 1 s of drawing for each picture at 1080p; eight places; up to two figures in a shot |
 | Realistic AI video | no longer offered | adapters for Wan 2.2 in ComfyUI, Runway and Gemini: built, not tried |
 | Image to 3D | works with TRELLIS.2 in ComfyUI | the faces of such models do not move; Hunyuan3D, TRELLIS: built, not tried |
 | Video to 3D | planned | |

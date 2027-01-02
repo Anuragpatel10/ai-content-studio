@@ -1,4 +1,4 @@
-"""Poses of the crow and the places of the 3D stories."""
+"""Poses and the places of the 3D stories."""
 from style import *
 from style import sky, stage, paint, ink, mesh, ball, tube, flat
 from motion import *
@@ -20,14 +20,14 @@ STEP = .08                                                                      
 
 # ---------- stages ----------
 def at_rim(level, lying=0, near=False, wide=False):
-    """The cut pot with the crow on its edge."""
+    """The cut pot with a bird on its edge."""
     sky(); garden(loose=False); pot(POT, True, None)
     f = Fill(POT, lambda z: inner_radius(z) - .002, .065, .08, .86, level, spots(16, inner_radius, .07, POT, .082), .082, lying)
     a = Actor((-.06, .36, 1.0), 58, .92) if near else Actor((-.12, .16, 1.0), 50, .92)
     return a, f, Cam(42)
 
 def on_ground(x=-.75, turn=18, pot_at=(.85, .1, 0), stones=True, tree_at=(3.6, 3.6, 0)):
-    """The garden with the whole pot and the crow beside it."""
+    """The garden with the whole pot and somebody beside it."""
     sky(); garden(tree_at, False)
     if pot_at: pot(pot_at)
     if stones:
@@ -70,7 +70,7 @@ def dry_drain():
 
 
 def tipping_pot(begin):
-    """The pot falls over at `begin` and its water runs into the soil. Returns the crow, the camera and move(t)."""
+    """The pot falls over at `begin` and its water runs into the soil. Returns the character, the camera and move(t)."""
     sky(); garden((3.6, 3.6, 0), False); px = .15; g = group(lambda: pot((-.34, 0, 0)), (px + .34, 0, 0)); a, c = Actor((-1.25, .1, 0), 48), Cam(42); ring = lambda n, k, col, z: mesh(n, [(0, 0, 0)] + [(r * math.cos(q), .62 * r * math.sin(q), 0) for q in (i * math.pi / 30 for i in range(60)) for r in [k * (1 + .22 * mnoise.noise(Vector((math.cos(q) * 1.4, math.sin(q) * 1.4, k))))]], [(0, i + 1, (i + 1) % 60 + 1) for i in range(60)], flat(n, col), False, None, (px + 1.75, -.15, z), fix=False)
     wet, pool, shine = ring("Wet", 1.25, (.40, .25, .14), .010), ring("Pool", 1.0, (.16, .62, .80), .016), ring("PoolShine", .62, (.42, .84, .93), .020); s = tube("Stream", [(0, 0, 0), (.10, 0, -.10), (.16, 0, -.30), (.18, 0, -.52)], [.11, .10, .09, .12], flat("Stream", (.30, .74, .88)))
     def move(t):
@@ -82,7 +82,7 @@ def tipping_pot(begin):
 
 
 GLASS = (.72, 0, 1.0); GR = lambda z: .36 * (.84 + .16 * z / 1.05) - .018
-def glass_set(level, lying=0, crow=(-.62, .1, 1.0), turn=30):
+def glass_set(level, lying=0, who=(-.62, .1, 1.0), turn=30):
     c = table(); m = glass(GLASS, None, .5); f = Fill(GLASS, GR, .05, .05, .95, level, spots(12, lambda z: GR(z) + .008, .05, GLASS, .078), .078, lying)
     for i, (x, y) in enumerate(((1.45, -.35), (1.68, -.15), (1.60, -.55), (1.35, -.70), (1.85, -.45))): pebble((x, y, 1.05), .078, i)
-    return Actor(crow, turn, .95), f, c, m
+    return Actor(who, turn, .95), f, c, m

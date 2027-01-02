@@ -5,12 +5,12 @@
 import { z } from 'zod';
 import { looksOf } from './cast.ts';
 import type { CastRecord, Records } from './cast.ts';
-import { FIGURES, figureIn } from './anime.ts';
 import type { AnimeScript } from './anime.ts';
 import { PROP_KINDS, SPECIES } from './contracts.ts';
 import type { Script } from './contracts.ts';
 import { ARTIFACTS } from './db.ts';
 import type { ArtifactDoc, LibraryDoc, ProjectDoc } from './db.ts';
+import { exampleFor } from './design.ts';
 import { engineOf, MODES, OFFERED } from './media.ts';
 import type { Mode, MotionScript } from './media.ts';
 import { MODE_INFO, routeByRules } from './router.ts';
@@ -59,11 +59,7 @@ export function checkBrief(b: Brief, o: { sec: number | null; items: LibraryDoc[
   if (b.scenes.length > most) bad.push(`${b.scenes.length} scenes do not fit in ${sec} seconds; use at most ${most}`);
   if (new Set(b.characters.map((c) => c.id)).size !== b.characters.length) bad.push('Every character id must be different');
   if (solid && !b.characters.length) bad.push('A 3D film needs at least one character');
-  if (b.mode === 'anime-3d') {
-    if (!b.characters.length) bad.push('An anime film needs at least one character'); const figures = b.characters.map((c) => figureIn(`${c.id} ${c.name} ${c.look}`));
-    for (const [i, c] of b.characters.entries()) if (!figures[i]) bad.push(`${c.name} cannot be seen in an anime film: each character is one of ${FIGURES.join(', ')}, and its id, name or look says which`);
-    const known = figures.filter(Boolean); if (new Set(known).size !== known.length) bad.push('In an anime film each figure can be only one character, because two would look the same');
-  }
+  if (b.mode === 'anime-3d' && !b.characters.length) bad.push('An anime film needs at least one character');
   if (solid) for (const c of b.characters) if (!c.species) bad.push(`${c.name} needs a kind of figure, one of: ${SPECIES.join(', ')}`);
   const links = b.characters.flatMap((c) => (c.record ? [c.record] : []));
   if (new Set(links).size !== links.length) bad.push('Use each of your characters once');
@@ -106,8 +102,8 @@ export function ruleBrief(p: Pick<ProjectDoc, 'title' | 'prompt' | 'language' | 
   const known = kept.filter((x) => x.kind === 'character' && !own.some((c) => c.record === String(x.character))).map((x) => ({ id: x.key, name: cut(x.name, 40), species: x.design.species, look: cut(x.design.description || x.name, 400), record: null as string | null }));
   const used = new Set(known.map((x) => x.id)); for (const c of own) { const base = c.id.slice(0, 34); for (let i = 2; used.has(c.id); i++) c.id = `${base}-${i}`; used.add(c.id); }
   const species = SPECIES.find((x) => lower.includes(x)) ?? 'rabbit';
-  const drawn = route.mode === 'anime-3d'; const figure = figureIn(p.prompt) ?? 'rabbit'; const fit = own.filter((c, i) => { const f = figureIn(`${c.id} ${c.name} ${c.look}`); return f && !own.slice(0, i).some((x) => figureIn(`${x.id} ${x.name} ${x.look}`) === f); });
-  const figures = drawn ? (fit.length ? fit : [{ id: figure, name: figure[0].toUpperCase() + figure.slice(1), species: null, look: `The ${figure} of the anime stage`, record: null }]) : own.length || known.length ? [...known, ...own].slice(0, 6) : solid ? [{ id: species, name: species[0].toUpperCase() + species.slice(1), species, look: `A cute ${species}`, record: null }] : [];
+  const drawn = route.mode === 'anime-3d'; const hero = exampleFor(p.prompt).what;
+  const figures = drawn && !own.length && !known.length ? [{ id: 'hero', name: hindi ? 'दोस्त' : hero.replace(/^an? /, '').replace(/^./, (x) => x.toUpperCase()), species: null, look: hero, record: null }] : own.length || known.length ? [...known, ...own].slice(0, 6) : solid ? [{ id: species, name: species[0].toUpperCase() + species.slice(1), species, look: `A cute ${species}`, record: null }] : [];
   const parts = partsOf(p.prompt, solid || drawn ? 8 : 3);
   const scenes = solid || drawn
     ? Array.from({ length: Math.max(1, Math.min(most, Math.round(sec / (drawn ? 12 : 6)))) }, (_, i) => ({ title: `Scene ${i + 1}`, what: cut(parts[Math.min(i, parts.length - 1)] ?? all, 500) }))
@@ -133,7 +129,7 @@ export function briefPrompt(p: ProjectDoc, o: { mode: Mode | null; library: stri
 Kinds of film (mode):\n${modes.map((m) => `- ${m}: ${MODE_INFO[m].description} ${MODE_INFO[m].note}`).join('\n')}
 "scenes" are in playing order and tell the whole film. If the request is a script or a list, cover all of it in the same order. Write "title" and "what" in the language the request is written in.
 "characters" are the figures that appear, not the narrator; leave it empty when nobody appears. ${solid ? `In animation-3d there is at least one and each has a species from: ${SPECIES.join(', ')}; choose the closest and describe the rest in "look". Things the studio can show without a character: ${PROP_KINDS.join(', ')}. Name them in the scenes and keep them out of characters, unless one of them must speak.` : 'The species is null.'}
-In anime-3d every character is one of ${FIGURES.join(', ')}, each at most once; its id, name or look says which, and its look is fixed. Choose that mode only for a story that needs nobody else.
+In anime-3d there is at least one character, and each is built for the film from its look: any animal with four legs, bird or person. Say in "look" what it is, its colours, hair, clothes and size, and make them easy to tell apart. Fish, snakes, insects, machines and crowds cannot be built there.
 The studio has characters of its own. When a figure is one of them, set "record" to the id after the word record, and keep the name and looks. Use one only if the creator chose it, or the request names it or clearly means it. Any other figure has the record null.
 Voices: Asha is a woman, Neel and Mohan are men. "music" is calm (a gentle music box), wonder (the same, livelier) or none.
 ${solid ? '"reuse" may only name items of the library list, only in animation-3d, and only where the request clearly means that character or place. A reused character is also in "characters", with its key as id and its species.' : '"reuse" is [].'}
@@ -155,7 +151,7 @@ export function leftBrief(s: Script | MotionScript | AnimeScript, b: Brief | nul
   if (!b) return [];
   const bad = s.scenes.length === b.scenes.length ? [] : [`The brief has ${b.scenes.length} scenes, the script ${s.scenes.length}`];
   if (!('cast' in s)) return bad;
-  for (const c of b.characters) if (!s.cast.some((x) => x.id === c.id && ('figure' in x || x.species === c.species))) bad.push(`${c.name} of the brief must be in the cast with the id "${c.id}"${b.mode === 'animation-3d' ? ` and the species ${c.species}` : ''}`);
+  for (const c of b.characters) if (!s.cast.some((x) => x.id === c.id && ('design' in x || x.species === c.species))) bad.push(`${c.name} of the brief must be in the cast with the id "${c.id}"${b.mode === 'animation-3d' ? ` and the species ${c.species}` : ''}`);
   for (const c of s.cast) if (!b.characters.some((x) => x.id === c.id)) bad.push(`"${c.id}" is not a character of the brief`);
   return bad;
 }

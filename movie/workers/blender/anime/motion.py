@@ -3,7 +3,6 @@ Everything is a function of the time in the film, so any frame can be drawn alon
 import json, math, os, random
 from style import *
 from style import ball, flat, ink, mesh, tube
-from crow import Crow
 from garden import pebble
 
 FPS = 24
@@ -36,11 +35,11 @@ def P(t, keys, d=.34):
 
 
 class Actor:
-    """A character on the stage (the crow, or another kind): call it with the time and its poses."""
+    """A character on the stage: call it with the time and its poses."""
     voice = []
-    kind = None   # the leading character, when it is not the crow
+    kind = None   # makes the leading character, see figure() in figure.py
 
-    def __init__(s, at=(0, 0, 0), turn=0, scale=1.0, seed=0, kind=None): s.c, s.at, s.turn, s.seed, s.drops = (kind or s.kind or Crow)(at, turn, scale), at, turn, seed, []
+    def __init__(s, at=(0, 0, 0), turn=0, scale=1.0, seed=0, kind=None): s.c, s.at, s.turn, s.seed, s.drops = (kind or s.kind)(at, turn, scale), at, turn, seed, []
 
     def __call__(s, t, keys, at=None, turn=None, flap=0.0, talk=(), shake=(), wave=(), calm=1.0):
         p = P(t, keys); w = 2 * math.pi * t

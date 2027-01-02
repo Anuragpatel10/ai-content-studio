@@ -48,7 +48,7 @@ const TOPICS = [
     ['Explainer', 'Teaching with diagrams, charts and narration. Check the listed facts. They are looked up on the web only if you turn that on under System > AI.'],
     ['Advertisement', 'Short product films. Without a video model, clips are pictures with a camera move.'],
     ['2D illustrated story', 'Drawn pictures that move gently as a whole.'],
-    ['3D anime film', 'Cartoon 3D with ink lines, for stories about a crow, a squirrel or a rabbit. Needs Blender 5.'],
+    ['3D anime film', 'Cartoon 3D with ink lines. Its characters are made for your story: animals, birds and people. Needs Blender 5.'],
   ] },
   { tab: 'studio', title: 'How much you decide', rows: [
     ['Autonomous', 'Never stops for approval. You see the finished film.'],

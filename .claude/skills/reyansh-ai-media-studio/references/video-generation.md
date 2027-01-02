@@ -12,6 +12,6 @@
 - A still is a picture with a slow camera move. Its output has `fallback: true`. Say so when you report.
 - Clips are 5 seconds or so. The engine holds the last frame when the scene is longer, so write short clip scenes.
 - Describe one subject, one action, one camera move. No text in the clip.
-- Characters may change from clip to clip. For the same character throughout, use `anime-3d`, which has three fixed figures.
+- Characters may change from clip to clip. For the same character throughout, use `anime-3d`, which builds each character once from a design in the script.
 - Paid clips run one after another, so together they cannot pass the limit. A paid clip that is lost is not made again by itself.
 - No adapter has run against a real model on this computer yet. Files and memory needed: `docs/SETTINGS.md`.

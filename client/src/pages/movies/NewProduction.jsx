@@ -13,7 +13,7 @@ import { AUTONOMY, MODES, OFFERED, Pill, modeName, span } from './shared.jsx';
 const LENGTHS = [[10, '10 seconds'], [20, '20 seconds'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [180, '3 minutes']];
 const SIZES = [[360, '360p, quick draft'], [720, '720p'], [1080, '1080p'], [2160, '4K, very slow']];
 const lengthName = (n) => !n ? 'as long as the story needs' : LENGTHS.find(([x]) => x === n)?.[1] ?? `${n} seconds`;
-const EXAMPLES = [['A little boat sails across the sky to the moon', 'animation-2d'], ['How plants drink water, explained for children', 'explainer'], ['An advert for a handmade clay lamp', 'advert'], ['A squirrel shares her carrot with a hungry rabbit', 'anime-3d']];
+const EXAMPLES = [['A little boat sails across the sky to the moon', 'animation-2d'], ['How plants drink water, explained for children', 'explainer'], ['An advert for a handmade clay lamp', 'advert'], ['A lion and a little mouse become friends', 'anime-3d']];
 
 /** Asks the server which kind of film fits. Only when the person wants to know: it may use an AI call. */
 function Suggest({ prompt, pick }) {
@@ -117,7 +117,7 @@ function Form({ films, like }) {
       </div>
 
       <section className="card stack">
-        <div className="field" role="group" aria-label="Length"><span>Length</span><div className="nv-opts len"><Opt on={!f.durationSec} title="Fit the story" onClick={() => set('durationSec')(null)} />{lengths.map(([n, text]) => <Opt key={n} on={f.durationSec === n} title={text} onClick={() => set('durationSec')(n)} />)}</div><small>{f.durationSec ? 'The story is told in this time.' : 'The studio decides it from your text: a small idea stays short, a full script gets the time it needs.'}{f.mode === 'anime-3d' && ' Drawing a 3D anime film takes about 1.5 hours for each minute of film at 720p, and longer at 1080p.'}</small></div>
+        <div className="field" role="group" aria-label="Length"><span>Length</span><div className="nv-opts len"><Opt on={!f.durationSec} title="Fit the story" onClick={() => set('durationSec')(null)} />{lengths.map(([n, text]) => <Opt key={n} on={f.durationSec === n} title={text} onClick={() => set('durationSec')(n)} />)}</div><small>{f.durationSec ? 'The story is told in this time.' : 'The studio decides it from your text: a small idea stays short, a full script gets the time it needs.'}{f.mode === 'anime-3d' && ' Drawing a 3D anime film takes about 15 minutes for each minute of film at 720p, and 25 at 1080p.'}</small></div>
         <div className="field" role="group" aria-label="Language"><span>Language of the voices and text</span><div className="nv-opts two" style={{ maxWidth: 420 }}>{['Hindi', 'English'].map((l) => <Opt key={l} on={f.language === l} title={l} onClick={() => set('language')(l)} />)}</div></div>
         <VoiceChoice usual={usual} feeling={f.voice ? f.voice === 'ai-voice' : usual?.forNew} onChange={(x) => set('voice')(x ? 'ai-voice' : 'studio')} />
         <div className="field" role="group" aria-label="How much do you want to decide?"><span>How much do you want to decide?</span><div className="nv-opts film-level">{Object.entries(AUTONOMY).map(([k, [title, sub]]) => <Opt key={k} on={f.autonomy === k} title={title} sub={sub} onClick={() => set('autonomy')(k)} />)}</div><small>The studio never publishes anything by itself.</small></div>

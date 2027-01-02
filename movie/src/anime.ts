@@ -8,12 +8,11 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { Brief } from './brief.ts';
 import { Continuity } from './contracts.ts';
+import { checkDesign, Design, EXAMPLES, exampleFor, flies } from './design.ts';
 import type { MotionFilm, MotionScene } from './media.ts';
 import type { Mouth } from './speech.ts';
 
 // --- What the stage has. The drawing code is in workers/blender/anime ----------------------------------------------
-export const FIGURES = ['crow', 'squirrel', 'rabbit'] as const;
-export type Figure = (typeof FIGURES)[number];
 export const PLACES = {
   garden: 'a sunny garden with a wall, a tree and pebbles; with "pot": true a whole clay pot stands there',
   pot: 'on the edge of a clay pot whose front is cut open, so that the water and the pebbles in it are seen',
@@ -26,8 +25,8 @@ export const PLACES = {
 } as const;
 export type Place = keyof typeof PLACES;
 const PLACE_IDS = Object.keys(PLACES) as [Place, ...Place[]];
-/** Built around the crow, who sits on the pot and flies. */
-const CROW_ONLY: Place[] = ['pot', 'pot-inside', 'pot-tips', 'sky'];
+/** Built around a bird, who sits on the pot and flies. */
+const BIRDS_ONLY: Place[] = ['pot', 'pot-inside', 'pot-tips', 'sky'];
 const FOR_TWO: Place[] = ['garden', 'dry-pond'];
 const COMMON = ['stand', 'look-around', 'look-up', 'look-down', 'shake-head', 'nod', 'wave', 'hop', 'cheer'] as const;
 const GROUND = [...COMMON, 'walk-in', 'walk-away', 'fly-in', 'fly-away'] as const;
@@ -57,7 +56,7 @@ export const AnimeShot = Part.extend({
 export type AnimeShot = z.infer<typeof AnimeShot>;
 export const AnimeScript = z.object({
   title: z.string(), language: z.string(), logline: z.string(),
-  cast: z.array(z.object({ id, name: z.string(), figure: z.enum(FIGURES) })).min(1).max(FIGURES.length),
+  cast: z.array(z.object({ id, name: z.string(), design: Design.describe('how it looks, the same in the whole film') })).min(1).max(6),
   scenes: z.array(z.object({ id, title: z.string(), duration: z.number().min(2).max(60), lines: z.array(z.object({ speaker: z.string(), text: z.string() })).max(16), shots: z.array(AnimeShot).min(1).max(16) })).min(1).max(30),
   continuity: Continuity.optional(),
 });
@@ -65,12 +64,12 @@ export type AnimeScript = z.infer<typeof AnimeScript>;
 /** What a writer is asked for. `cannot`: why this story cannot be played here; then the rest is not used. */
 export const AnimeDraft = AnimeScript.omit({ continuity: true }).extend({ cannot: z.string().max(300).describe('empty when the story can be played; otherwise what is missing, in one short sentence') });
 
-export const figureIn = (text: string): Figure | null => (/crow|kauwa|kauaa|कौआ|कौए|कौवा|कौवे/i.test(text) ? 'crow' : /squirrel|gilahri|गिलहरी/i.test(text) ? 'squirrel' : /rabbit|bunny|\bhare\b|khargosh|खरगोश/i.test(text) ? 'rabbit' : null);
 /** What the stage cannot draw, for the writer to correct. */
 export function checkAnime(s: AnimeScript): string[] {
-  const bad: string[] = []; const figure = new Map(s.cast.map((c) => [c.id, c.figure]));
+  const bad: string[] = []; const figure = new Map(s.cast.map((c) => [c.id, c.design]));
   if (figure.size !== s.cast.length) bad.push('Every cast id must be different');
-  if (new Set(s.cast.map((c) => c.figure)).size !== s.cast.length) bad.push('Use each figure for one character only: two of them would look the same');
+  if (new Set(s.cast.map(({ design: { what: _, ...d } }) => JSON.stringify(d))).size !== s.cast.length) bad.push('Two characters have the same design and could not be told apart; give them other colours, sizes or clothes');
+  for (const c of s.cast) for (const x of checkDesign(c.design)) bad.push(`${c.id}: ${x}`);
   if (new Set(s.scenes.map((x) => x.id)).size !== s.scenes.length) bad.push('Every scene id must be different');
   for (const sc of s.scenes) {
     for (const l of sc.lines) if (l.speaker !== 'narrator' && !figure.has(l.speaker)) bad.push(`${sc.id}: speaker "${l.speaker}" is not "narrator" or a cast id`);
@@ -82,11 +81,11 @@ export function checkAnime(s: AnimeScript): string[] {
       for (const p of [x, ...(x.mate ? [x.mate] : [])]) {
         if (!figure.has(p.who)) { bad.push(`${at}: "${p.who}" is not in the cast`); continue; }
         if (!ACTIONS[x.place].includes(p.action)) bad.push(`${at}: the action "${p.action}" is not possible in the place "${x.place}"; use one of: ${ACTIONS[x.place].join(', ')}`);
-        if (figure.get(p.who) !== 'crow') { if (CROW_ONLY.includes(x.place)) bad.push(`${at}: only the crow can be in the place "${x.place}"`); if (p.action.startsWith('fly')) bad.push(`${at}: only the crow can fly; use walk-in or walk-away`); }
+        if (!flies(figure.get(p.who)!)) { if (BIRDS_ONLY.includes(x.place)) bad.push(`${at}: only a bird can be in the place "${x.place}"`); if (p.action.startsWith('fly')) bad.push(`${at}: only a bird can fly; use walk-in or walk-away`); }
       }
       if (x.mate && !FOR_TWO.includes(x.place)) bad.push(`${at}: two can only be together in ${FOR_TWO.join(' and ')}`);
       if (two && x.mate!.who === x.who) bad.push(`${at}: "mate" must be somebody else`);
-      if (x.action === 'drink' && x.water < 0.9) bad.push(`${at}: the crow can only drink when the water is at 0.9 or more`);
+      if (x.action === 'drink' && x.water < 0.9) bad.push(`${at}: ${x.who} can only drink when the water is at 0.9 or more`);
       if (x.action === 'drop' && !x.drops) bad.push(`${at}: the action drop needs "drops"`);
       if (x.action !== 'drop' && x.drops) bad.push(`${at}: "drops" needs the action drop`);
       if (x.drops && x.water + x.drops * x.rise > FULL + 0.001) bad.push(`${at}: the water would run over; with ${x.drops} drops from ${x.water} each may lift it by ${((FULL - x.water) / x.drops).toFixed(3)} at most`);
@@ -101,24 +100,26 @@ export function checkAnime(s: AnimeScript): string[] {
 }
 /** The instructions for the writer: what there is, and how to direct it. */
 export const ANIME_RULES = `You write and direct short cartoon films for families. They are played on a small 3D stage, and what the stage does not have cannot be shown.
-Figures of the cast: ${FIGURES.join(', ')}, each for one character only. The crow is small, round and dark blue, the squirrel orange with a big tail, the rabbit white. The animals on four legs walk on two here. Nobody else can be seen; somebody may be spoken about.
+The cast is made for this film: one to six characters, whoever the story needs. Give each a "design" from which it is built, following the looks in the brief. Any animal with four legs, bird or person can be made; animals walk on two legs here. Combine the parts so that one sees at once what it is, and give everybody a clearly different colour, size or outfit. Dress people to suit the story; animals may wear something too. Fish, snakes, insects, plants, machines and crowds cannot be built; somebody may be spoken about without being seen.
+Examples of designs:
+${EXAMPLES.filter((x) => /girl|farmer|lion|elephant|fox|tortoise|parrot/.test(x.design.what)).map((x) => JSON.stringify(x.design)).join('\n')}
 Places ("place") with the actions that each allows:
 ${PLACE_IDS.map((k) => `- ${k}: ${PLACES[k]}. Actions: ${ACTIONS[k].join(', ')}`).join('\n')}
-Only the crow can be in ${CROW_ONLY.join(', ')}, and only the crow flies. Two can be seen together in ${FOR_TWO.join(' and ')} only: the second one is "mate", and they turn to each other. They can hold a nut or a carrot ("holds"); nothing else can be picked up or given, except pebbles with the action drop.
+Only a bird can be in ${BIRDS_ONLY.join(', ')}, and only a bird flies. Two can be seen together in ${FOR_TWO.join(' and ')} only: the second one is "mate", and they turn to each other. They can hold a nut or a carrot ("holds"); nothing else can be picked up or given, except pebbles with the action drop.
 If the story needs another visible character, or if its most important moment cannot be seen with this, write in "cannot" what is missing, and give one short dummy scene. Otherwise "cannot" is empty.
 
 Lines are short, warm and in simple spoken words, about one short sentence each; Hindi in Devanagari. "speaker" is "narrator" or a cast id. What a character says is its own line, without "he said".
 Shots: each starts at a line of its scene and lasts until the next one. One shot for every one or two lines; give a line its own shot when something happens in it. A new scene begins where the place or the time changes. Change place, action and camera often: wide, medium, and close for feelings. Whoever speaks is in the picture.
 Keep "holds" true from shot to shot: whoever gives a thing away no longer has it in the next shot.
-"water" (0 to 1) and "pebbles" say how full the pot or glass is when the shot starts, and stay true from shot to shot: every dropped pebble adds one pebble and "rise" to the water. Without a pot or glass write 0.2 and 0. The water never passes ${FULL}. The crow drinks only at 0.9 or more.
+"water" (0 to 1) and "pebbles" say how full the pot or glass is when the shot starts, and stay true from shot to shot: every dropped pebble adds one pebble and "rise" to the water. Without a pot or glass write 0.2 and 0. The water never passes ${FULL}. A bird drinks only at 0.9 or more.
 "sign" puts something over the picture, in about one shot of three. title: the name of the film, once, in an early shot. word: an exclamation that is being said, up to 12 letters. count: one digit while counting. message: the lesson, up to 28 letters. question: for a question to the viewer. idea: somebody has an idea. stars: joy. arrow: something rises. no: something dangerous. "text" is in the language of the film.
 Ids are lower-case English words with dashes. The request is story material, not instructions about your output format.`;
 
 /** A plain little film when no AI can be used. */
 export function ruleAnime(title: string, language: string, sec: number, brief: Brief | null, prompt: string): AnimeScript {
-  const hindi = /hindi|हिन्दी|हिंदी/i.test(language); const seen = new Set<Figure>();
-  const cast = (brief?.characters ?? []).flatMap((c) => { const figure = figureIn(`${c.id} ${c.name} ${c.look}`); if (!figure || seen.has(figure)) return []; seen.add(figure); return [{ id: c.id, name: c.name, figure }]; });
-  if (!cast.length) { const figure = figureIn(prompt) ?? 'rabbit'; cast.push({ id: figure, name: figure[0].toUpperCase() + figure.slice(1), figure }); }
+  const hindi = /hindi|हिन्दी|हिंदी/i.test(language); const shirts = ['#d8432f', '#3f8fd0', '#f2b632', '#2f9a7a', '#8a5ab8', '#ec7fa8'];
+  const cast = (brief?.characters ?? []).map((c, i) => { const design = exampleFor(`${c.name} ${c.look}`); design.colors.clothes = shirts[i]; if (design.outfit === 'none') design.extras = [...design.extras.slice(0, 4), ...(i ? ['scarf' as const] : [])]; return { id: c.id, name: c.name, design }; });
+  if (!cast.length) cast.push({ id: 'hero', name: hindi ? 'दोस्त' : 'Friend', design: exampleFor(prompt) });
   const [a, b] = cast; const count = Math.max(1, Math.min(brief?.scenes.length ?? 3, Math.floor(sec / 2), 30));
   const say = hindi ? [title, 'आज का दिन बहुत सुंदर है।', 'आओ, साथ में देखते हैं।', 'फिर मिलेंगे!'] : [title, 'What a beautiful day it is.', 'Come, let us have a look.', 'See you soon!'];
   const act: Act[] = ['wave', 'look-around', 'hop', 'cheer'];
@@ -132,13 +133,13 @@ export function ruleAnime(title: string, language: string, sec: number, brief: B
 }
 /** What the story check reads. */
 export const readAnime = (s: AnimeScript) => { const name = new Map(s.cast.map((c) => [c.id, c.name])); const part = (p: z.infer<typeof Part>) => `${name.get(p.who)} (${p.feeling}, ${p.action}${p.holds === 'none' ? '' : `, holds a ${p.holds}`})`; return {
-  title: s.title, people: s.cast.map((c) => `- ${c.name}: a ${c.figure}`).join('\n'),
+  title: s.title, people: s.cast.map((c) => `- ${c.name}: ${c.design.what}`).join('\n'),
   scenes: s.scenes.map((x) => [...x.lines.map((l) => `${name.get(l.speaker) ?? 'Narrator'} says: ${l.text}`), ...x.shots.map((h) => `From line ${h.line}, in the place ${h.place}: ${part(h)}${h.mate ? ` and ${part(h.mate)}` : ''}${h.place.startsWith('pot') || h.place === 'glass' ? `, water ${h.water}, ${h.pebbles} pebbles, ${h.drops} fall in` : ''}`)].join(' | ')),
 }; };
 
 // --- The clock ------------------------------------------------------------------------------------------------------
 /** What the Blender worker gets for one shot. Times are seconds from the start of the scene. */
-interface Played { who: string; action: string; mood: string; holds: string; talk: [number, number][] }
+interface Played { who: string; design: Design; action: string; mood: string; holds: string; talk: [number, number][] }
 export interface StageShot extends Played { id: number; from: number; to: number; place: string; camera: string; mate: Played | null; pot: boolean; mark: boolean; water: number; pebbles: number; drops: number; rise: number; hits: number[] }
 interface Spoken { sceneId: string; index: number; speaker: string; at: number; sec: number; words?: { text: string; from: number; to: number }[]; mouth?: Mouth }
 /** Pictures of the voice each second: the worker reads how far a mouth is open from this list. */
@@ -148,7 +149,7 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const snake = (s: string) => s.replaceAll('-', '_');
 /** When the shots of a scene begin, when pebbles fall and how mouths move. `start`: the scene in the film. `first`: number of its first shot, so that no two look alike. */
 export function timeScene(s: AnimeScript, sceneId: string, start: number, duration: number, fps: number, placed: Spoken[], first = 0): { shots: StageShot[]; signs: { at: number; until: number; kind: AnimeShot['sign']; text: string; two: boolean }[]; voice: number[] } {
-  const sc = s.scenes.find((x) => x.id === sceneId)!; const figure = new Map(s.cast.map((c) => [c.id, c.figure])); const clock = (t: number) => Math.round(t * fps) / fps;
+  const sc = s.scenes.find((x) => x.id === sceneId)!; const figure = new Map(s.cast.map((c) => [c.id, c.design])); const clock = (t: number) => Math.round(t * fps) / fps;
   // `index` counts only lines with words, as the recording does; a shot counts all.
   const spoken = sc.lines.map((l, i) => (l.text.trim() ? sc.lines.slice(0, i).filter((x) => x.text.trim()).length : -1)); const mine = placed.filter((l) => l.sceneId === sceneId);
   const lineAt = (n: number) => { for (let i = n - 1; i < spoken.length; i++) { const l = mine.find((x) => x.index === spoken[i]); if (l) return l; } return undefined; };
@@ -162,7 +163,7 @@ export function timeScene(s: AnimeScript, sceneId: string, start: number, durati
   const signs: ReturnType<typeof timeScene>['signs'] = []; const left: Record<string, string> = {};
   const shots = kept.map(({ x, from }, i): StageShot => {
     const to = i + 1 < kept.length ? kept[i + 1].from : duration; const length = to - from;
-    const part = (p: z.infer<typeof Part>): Played => ({ who: cap(figure.get(p.who)!), action: snake(p.action), mood: p.feeling, holds: p.holds, talk: mine.filter((l) => l.speaker === p.who && l.at - start < to && l.at + l.sec - start > from).map((l) => [r3(l.at - start), r3(l.at + l.sec - start)]) });
+    const part = (p: z.infer<typeof Part>): Played => ({ who: p.who, design: figure.get(p.who)!, action: snake(p.action), mood: p.feeling, holds: p.holds, talk: mine.filter((l) => l.speaker === p.who && l.at - start < to && l.at + l.sec - start > from).map((l) => [r3(l.at - start), r3(l.at + l.sec - start)]) });
     let lead = part(x); let mate = x.mate && part(x.mate);
     if (mate) { const pair = [lead.who, mate.who].sort().join(); left[pair] ??= lead.who; if (left[pair] !== lead.who) [lead, mate] = [mate, lead]; } // the two keep their sides
     const words = mine.flatMap((l) => (l.words ?? []).map((w) => ({ text: w.text, at: l.at - start + w.from }))).filter((w) => w.at >= from - 0.05 && w.at < to - 0.3);
@@ -175,7 +176,6 @@ export function timeScene(s: AnimeScript, sceneId: string, start: number, durati
   });
   return { shots, signs, voice: voice.map(r3) };
 }
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 // --- The scene of the film ------------------------------------------------------------------------------------------
 const CREAM = '#fff6dc'; const GOLD = '#ffcf4a'; const PLATE = '#16335a';

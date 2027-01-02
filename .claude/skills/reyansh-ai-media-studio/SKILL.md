@@ -21,7 +21,7 @@ request → mode → script → plan (task graph) → pictures, clips, models �
    | `explainer` | teaching: diagrams, charts, narration | motion |
    | `advert` | products: clips or pictures with animated text | motion |
    | `animation-2d` | stories in moving pictures | motion |
-   | `anime-3d` | cartoon stories about a crow, a squirrel or a rabbit | Blender 5, then motion |
+   | `anime-3d` | cartoon stories with animals, birds and people made for the film | Blender 5, then motion |
 
    `animation-3d` and `realistic` are no longer offered; do not make new films with them. Films that have them still work.
 

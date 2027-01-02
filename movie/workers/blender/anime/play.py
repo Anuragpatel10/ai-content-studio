@@ -1,13 +1,11 @@
 """One shot of an anime film: build(shot) makes the stage and returns draw(t), which moves everything to the second t of the scene."""
 from sets import *
-from critters import Squirrel, Rabbit
-from crow import Crow
+from figure import figure
 from garden import nut, carrot
 from sets import Actor, at_rim, on_ground, high, table, glass_set, dry_pond, dry_drain, tipping_pot, up, PEEK, REACH, DRINK, BEAK, FLY
 
 MOOD = dict(neutral=dict(brow=-.1, mouth=.1), happy=dict(brow=-.6, mouth=.45), sad=dict(brow=1.1, lids=.35, head=6), tired=dict(brow=.9, lids=.5, head=8, mouth=.3), thinking=dict(brow=.2, tilt=-10, eyes=(-8, 12), head=-4),
             surprised=dict(brow=.6, mouth=.6, lean=-5), proud=dict(brow=-.8, head=-6, mouth=.25), worried=dict(brow=.9, lids=.12))
-KIND = dict(Crow=Crow, Squirrel=Squirrel, Rabbit=Rabbit)
 SIZE = dict(wide=1.12, medium=1.0, close=.80)
 
 
@@ -32,7 +30,7 @@ def acting(s, a, b, base):
 
 
 def build(s):
-    Actor.kind = KIND[s.get("who", "Crow")]   # who plays the leading part in the places below
+    Actor.kind = staticmethod(figure(s["design"], s["who"])); big = s["design"]["size"]; face = (.84 if s["design"]["kind"] == "bird" else .92) + .8 * (big - 1); far_ = max(1, big)   # who plays the leading part in the places below
     a, b, place, do = s["from"], s["to"], s["place"], s["action"]; talk = s["talk"]; hits = s["hits"]; k = SIZE[s["camera"]]; far = lambda t, d: d * k * K(t, (a, 1.05), (b, .95)); mood = MOOD[s["mood"]]
     def go(act, t, p, home=(0, 0, 0), **more):
         d = p["at"](t) or (0, 0, 0); act(t, p["keys"], at=tuple(h + q for h, q in zip(home, d)), flap=p["flap"](t), talk=talk, shake=p["shake"], wave=p["wave"], turn=p["turn"](t, act.turn) if "turn" in p else None, **more); return d
@@ -91,15 +89,15 @@ def build(s):
     give = lambda who, thing: who.c.hold({"nut": nut, "carrot": carrot}[thing]()) if thing in ("nut", "carrot") else None; give(act, s.get("holds"))
     if s.get("mate"):   # two characters turn to each other
         side = .82; home = (home[0] if place != "garden" else -side, home[1], home[2]); act.at, act.turn = home, 34; other = s["mate"]; x = home[0] + 2 * side
-        mate = Actor((x, home[1], home[2]), -34, 1.0, 1, KIND[other["who"]]); give(mate, other.get("holds")); q = acting({**s, **other, "id": s["id"] + 1}, a, b, {});
+        mate = Actor((x, home[1], home[2]), -34, 1.0, 1, figure(other["design"], other["who"])); tall = max(big, other["design"]["size"]); give(mate, other.get("holds")); q = acting({**s, **other, "id": s["id"] + 1}, a, b, {});
     if s["mood"] == "tired": act.drip([(.335, -.10, .34)])
     def draw(t):
         d = go(act, t, p, home); act.dripping(t, 1.4); up_ = .6 * d[2]
         if mate:
             e = q["at"](t) or (0, 0, 0); mate(t, q["keys"], at=(mate.at[0] - e[0], mate.at[1] + e[1], mate.at[2] + e[2]), talk=other["talk"], shake=q["shake"], wave=q["wave"], turn=-q["turn"](t, -mate.turn))
-            c(((home[0] + mate.at[0]) / 2, 0, .88 + up_), far(t, 4.9 if s["camera"] != "close" else 5.1), K(t, (a, -5), (b, 4)), 5); return
-        if place == "dry_pond": c((-.1, 0, 1.0 + up_), far(t, 5.3), 0, 8.5)
+            c(((home[0] + mate.at[0]) / 2, 0, .88 + .5 * max(0, tall - 1) + up_), far(t, (4.9 if s["camera"] != "close" else 5.1) * max(1, tall)), K(t, (a, -5), (b, 4)), 5); return
+        if place == "dry_pond": near_ = s["camera"] == "close"; c((-.62 if near_ else -.1, 0, 1.0 + .5 * max(0, big - 1) + up_), far(t, 5.3 * far_), 0, 8.5)
         elif place == "dry_drain": c((.45, .3, .74 + up_), far(t, 4.7), K(t, (a, -19), (b, -14)), 11)
-        elif s["camera"] == "close": c((home[0] + .12 + d[0] * .5, 0, (.92 if s.get("who") == "Rabbit" else .84) + up_), far(t, 4.5 if s.get("who") == "Rabbit" else 4.0), 0, 4)
-        else: c((.15 if s["pot"] else .05, 0, .84 + up_), far(t, 4.7), K(t, (a, -4), (b, 3)), 5)
+        elif s["camera"] == "close": c((home[0] + .12 + d[0] * .5, 0, face + up_), far(t, (4.0 if s["design"]["kind"] == "bird" else 4.4) * far_), 0, 4)
+        else: c((.15 if s["pot"] else .05, 0, .84 + .5 * max(0, big - 1) + up_), far(t, 4.7 * far_), K(t, (a, -4), (b, 3)), 5)
     return draw
