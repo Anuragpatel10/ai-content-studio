@@ -193,7 +193,7 @@ On the **AI studio** page every film shows where it stands and one button for it
 | Explainer | Teaching, with diagrams and charts | The claims are listed for you to check. They can be [looked up on the web](#check-the-facts) |
 | Advertisement | Products | Without a video model, clips are pictures with a camera move |
 | 2D illustrated story | Drawn stories | Pictures move as a whole; characters have no moving joints |
-| 3D anime film | Cartoon stories about a crow, a squirrel or a rabbit | Only these three, in a garden, in the sky, at a pot, a glass, a dry pond or a dry drain. Needs Blender 5 and a graphics card; about an hour and a half of drawing for each minute of film at 720p |
+| 3D anime film | Cartoon stories about a crow, a squirrel or a rabbit | Only these three, in a garden, in the sky, at a pot, a glass, a dry pond or a dry drain. Needs Blender 5 and a graphics card; with a laptop RTX 4060, drawing takes roughly 15 minutes for each minute of film at 720p and 25 at 1080p |
 
 3D animation and realistic video are no longer offered. Films of these kinds that you already have still open and play, and can be made again.
 

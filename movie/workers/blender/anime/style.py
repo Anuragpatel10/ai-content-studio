@@ -171,6 +171,7 @@ def stage(o=None):
     bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; r = sc.render; r.engine = "CYCLES"; use_gpu(sc); c = sc.cycles
     r.resolution_x, r.resolution_y, r.resolution_percentage = SIZE[0], SIZE[1], 100
     c.samples, c.use_adaptive_sampling, c.adaptive_threshold, c.use_denoising, c.max_bounces, c.transparent_max_bounces = SIZE[2], True, .07, True, 6, 32
+    c.denoising_use_gpu = c.device == "GPU"   # on the processor this takes six times as long as the drawing
     sc.view_settings.view_transform, sc.view_settings.look, sc.view_settings.exposure = "Standard", "None", 0
     f = r.image_settings; f.file_format, f.color_mode, f.color_depth, f.compression = "PNG", "RGB", "8", 15; r.use_persistent_data = True
     return sc
